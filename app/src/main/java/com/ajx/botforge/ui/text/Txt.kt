@@ -792,4 +792,23 @@ object Txt {
 
     /** 空态说明：当前筛选无结果 */
     const val AUDIT_EMPTY_FILTER_DESC = "已加载的记录中没有匹配该决策类型的条目。切回「全部」可查看全部记录。"
+
+    // ==================== 底部导航（NavTab 标签） ====================
+
+    /**
+     * 底部导航固定占 5 格，每格文字宽度有限（360dp 屏约 64dp），
+     * 因此这里用的是短词，不是各页面标题。页面标题见 TITLE_*。
+     */
+
+    /** 底部导航：首页 */
+    const val NAV_DASHBOARD = "首页"
+
+    /** 底部导航：能力清单 */
+    const val NAV_CAPABILITIES = "能力"
+
+    /** 底部导航：日志 */
+    const val NAV_LOGS = "日志"
+
+    /** 底部导航：设置 */
+    const val NAV_SETTINGS = "设置"
 }

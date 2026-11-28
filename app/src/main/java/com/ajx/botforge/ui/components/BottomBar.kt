@@ -53,11 +53,11 @@ enum class NavTab(
     val iconOn: ImageVector,
     val iconOff: ImageVector
 ) {
-    DASHBOARD("dashboard", "首页", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    DASHBOARD("dashboard", Txt.NAV_DASHBOARD, Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
     BOTS("bots", Txt.DASH_SECTION_BOTS, Icons.Filled.Bolt, Icons.Outlined.Bolt),
-    CAPABILITIES("capabilities", "能力", Icons.Filled.Extension, Icons.Outlined.Extension),
-    LOGS("logs", "日志", Icons.Filled.Memory, Icons.Outlined.Memory),
-    SETTINGS("settings", "设置", Icons.Filled.Settings, Icons.Outlined.Settings);
+    CAPABILITIES("capabilities", Txt.NAV_CAPABILITIES, Icons.Filled.Extension, Icons.Outlined.Extension),
+    LOGS("logs", Txt.NAV_LOGS, Icons.Filled.Memory, Icons.Outlined.Memory),
+    SETTINGS("settings", Txt.NAV_SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings);
 
     companion object {
         /** 路由 → Tab 下标；非顶层路由返回 -1。 */
