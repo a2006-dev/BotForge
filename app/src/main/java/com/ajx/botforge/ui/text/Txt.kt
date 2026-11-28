@@ -811,4 +811,85 @@ object Txt {
 
     /** 底部导航：设置 */
     const val NAV_SETTINGS = "设置"
+
+    // ==================== 扩展中心（ExtensionHubScreen / SettingsScreen 入口） ====================
+
+    /** 页面标题：扩展中心（本页与设置页入口共用） */
+    const val EXT_TITLE = "扩展中心"
+
+    /** 页面副标题：两条扩展通道 */
+    const val EXT_SUBTITLE = "插件与工具包"
+
+    /** 加载态文案 */
+    const val EXT_LOADING = "加载中"
+
+    /** 空态标题：插件与工具包都没有 */
+    const val EXT_EMPTY_TITLE = "还没有任何扩展"
+
+    /** 空态说明：插件与工具包都没有 */
+    const val EXT_EMPTY_DESC = "插件目录里没有 plugin.json，工具包注册表也是空的。放一个插件进去，或重进一次设置页让内置工具包重新注册。"
+
+    /** 空态图标：无扩展 */
+    const val EXT_EMPTY_ICON = "◎"
+
+    /** 概览卡格式串：插件数、工具包数、工具总数 */
+    const val EXT_OVERVIEW_FMT = "插件 %d 个 · 工具包 %d 个 · 共 %d 个工具"
+
+    /** 概览卡说明：两条通道的区别 */
+    const val EXT_OVERVIEW_SUB = "插件靠聊天指令触发；工具包由模型直接调用。两者互不包含。"
+
+    /** 区块标题：插件 */
+    const val EXT_SECTION_PLUGIN = "插件"
+
+    /** 区块说明：插件是什么 */
+    const val EXT_PLUGIN_DESC = "你自己写的脚本，靠聊天指令触发，跑在内置 Linux 里"
+
+    /** 空态标题：没有插件 */
+    const val EXT_PLUGIN_EMPTY_TITLE = "没有插件"
+
+    /** 空态说明：没有插件 */
+    const val EXT_PLUGIN_EMPTY_DESC = "插件目录里没有可用的 plugin.json。"
+
+    /** 区块空态图标：列表为空 */
+    const val EXT_SECTION_ICON = "○"
+
+    /** 插件行格式串：版本、指令数 */
+    const val EXT_PLUGIN_ROW_FMT = "v%s · %d 条指令"
+
+    /** 按钮：进入插件管理页 */
+    const val EXT_MANAGE_PLUGIN = "管理插件"
+
+    /** 区块标题：工具包 */
+    const val EXT_SECTION_PACKAGE = "工具包"
+
+    /** 区块说明：工具包是什么 */
+    const val EXT_PACKAGE_DESC = "给 AI 模型直接调用的工具，按 ALLOW/ASK/DENY 分档管控"
+
+    /** 空态标题：没有工具包 */
+    const val EXT_PACKAGE_EMPTY_TITLE = "没有工具包"
+
+    /** 空态说明：没有工具包 */
+    const val EXT_PACKAGE_EMPTY_DESC = "工具包注册表是空的，模型目前没有任何可调用的工具。"
+
+    /** 工具包行格式串：工具数 */
+    const val EXT_PACKAGE_ROW_FMT = "%d 个工具"
+
+    /** 徽标：内置工具包 */
+    const val EXT_BADGE_BUILTIN = "内置"
+
+    /** 状态：已启用 */
+    const val EXT_ENABLED = "已启用"
+
+    /** 状态：已停用 */
+    const val EXT_DISABLED = "已停用"
+
+    /** 按钮：进入工具包管理页 */
+    const val EXT_MANAGE_PACKAGE = "管理工具包"
+
+    /** 设置页入口说明 */
+    const val EXT_ENTRY_DESC = "插件与工具包统一入口，先说清楚两者区别"
+
+    /** 设置页入口按钮 */
+    const val EXT_ENTRY_ACTION = "打开"
+
 }

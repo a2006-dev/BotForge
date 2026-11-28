@@ -36,10 +36,12 @@ import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -85,8 +87,8 @@ fun ExtensionHubScreen(
             .background(c.bg0)
     ) {
         PageTopBar(
-            title = "扩展中心",
-            subtitle = "插件与工具包",
+            title = Txt.EXT_TITLE,
+            subtitle = Txt.EXT_SUBTITLE,
             onBack = onBack
         )
 
@@ -100,12 +102,12 @@ fun ExtensionHubScreen(
 
             if (loading) {
                 // 首帧一定在读插件目录，先给加载态：否则会先闪一个空态再跳成列表。
-                LoadingState(message = "加载中")
+                LoadingState(message = Txt.EXT_LOADING)
             } else if (snapshot.plugins.isEmpty() && snapshot.packages.isEmpty()) {
                 EmptyState(
-                    title = "还没有任何扩展",
-                    description = "插件目录里没有 plugin.json，工具包注册表也是空的。放一个插件进去，或重进一次设置页让内置工具包重新注册。",
-                    icon = "◎"
+                    title = Txt.EXT_EMPTY_TITLE,
+                    description = Txt.EXT_EMPTY_DESC,
+                    icon = Txt.EXT_EMPTY_ICON
                 )
             } else {
                 HubOverviewCard(snapshot = snapshot)
@@ -128,14 +130,14 @@ private fun HubOverviewCard(snapshot: HubSnapshot) {
 
     AppCard {
         Text(
-            text = "插件 ${snapshot.plugins.size} 个 · 工具包 ${snapshot.packages.size} 个 · 共 $toolTotal 个工具",
+            text = String.format(Locale.US, Txt.EXT_OVERVIEW_FMT, snapshot.plugins.size, snapshot.packages.size, toolTotal),
             color = c.textHigh,
             fontSize = FontSize.bodyLarge,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = "插件靠聊天指令触发；工具包由模型直接调用。两者互不包含。",
+            text = Txt.EXT_OVERVIEW_SUB,
             color = c.textLow,
             fontSize = FontSize.caption,
             lineHeight = LineHeight.normal
@@ -148,9 +150,9 @@ private fun HubOverviewCard(snapshot: HubSnapshot) {
 private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
     val c = botColors
 
-    SectionHeader(text = "插件")
+    SectionHeader(text = Txt.EXT_SECTION_PLUGIN)
     Text(
-        text = "你自己写的脚本，靠聊天指令触发，跑在内置 Linux 里",
+        text = Txt.EXT_PLUGIN_DESC,
         modifier = Modifier.padding(horizontal = Spacing.xs),
         color = c.textMid,
         fontSize = FontSize.small,
@@ -160,9 +162,9 @@ private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
 
     if (plugins.isEmpty()) {
         EmptyState(
-            title = "没有插件",
-            description = "插件目录里没有可用的 plugin.json。",
-            icon = "○"
+            title = Txt.EXT_PLUGIN_EMPTY_TITLE,
+            description = Txt.EXT_PLUGIN_EMPTY_DESC,
+            icon = Txt.EXT_SECTION_ICON
         )
     } else {
         RowGroup {
@@ -179,7 +181,7 @@ private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center
     ) {
-        SmallButton(text = "管理插件", onClick = onManage)
+        SmallButton(text = Txt.EXT_MANAGE_PLUGIN, onClick = onManage)
     }
 }
 
@@ -188,7 +190,7 @@ private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
 private fun PluginRow(plugin: HubPlugin) {
     ListRow(
         title = plugin.name,
-        subtitle = "v${plugin.version} · ${plugin.commandCount} 条指令"
+        subtitle = String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount)
     )
 }
 
@@ -197,9 +199,9 @@ private fun PluginRow(plugin: HubPlugin) {
 private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
     val c = botColors
 
-    SectionHeader(text = "工具包")
+    SectionHeader(text = Txt.EXT_SECTION_PACKAGE)
     Text(
-        text = "给 AI 模型直接调用的工具，按 ALLOW/ASK/DENY 分档管控",
+        text = Txt.EXT_PACKAGE_DESC,
         modifier = Modifier.padding(horizontal = Spacing.xs),
         color = c.textMid,
         fontSize = FontSize.small,
@@ -209,9 +211,9 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
 
     if (packages.isEmpty()) {
         EmptyState(
-            title = "没有工具包",
-            description = "工具包注册表是空的，模型目前没有任何可调用的工具。",
-            icon = "○"
+            title = Txt.EXT_PACKAGE_EMPTY_TITLE,
+            description = Txt.EXT_PACKAGE_EMPTY_DESC,
+            icon = Txt.EXT_SECTION_ICON
         )
     } else {
         RowGroup {
@@ -227,7 +229,7 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center
     ) {
-        SmallButton(text = "管理工具包", onClick = onManage)
+        SmallButton(text = Txt.EXT_MANAGE_PACKAGE, onClick = onManage)
     }
 }
 
@@ -240,15 +242,15 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
 private fun PackageRow(pkg: HubPackage) {
     ListRow(
         title = pkg.displayName,
-        subtitle = "${pkg.toolCount} 个工具",
+        subtitle = String.format(Locale.US, Txt.EXT_PACKAGE_ROW_FMT, pkg.toolCount),
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (pkg.builtin) {
-                    StatusBadge(text = "内置", tone = StatusTone.Info)
+                    StatusBadge(text = Txt.EXT_BADGE_BUILTIN, tone = StatusTone.Info)
                     Spacer(Modifier.width(Spacing.xs))
                 }
                 StatusBadge(
-                    text = if (pkg.enabled) "已启用" else "已停用",
+                    text = if (pkg.enabled) Txt.EXT_ENABLED else Txt.EXT_DISABLED,
                     tone = if (pkg.enabled) StatusTone.Success else StatusTone.Neutral
                 )
             }
@@ -314,30 +316,3 @@ private data class HubSnapshot(
         val EMPTY = HubSnapshot(emptyList(), emptyList())
     }
 }
-
-// TXT_NEEDED_BEGIN
-// EXT_TITLE = "扩展中心"
-// EXT_SUBTITLE = "插件与工具包"
-// EXT_LOADING = "加载中"
-// EXT_EMPTY_TITLE = "还没有任何扩展"
-// EXT_EMPTY_DESC = "插件目录里没有 plugin.json，工具包注册表也是空的。放一个插件进去，或重进一次设置页让内置工具包重新注册。"
-// EXT_EMPTY_ICON = "◎"
-// EXT_OVERVIEW_FMT = "插件 %1$d 个 · 工具包 %2$d 个 · 共 %3$d 个工具"
-// EXT_OVERVIEW_SUB = "插件靠聊天指令触发；工具包由模型直接调用。两者互不包含。"
-// EXT_SECTION_PLUGIN = "插件"
-// EXT_PLUGIN_DESC = "你自己写的脚本，靠聊天指令触发，跑在内置 Linux 里"
-// EXT_PLUGIN_EMPTY_TITLE = "没有插件"
-// EXT_PLUGIN_EMPTY_DESC = "插件目录里没有可用的 plugin.json。"
-// EXT_SECTION_ICON = "○"
-// EXT_PLUGIN_ROW_FMT = "v%1$s · %2$d 条指令"
-// EXT_MANAGE_PLUGIN = "管理插件"
-// EXT_SECTION_PACKAGE = "工具包"
-// EXT_PACKAGE_DESC = "给 AI 模型直接调用的工具，按 ALLOW/ASK/DENY 分档管控"
-// EXT_PACKAGE_EMPTY_TITLE = "没有工具包"
-// EXT_PACKAGE_EMPTY_DESC = "工具包注册表是空的，模型目前没有任何可调用的工具。"
-// EXT_PACKAGE_ROW_FMT = "%1$d 个工具"
-// EXT_BADGE_BUILTIN = "内置"
-// EXT_ENABLED = "已启用"
-// EXT_DISABLED = "已停用"
-// EXT_MANAGE_PACKAGE = "管理工具包"
-// TXT_NEEDED_END
