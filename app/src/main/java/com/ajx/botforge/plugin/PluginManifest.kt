@@ -8,6 +8,13 @@ import java.io.File
  *
  * 设计原则：插件与主程序只通过这份 JSON + 目录结构交互，绝不暴露 Kotlin 内部对象。
  * 这样主程序可以随意重构，插件不受影响。
+ *
+ * ## v1 的可选字段
+ *
+ * [license]、[homepage]、[permissions] 三个字段在协议 v1 里都是可选的：
+ * 早期包根本没有这三项，读出来就是空串 / 空列表。缺字段不等于包坏了，
+ * 详情页按「作者未声明」展示即可，不能因此拒包（parse 只对 id / commands
+ * 这类必需项做硬性校验）。
  */
 data class PluginManifest(
     /** 反向域名风格唯一标识，如 com.example.hello */
@@ -27,6 +34,23 @@ data class PluginManifest(
      * 一个 config = emptyList() 的噪音参数。
      */
     val config: List<PluginConfigField> = emptyList(),
+    /**
+     * 许可证标识（如 MIT / Apache-2.0），v1 可选。
+     *
+     * 空串表示作者没写。详情页显示「未声明」而不是猜一个默认许可证——
+     * 猜错等于给出错误的法律信息。
+     */
+    val license: String = "",
+    /** 主页 / 仓库地址，v1 可选。空串表示作者没写 */
+    val homepage: String = "",
+    /**
+     * 作者声明的权限标签，v1 可选。
+     *
+     * 只存原始字符串，不在这里解析成枚举：清单是外部数据，解析与着色属于
+     * 展示层（详情页用 pkg/PackageSpec.kt 的 PermissionTag 解释它）。
+     * 认不出的标签也原样留着，让用户看到「这个包声明了某个我们不认识的东西」。
+     */
+    val permissions: List<String> = emptyList(),
     /** 插件所在目录，运行时填充，不来自 JSON */
     val dir: File
 ) {
@@ -102,11 +126,41 @@ data class PluginManifest(
                     description = json.optString("description", ""),
                     commands = cmds,
                     config = cfg,
+                    license = json.optString("license", "").trim(),
+                    homepage = json.optString("homepage", "").trim(),
+                    permissions = parsePermissions(json),
                     dir = dir
                 )
             } catch (e: Exception) {
                 null
             }
+        }
+
+        /**
+         * 读 permissions 数组。
+         *
+         * 两种写法都要吃：早期包直接写字符串 `["network"]`，
+         * 后来的包写成对象 `[{"tag":"network","reason":"…"}]`（v2 的
+         * PackagePermission 形态）。这里只取标签本身，reason 不进 v1 清单——
+         * v1 的详情页没有地方放它，留着只会是个永远为空的字段。
+         *
+         * 认不出的元素直接跳过，不报错、不整包拒绝：权限是加法，
+         * 少一条最多是少显示一行，而整包拒收会让用户连包都装不上。
+         */
+        private fun parsePermissions(json: JSONObject): List<String> {
+            val arr = json.optJSONArray("permissions") ?: return emptyList()
+            val out = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                val raw = when (item) {
+                    is String -> item
+                    is JSONObject -> item.optString("tag", "")
+                    else -> ""
+                }
+                val tag = raw.trim()
+                if (tag.isNotEmpty()) out.add(tag)
+            }
+            return out
         }
 
         /** scope 支持数组或字符串；默认只允许私聊 */

@@ -29,13 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.plugin.BfpackImporter
 import com.ajx.botforge.plugin.PluginConfigField
 import com.ajx.botforge.plugin.PluginRegistry
+import com.ajx.botforge.plugin.PluginRunner
+import com.ajx.botforge.pkg.PermissionTag
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.InfoRow
 import com.ajx.botforge.ui.components.LoadingState
@@ -53,6 +57,7 @@ import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.InputShape
 import com.ajx.botforge.ui.theme.LineHeight
+import com.ajx.botforge.ui.theme.PillShape
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import java.io.File
@@ -73,16 +78,21 @@ import kotlinx.coroutines.withContext
  * 真正决定风险的是指令清单：哪条指令会跑哪个脚本、跑多久、在私聊还是群里能触发、
  * 要不要二次确认。这些字段全在 plugin.json 里，本页只是把它们原样摊开。
  *
- * ## 为什么只读
+ * ## 为什么只读（除试运行外）
  *
  * 扩展的安装与替换走扩展包导入（[PluginScreen]），改内容要动文件系统里的
  * plugin.json。本页不提供任何开关，因此可以随时打开当作说明书看，零误触。
+ *
+ * 唯一的例外是「试运行」面板：它不修改包，只是按用户在 QQ 里发指令时的
+ * 同一条路径真实跑一次脚本，让作者在装机后立刻看到输出。它必须确认后才执行，
+ * 且输出只留在本页。
  *
  * ## 数据与线程
  *
  * 唯一数据源是 [PluginRegistry.all]，背后是插件目录读盘（含首次触发的 reload），
  * 所以整段读取放在 [Dispatchers.IO]，主线程只接一份纯数据快照。
- * 组合期不碰盘，指令再多也不会掉帧。
+ * 组合期不碰盘，指令再多也不会掉帧。README 也在同一趟里读掉（[readReadme]），
+ * 不在组合期开第二个 IO。
  *
  * ## 找不到插件
  *
@@ -170,11 +180,23 @@ fun ExtensionDetailScreen(
             } else {
                 BasicInfoCard(detail = shown)
 
+                // 说明排在指令之前：先讲这个包是什么，再看它响应哪些指令。
+                // 包没有 README（readme 为 null）时整块不渲染——空区块会被误读成加载失败。
+                val readme = shown.readme
+                if (readme != null) ReadmeSection(readme = readme)
+
                 CommandSection(commands = shown.commands)
+
+                // 权限紧跟在「它会做什么」之后：读完指令自然会问「它能碰到什么」。
+                // 没声明权限的包不渲染这一块。
+                PermissionSection(perms = shown.permissions)
 
                 // 配置表单排在指令之后：先让用户看清这个包会做什么，
                 // 再让他决定往里填什么。没有可配置项时 ConfigSection 自己整段消失。
                 ConfigSection(pluginId = shown.id, fields = shown.config)
+
+                // 试运行放在配置之后：脚本读的是 BF_CFG_*，先把值填好再试才试得出东西。
+                TryRunSection(pluginId = shown.id, commands = shown.commands)
 
                 // 卸载是破坏性操作，单独放在页面最底部、与只读信息隔开。
                 // 不做成右上角图标：那个位置容易被误触，而删包不可撤销。
@@ -306,6 +328,13 @@ private fun BasicInfoCard(detail: ExtDetail) {
         RowDivider()
         FactRow(label = "作者", value = detail.author.ifBlank { "（未填写）" })
         RowDivider()
+        FactRow(label = "许可证", value = detail.license.ifBlank { "未声明" })
+        RowDivider()
+        // 主页只显示字符串，不做成可点链接：点开外链要拿 Intent 与 Activity
+        // 上下文，那是系统交互层的职责，本页只负责把清单里的事实摊开。
+        // 需要访问时用户能从这里读到完整地址自己复制。
+        FactRow(label = "主页", value = detail.homepage.ifBlank { "未声明" }, mono = true)
+        RowDivider()
         FactRow(label = "说明", value = detail.description.ifBlank { "（未填写）" })
         RowDivider()
         // 路径用等宽字体并允许换行：用户经常要拿它去文件管理器里找目录，
@@ -319,6 +348,358 @@ private fun BasicInfoCard(detail: ExtDetail) {
 private fun FactRow(label: String, value: String, mono: Boolean = false) {
     Box(modifier = Modifier.padding(horizontal = Spacing.md)) {
         InfoRow(label = label, value = value, mono = mono)
+    }
+}
+
+/**
+ * README 说明块。
+ *
+ * ## 为什么是纯文本而不是 Markdown
+ *
+ * 不引入 Markdown 渲染器：为一个说明块拉进一整个解析库（连带语法高亮、
+ * 图片加载、链接处理）不划算，而且渲染结果会引入新的可点区域与潜在的
+ * 内容注入面。这里直接把作者写的字符原样铺出来，用户读到的是作者原文，
+ * 不存在「渲染器把某个语法吃掉」的可能。
+ *
+ * ## 截断
+ *
+ * 只取前 [README_MAX_CHARS] 个字符。README 是作者自由发挥的地方，
+ * 长的能有几万字；整段塞进一个 verticalScroll 里的 Text 会让本页滚动
+ * 变得又长又卡。截断处补一行提示，让用户知道不是文件本身不完整。
+ *
+ * 读盘发生在 [loadDetail] 里（已在 IO 线程），本函数只负责渲染；
+ * 包没有 README 时调用点不会调到这里，所以入参是非空字符串。
+ */
+@Composable
+private fun ReadmeSection(readme: String) {
+    val c = botColors
+
+    SectionHeader(text = "说明")
+    RowGroup {
+        Text(
+            text = readme,
+            modifier = Modifier.padding(Spacing.md),
+            color = c.textHigh,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+    }
+}
+
+/**
+ * 权限声明清单：把 plugin.json 的 permissions 按风险等级着色铺开。
+ *
+ * ## 这些权限不拦截任何东西
+ *
+ * 这是**声明**，不是沙箱。当前版本不按声明限制插件行为——插件脚本以 App
+ * 自身权限运行，声明只是作者的自述。所以块尾必须写明这一点：只列一排
+ * 彩色徽标而不说明它不生效，等于给出一个虚假的安全承诺。
+ *
+ * ## 为什么空列表不渲染
+ *
+ * 老包没有 permissions 字段，那不是错误。摆一块「无权限声明」的空区块
+ * 会让用户以为加载失败或包有问题。
+ *
+ * reason 字段目前恒为空（v1 清单里没有 reason），所以不渲染 reason 行；
+ * 保留该字段是为了 v2 清单接进来时不用改 UI 结构。
+ */
+@Composable
+private fun PermissionSection(perms: List<ExtPerm>) {
+    if (perms.isNotEmpty()) {
+        val c = botColors
+
+        SectionHeader(text = "权限声明")
+        RowGroup {
+            // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
+            for (index in perms.indices) {
+                if (index > 0) RowDivider()
+                PermissionRow(perm = perms[index])
+            }
+        }
+        Text(
+            text = "权限是包作者声明的，用来帮你判断该不该装；" +
+                "当前版本不按声明拦截运行时行为。",
+            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+    }
+}
+
+/**
+ * 一行权限：中文名 + 风险徽标。
+ *
+ * 认不出的标签（[ExtPerm.tag] 为 null）按最高风险处理并显示原文：
+ * 用户装的是更新版本的包、或者作者写错了标签，两种情况下「未知」都比
+ * 「低风险」更接近事实——我们确实不知道它能做什么。
+ */
+@Composable
+private fun PermissionRow(perm: ExtPerm) {
+    val c = botColors
+    val tag = perm.tag
+
+    // 风险 0-1 低、2 中、3 高；tag 为空时单独一档「未知」。
+    val (toneColor, toneText) = when {
+        tag == null -> c.danger to "未知权限"
+        tag.risk >= 3 -> c.danger to "高风险"
+        tag.risk == 2 -> c.warning to "中风险"
+        else -> c.textLow to "低风险"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (tag == null) perm.raw else permissionLabel(tag),
+                color = c.textHigh,
+                fontSize = FontSize.body
+            )
+            // 认不出标签时把原始字符串也打出来：否则用户只看到「未知权限」，
+            // 无法判断是清单写错还是新版本的新标签。
+            if (tag == null) {
+                Spacer(Modifier.height(Spacing.xxs))
+                Text(
+                    text = "原始声明 " + perm.raw,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+        // 用自绘徽标而不是 StatusBadge：低风险要的是 c.textLow（中性灰），
+        // StatusTone 只有 Success/Warning/Danger/Neutral/Info，Neutral 取的是
+        // c.neutral 而不是正文灰，三档颜色和设计要求对不上。
+        PermissionRiskBadge(text = toneText, color = toneColor)
+    }
+}
+
+/** 风险徽标：极低透明底 + 同色文字，与 StatusBadge 的观感一致但可指定颜色。 */
+@Composable
+private fun PermissionRiskBadge(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.14f), PillShape)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xxs + 1.dp)
+    ) {
+        Text(
+            text = text,
+            color = color,
+            fontSize = FontSize.caption,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/**
+ * 权限标签的中文名。
+ *
+ * 清单里存的是机器值（network / storage_read …），直接摆给用户看等于没解释。
+ * 认不出的标签不会走到这里（[PermissionRow] 已单独处理），所以这里只需覆盖
+ * 枚举现有的全部取值；将来枚举加值时编译器会在这里报缺分支，不会静默显示空白。
+ */
+private fun permissionLabel(tag: PermissionTag): String {
+    return when (tag) {
+        PermissionTag.NETWORK -> "联网"
+        PermissionTag.STORAGE_READ -> "读存储"
+        PermissionTag.STORAGE_WRITE -> "写存储"
+        PermissionTag.SHIZUKU -> "Shizuku"
+        PermissionTag.LINUX_ROOT_CMD -> "容器 root 命令"
+        PermissionTag.SENSITIVE_DATA -> "敏感数据"
+    }
+}
+
+/**
+ * 在线试运行面板：在 App 里直接跑一次插件脚本，看到真实输出。
+ *
+ * ## 这是真执行，不是模拟
+ *
+ * 点「运行」会走 [PluginRunner.run]，也就是 `/system/bin/sh <entry>` 真起进程，
+ * 与 QQ 里收到指令时走的是同一条路径（同样的工作目录、同样的 BF_CFG_* 注入、
+ * 同样的超时）。所以面板上的输出就是用户在聊天里会看到的输出。
+ *
+ * ## 参数不支持填
+ *
+ * 一律以空参数执行。指令参数（$1、$2…）的形态由作者定义，本页无法知道
+ * 它期望什么；给一个自由输入框，用户填错只会得到一堆看不懂的报错。
+ * 需要带参数验证请在 QQ 里发指令。
+ *
+ * ## 为什么要先弹确认
+ *
+ * 脚本可能发消息、改文件、调外部接口——点了就真的发生了。用 L1
+ * （可撤销）而不是 L3：试运行本身不改插件目录、不改配置，最坏情况是
+ * 脚本自己干了什么，而那是作者的行为，不是这次点击「删掉」了什么。
+ *
+ * ## 为什么在点击后再反查 PluginCommand
+ *
+ * [PluginRunner.run] 要的是 PluginCommand 真对象，而 [ExtCommand] 只是
+ * 显示快照。反查放在 onConfirm 里（此时已经在 IO 线程内）而不是用
+ * remember + LaunchedEffect 提前缓存：提前缓存要在组合期多挂一个副作用，
+ * 还得处理「缓存为空」的状态；而反查本身只是遍历一个内存列表，
+ * 点一次做一次完全够快，也不会有「缓存过期」这一类问题。
+ */
+@Composable
+private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
+    val c = botColors
+    val scope = rememberCoroutineScope()
+
+    // 一次只跑一个：同时跑多个脚本会让输出串在一起，也容易撞上同一个
+    // 临时文件。runningCmd 非空即锁住全部行。
+    var runningCmd by remember { mutableStateOf<String?>(null) }
+    // key 是指令名，value 是结果。只保留最近一次，不堆历史。
+    var tryResult by remember { mutableStateOf<Pair<String, PluginRunner.Result>?>(null) }
+    // 待确认的指令名；非空即弹确认面板。
+    var pendingCmd by remember { mutableStateOf<String?>(null) }
+
+    // 没有指令就没有可试的东西，整段不渲染。
+    // 用 if 包住而不是提前 return：与本页其它区块（ConfigSection /
+    // PermissionSection）保持一致，调用点不必知道这里有没有内容。
+    if (commands.isNotEmpty()) {
+        SectionHeader(text = "试运行")
+        Text(
+            text = "在 App 里真实执行一次脚本（与 QQ 收到指令走同一条路径），参数为空。",
+            modifier = Modifier.padding(horizontal = Spacing.xs),
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal
+        )
+        Spacer(Modifier.height(Spacing.sm))
+
+        RowGroup {
+            // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
+            for (index in commands.indices) {
+                if (index > 0) RowDivider()
+                TryRunRow(
+                    command = commands[index],
+                    running = runningCmd == commands[index].command,
+                    // 有别的指令在跑时也禁点：一次只跑一个。
+                    enabled = runningCmd == null,
+                    result = if (tryResult?.first == commands[index].command) tryResult?.second else null,
+                    onRun = { pendingCmd = commands[index].command }
+                )
+            }
+        }
+
+        // 确认面板：从快照里拿到 command 名，确认后才去反查真对象。
+        val target = pendingCmd
+        if (target != null) {
+            val cmd = commands.firstOrNull { it.command == target }
+            // cmd 为 null 理论上不会发生（commands 是本次进入页面时的快照，
+            // pendingCmd 只从它里面取）。真发生了就什么都不弹，也不在这里改
+            // state——组合期写 state 会触发额外的重组，而这不是需要自愈的情形。
+            if (cmd != null) {
+                val facts = ArrayList<String>()
+                facts.add("脚本 " + cmd.entry + "（相对插件目录）")
+                facts.add("超时 " + cmd.timeout + " 秒，超时后强制终止")
+                facts.add("参数为空，脚本收到 BF_ARGS=\"\"")
+                RiskConfirmSheet(
+                    spec = RiskConfirmSpec(
+                        level = RiskLevel.L1,
+                        action = "试运行 /" + cmd.command,
+                        consequence = "会以 App 自身权限真实执行插件脚本，" +
+                            "参数为空，无法中途取消。",
+                        facts = facts
+                    ),
+                    onConfirm = {
+                        pendingCmd = null
+                        runningCmd = cmd.command
+                        tryResult = null
+                        scope.launch {
+                            // 反查放在 IO 线程：PluginRegistry.all() 首次调用会触发
+                            // reload（扫盘读 plugin.json），不能在主线程做。
+                            val outcome = withContext(Dispatchers.IO) {
+                                val real = PluginRegistry.all()
+                                    .firstOrNull { it.id == pluginId }
+                                    ?.commands
+                                    ?.firstOrNull { it.command == cmd.command }
+                                if (real == null) {
+                                    // 注册中心里找不到真对象：包在跳转之间被卸载了，
+                                    // 或者同 id 的另一个副本抢走了指令名。如实报告。
+                                    null
+                                } else {
+                                    PluginRunner.run(real, emptyList())
+                                }
+                            }
+                            runningCmd = null
+                            val res = outcome ?: PluginRunner.Result(
+                                false,
+                                "插件未加载或指令已不存在，无法执行。"
+                            )
+                            tryResult = cmd.command to res
+                        }
+                    },
+                    onDismiss = { pendingCmd = null }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 一行试运行：指令名 + 说明 + 运行按钮，结果直接铺在行下方。
+ *
+ * 结果不弹 SnackBar 也不跳新页面：脚本输出常常是多行，需要能对着看、
+ * 能复制。就地展开是唯一不用再点一次的做法。
+ */
+@Composable
+private fun TryRunRow(
+    command: ExtCommand,
+    running: Boolean,
+    enabled: Boolean,
+    result: PluginRunner.Result?,
+    onRun: () -> Unit
+) {
+    val c = botColors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "/" + command.command,
+                    color = c.textHigh,
+                    fontSize = FontSize.body,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (command.description.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        text = command.description,
+                        color = c.textMid,
+                        fontSize = FontSize.caption,
+                        lineHeight = LineHeight.normal
+                    )
+                }
+            }
+            if (running) {
+                // 运行中：文案换成状态，按钮本身也置灰，避免「再点一下能取消」
+                // 的误解——它取消不了。
+                Text(text = "运行中…", color = c.textLow, fontSize = FontSize.caption)
+            } else {
+                SmallButton(text = "运行", enabled = enabled, onClick = onRun)
+            }
+        }
+
+        if (result != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            // 成功绿、失败红。失败时 output 里已经带了退出码或错误原文
+            // （PluginRunner 负责拼），这里不再加前缀。
+            Text(
+                text = result.output,
+                color = if (result.ok) c.success else c.danger,
+                fontSize = FontSize.caption,
+                fontFamily = FontFamily.Monospace,
+                lineHeight = LineHeight.normal
+            )
+        }
     }
 }
 
@@ -698,6 +1079,13 @@ private fun loadDetail(pluginId: String): ExtDetail? {
         )
     }
 
+    val perms = ArrayList<ExtPerm>(manifest.permissions.size)
+    for (raw in manifest.permissions) {
+        // reason 恒为空串：v1 清单的 permissions 只有标签，没有说明文字。
+        // 保留字段是为了 v2 接进来时不用改 UI 结构。
+        perms.add(ExtPerm(raw = raw, tag = PermissionTag.parse(raw), reason = ""))
+    }
+
     return ExtDetail(
         id = manifest.id,
         name = manifest.name,
@@ -705,10 +1093,46 @@ private fun loadDetail(pluginId: String): ExtDetail? {
         api = manifest.api,
         author = manifest.author,
         description = manifest.description,
+        license = manifest.license,
+        homepage = manifest.homepage,
         dirPath = manifest.dir.absolutePath,
+        readme = readReadme(manifest.dir),
         commands = commands,
-        config = config
+        config = config,
+        permissions = perms
     )
+}
+
+/** README 最多读这么多字符，超出部分截断并在末尾补一行提示。 */
+private const val README_MAX_CHARS = 8000
+
+/**
+ * 读插件目录下的 README.md。**必须在 IO 线程调用**。
+ *
+ * 两种大小写都试：作者在 Windows / macOS 上写包时文件名常是 `readme.md`，
+ * 而 Android 的文件系统区分大小写，只试一种会有近一半的包读不到说明。
+ *
+ * 不存在、内容为空、读失败（权限、目录被删）都返回 null——README 是可选的，
+ * 读不到不该让整页详情失败，空文件也不该顶出一个只有标题的空区块。
+ */
+private fun readReadme(dir: File): String? {
+    val candidates = listOf("README.md", "readme.md")
+    for (name in candidates) {
+        val f = File(dir, name)
+        if (!f.isFile) continue
+        return try {
+            val text = f.readText()
+            when {
+                text.isBlank() -> null
+                text.length > README_MAX_CHARS ->
+                    text.take(README_MAX_CHARS) + "\n\n（已截断，完整内容见包目录）"
+                else -> text
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+    return null
 }
 
 /**
@@ -749,6 +1173,18 @@ private data class ExtConfigField(
     val options: List<String>
 )
 
+/**
+ * 一条权限声明的显示快照。
+ *
+ * [tag] 为 null 表示认不出这个标签（新版本包或作者写错），UI 按「未知」处理。
+ * [reason] 目前恒为空串：v1 清单的 permissions 只有标签，没有说明文字。
+ */
+private data class ExtPerm(
+    val raw: String,
+    val tag: PermissionTag?,
+    val reason: String
+)
+
 /** 一个扩展的显示快照。 */
 private data class ExtDetail(
     val id: String,
@@ -757,9 +1193,16 @@ private data class ExtDetail(
     val api: Int,
     val author: String,
     val description: String,
+    /** 许可证标识，空串表示作者未声明 */
+    val license: String,
+    /** 主页地址，空串表示作者未声明。只显示不跳转 */
+    val homepage: String,
     val dirPath: String,
+    /** README.md 正文（已截断），null 表示包里没有 README */
+    val readme: String?,
     val commands: List<ExtCommand>,
-    val config: List<ExtConfigField>
+    val config: List<ExtConfigField>,
+    val permissions: List<ExtPerm>
 )
 
 // TXT_NEEDED_BEGIN
