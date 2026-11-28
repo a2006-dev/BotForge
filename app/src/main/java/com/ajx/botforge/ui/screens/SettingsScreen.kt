@@ -44,6 +44,12 @@ import com.ajx.botforge.ui.theme.botColors
 import com.ajx.botforge.ui.data.UiPrefs
 import com.ajx.botforge.ui.text.Txt
 
+// TXT_NEEDED_BEGIN
+// EXT_TITLE = "扩展中心"
+// EXT_ENTRY_DESC = "插件与工具包统一入口，先说清楚两者区别"
+// EXT_ENTRY_ACTION = "打开"
+// TXT_NEEDED_END
+
 /**
  * 设置中心。
  *
@@ -63,7 +69,8 @@ fun SettingsScreen(
     onOpenTestChat: () -> Unit = {},
     onOpenMemory: () -> Unit = {},
     onOpenCapabilities: () -> Unit = {},
-    onOpenAuditLog: () -> Unit = {}
+    onOpenAuditLog: () -> Unit = {},
+    onOpenExtensions: () -> Unit = {}
 ) {
     val c = botColors
     val themeMode by UiPrefs.themeMode.collectAsState()
@@ -158,6 +165,13 @@ fun SettingsScreen(
 
             SectionHeader("能力")
             SettingGroup {
+                ActionRow(
+                    title = "扩展中心",
+                    desc = "插件与工具包统一入口，先说清楚两者区别",
+                    action = "打开",
+                    onClick = onOpenExtensions
+                )
+                SettingDivider()
                 SwitchRow(
                     title = "联网搜索",
                     desc = "允许模型在回答前检索网络内容",

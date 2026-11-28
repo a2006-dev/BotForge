@@ -42,6 +42,14 @@ object Routes {
     const val AUDIT_LOG = "audit/log"
 
     /**
+     * 扩展中心：把两个分立入口（插件、工具包）合成一个页面。
+     *
+     * 它只负责「说清楚两者区别 + 给入口」，实际管理仍在各自页里，
+     * 避免与 PluginScreen / ToolPackageScreen 形成两份真相。
+     */
+    const val EXTENSIONS = "extensions"
+
+    /**
      * 应用内试聊页：选定人设 + 模型 + 是否带工具，直接在 App 内测试对话与工具调用。
      *
      * 不需要配置 QQ 机器人，也不需要切出 App。

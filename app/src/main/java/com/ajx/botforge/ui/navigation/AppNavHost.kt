@@ -20,6 +20,7 @@ import com.ajx.botforge.ui.screens.BotEditScreen
 import com.ajx.botforge.ui.screens.BotListScreen
 import com.ajx.botforge.ui.screens.CapabilitiesScreen
 import com.ajx.botforge.ui.screens.DashboardScreen
+import com.ajx.botforge.ui.screens.ExtensionHubScreen
 import com.ajx.botforge.ui.screens.GroupListScreen
 import com.ajx.botforge.ui.screens.LogScreen
 import com.ajx.botforge.ui.screens.MemoryScreen
@@ -186,6 +187,7 @@ fun AppNavHost(
                     onOpenCapabilities = { navController.navigate(Routes.CAPABILITIES) },
                     onOpenTestChat = { navController.navigate(Routes.TEST_CHAT) },
                     onOpenMemory = { navController.navigate(Routes.MEMORY) },
+                    onOpenExtensions = { navController.navigate(Routes.EXTENSIONS) },
                     // 设置页的「终端环境 → 配置/重装」跳这里。
                     // 之前漏传此参数，走的是默认空 lambda，点击毫无反应。
                     onOpenTerminal = { navController.navigate(Routes.TERMINAL) }
@@ -226,6 +228,14 @@ fun AppNavHost(
 
             composable(Routes.AUDIT_LOG) {
                 AuditLogScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(Routes.EXTENSIONS) {
+                ExtensionHubScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPlugin = { navController.navigate(Routes.PLUGINS) },
+                    onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) }
+                )
             }
         }
 
