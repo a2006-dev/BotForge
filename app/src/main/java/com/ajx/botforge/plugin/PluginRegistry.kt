@@ -2,16 +2,25 @@ package com.ajx.botforge.plugin
 
 import android.content.Context
 import com.ajx.botforge.data.Logger
-import org.json.JSONObject
 import java.io.File
+import org.json.JSONObject
 
 /**
  * 插件注册中心
  *
  * 职责：
- *  - 扫描插件目录，加载所有合法 plugin.json
+ *  - 扫描插件目录，加载所有合法包清单（plugin.json）
  *  - 维护 指令名 → 插件 的映射，处理冲突
  *  - 首次启动释放内置示例插件
+ *
+ * 说明：这里解析并持有的是运行时使用的 [PluginManifest]，它与 pkg 包里的
+ * PackageSpec 是两套独立的数据结构（PluginRunner / PluginGuard / UI 都依赖
+ * PluginManifest），因此这里不引入 PackageSpec 那套类型。
+ *
+ * 扫描范围：
+ *  - plugins/<插件目录>/
+ *  - plugins/packages/<插件目录>/（不存在时静默跳过）
+ * 点目录（如 .backup_xxx / .staging_xxx）一律不当作插件加载。
  *
  * 插件目录：/sdcard/Android/data/com.ajx.botforge/files/plugins/<插件目录>/
  * 用外部私有目录，用户可以用任意文件管理器直接丢插件进去。
@@ -51,7 +60,24 @@ object PluginRegistry {
         loaded = false
 
         val root = pluginDir ?: return
-        val dirs = root.listFiles { f -> f.isDirectory } ?: emptyArray()
+        // 根目录下的插件
+        scanDir(root)
+        // M2：兼容 packages/ 子目录；不存在时静默跳过，不建目录
+        val packages = File(root, "packages")
+        if (packages.isDirectory) {
+            scanDir(packages)
+        }
+        loaded = true
+        Logger.i("Plugin", "已加载 ${plugins.size} 个插件，${commandIndex.size} 条指令")
+    }
+
+    /**
+     * 扫描 parent 下的插件子目录并注册。
+     * 跳过点目录（.backup_xxx / .staging_xxx 之类不能当插件加载），
+     * 同一个 id 只加载一次（先到先得）。
+     */
+    private fun scanDir(parent: File) {
+        val dirs = parent.listFiles { f -> f.isDirectory && !f.name.startsWith(".") } ?: return
         for (d in dirs.sortedBy { it.name }) {
             val mf = File(d, "plugin.json")
             if (!mf.isFile) {
@@ -66,6 +92,10 @@ object PluginRegistry {
             }
             if (manifest == null) {
                 Logger.w("Plugin", "跳过 ${d.name}：manifest 格式错误")
+                continue
+            }
+            if (plugins.any { it.id == manifest.id }) {
+                Logger.w("Plugin", "跳过 ${d.name}：插件 ${manifest.id} 已加载")
                 continue
             }
             if (manifest.api > PluginManifest.CURRENT_API) {
@@ -83,8 +113,6 @@ object PluginRegistry {
                 cmdOwner[c.command] = manifest
             }
         }
-        loaded = true
-        Logger.i("Plugin", "已加载 ${plugins.size} 个插件，${commandIndex.size} 条指令")
     }
 
     /** 所有已加载插件 */

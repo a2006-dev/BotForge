@@ -46,6 +46,9 @@ import com.ajx.botforge.ui.components.AppTextField
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PickDialog
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.Radius
@@ -297,6 +300,8 @@ fun TestChatScreen(onBack: () -> Unit) {
     var turns by remember { mutableStateOf<List<ChatTurn>>(emptyList()) }
     var showPersonaPick by remember { mutableStateOf(false) }
     var showModelPick by remember { mutableStateOf(false) }
+    // 非空时显示风险确认面板：开启工具后模型会真实操作本机。
+    var armSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
 
     // 只存在内存里的临时会话，绝不落到 Memory。
     val history = remember { mutableStateListOf<AiEngine.Msg>() }
@@ -458,8 +463,17 @@ fun TestChatScreen(onBack: () -> Unit) {
                         toolsArmed = false
                         armPending = false
                     } else if (armPending) {
-                        toolsArmed = true
-                        armPending = false
+                        armSpec = RiskConfirmSpec(
+                            level = RiskLevel.L2,
+                            action = "开启工具真实执行",
+                            consequence = "开启后模型调用的 run_command 等工具会真实作用于这台设备，" +
+                                "能读写本机文件、执行命令，不是模拟。",
+                            facts = listOf(
+                                "当前可见工具 " + PackageRegistry.activeTools().size + " 个",
+                                "ASK 档工具会被拦下并返回确认码，不算执行",
+                                "随时可以再点一次关闭"
+                            )
+                        )
                     } else {
                         armPending = true
                     }
@@ -572,6 +586,26 @@ fun TestChatScreen(onBack: () -> Unit) {
                 fontSize = FontSize.caption
             )
         }
+    }
+
+    // ---------------- 风险确认 ----------------
+    // 第二次点击「工具：关」不再直接放行，先让用户看清影响面再确认。
+    val armSpecNow = armSpec
+    if (armSpecNow != null) {
+        RiskConfirmSheet(
+            spec = armSpecNow,
+            onConfirm = {
+                armSpec = null
+                toolsArmed = true
+                armPending = false
+            },
+            // 取消后回到「未预备」状态，红色警示条同时撤掉，
+            // 否则会留下「再点一次确认」的提示却已经点过一次。
+            onDismiss = {
+                armSpec = null
+                armPending = false
+            }
+        )
     }
 
     // ---------------- 选择弹窗 ----------------

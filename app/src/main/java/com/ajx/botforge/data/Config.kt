@@ -522,6 +522,24 @@ object Config {
         get() = sp.getBoolean("term_use_external", true)
         set(v) = sp.edit().putBoolean("term_use_external", v).apply()
 
+    /**
+     * 容器 /workspace 隔离模式。
+     *
+     * 开启后 run_command 的命令会先被 [com.ajx.botforge.term.WorkspaceGuard] 检查，
+     * 再包成「cd 到 [workspaceRoot] 后执行」。默认关闭：关闭时命令原样下发，
+     * 与没有这个功能时的行为逐字节一致。
+     *
+     * 注意这是字符串级防护，不是沙箱，详见 WorkspaceGuard 的类注释。
+     */
+    var workspaceIsolation: Boolean
+        get() = sp.getBoolean("workspace_isolation", false)
+        set(v) = sp.edit().putBoolean("workspace_isolation", v).apply()
+
+    /** 隔离模式的工作区根目录（容器内绝对路径）。仅在 [workspaceIsolation] 开启时生效。 */
+    var workspaceRoot: String
+        get() = sp.getString("workspace_root", "/workspace") ?: "/workspace"
+        set(v) = sp.edit().putString("workspace_root", v).apply()
+
     var logEnabled: Boolean
         get() = sp.getBoolean("log_enabled", true)
         set(v) = sp.edit().putBoolean("log_enabled", v).apply()

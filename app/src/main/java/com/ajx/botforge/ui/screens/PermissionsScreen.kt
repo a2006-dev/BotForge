@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
@@ -63,6 +65,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var remainSec by remember { mutableStateOf(0L) }
     var showUnbind by remember { mutableStateOf(false) }
+    // 非空时显示「移除管理员」确认面板
+    var pendingRemove by remember { mutableStateOf<AuthStore.Admin?>(null) }
 
     // 刷新剩余有效期。用 1 秒轮询而不是在生成时算死：
     // 用户可能在页面停留很久，也可能切后台再回来。
@@ -245,10 +249,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                                 Spacer(Modifier.width(Spacing.sm))
                                 SmallButton(
                                     text = Txt.PERM_ADMIN_REMOVE,
-                                    onClick = {
-                                        AuthStore.removeAdmin(admin.openId, admin.scope)
-                                        refreshAll()
-                                    }
+                                    onClick = { pendingRemove = admin }
                                 )
                             }
                         }
@@ -273,45 +274,53 @@ fun PermissionsScreen(onBack: () -> Unit) {
         }
     }
 
+    // 解绑会撤掉全部管理权限，且不可撤销：L3 强确认 + 输入核对词。
     if (showUnbind) {
-        AlertDialog(
-            onDismissRequest = { showUnbind = false },
-            containerColor = c.bg2,
-            shape = RoundedCornerShape(Radius.xl),
-            title = {
-                Text(
-                    text = Txt.PERM_UNBIND_TITLE,
-                    color = c.textHigh,
-                    fontSize = FontSize.title,
-                    fontWeight = FontWeight.SemiBold
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.PERM_UNBIND,
+                consequence = Txt.PERM_UNBIND_BODY,
+                confirmWord = "解除绑定",
+                facts = listOf(
+                    "当前主人 " + ownerMasked,
+                    "管理员 " + admins.size + " 人保留，不受影响",
+                    "解除后需要重新生成验证码才能再绑定"
                 )
+            ),
+            onConfirm = {
+                AuthStore.unbindOwner()
+                AuthStore.clearCode()
+                code = ""
+                remainSec = 0
+                refreshAll()
+                showUnbind = false
             },
-            text = {
-                Text(
-                    text = Txt.PERM_UNBIND_BODY,
-                    color = c.textMid,
-                    fontSize = FontSize.caption
+            onDismiss = { showUnbind = false }
+        )
+    }
+
+    // 移除管理员同样是撤权，走 L3。
+    val removing = pendingRemove
+    if (removing != null) {
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.PERM_ADMIN_REMOVE,
+                consequence = "移除后该账号立即失去管理权限，已经执行过的操作不会回滚。",
+                confirmWord = "移除管理员",
+                facts = listOf(
+                    "账号 " + AuthStore.mask(removing.openId),
+                    "范围 " + (if (removing.isGlobal) Txt.AUTH_SCOPE_GLOBAL else Txt.AUTH_SCOPE_GROUP),
+                    "移除后需要重新授权才能恢复"
                 )
+            ),
+            onConfirm = {
+                AuthStore.removeAdmin(removing.openId, removing.scope)
+                pendingRemove = null
+                refreshAll()
             },
-            confirmButton = {
-                DangerButton(
-                    text = Txt.PERM_CONFIRM,
-                    onClick = {
-                        AuthStore.unbindOwner()
-                        AuthStore.clearCode()
-                        code = ""
-                        remainSec = 0
-                        refreshAll()
-                        showUnbind = false
-                    }
-                )
-            },
-            dismissButton = {
-                SecondaryButton(
-                    text = Txt.PERM_CANCEL,
-                    onClick = { showUnbind = false }
-                )
-            }
+            onDismiss = { pendingRemove = null }
         )
     }
 }

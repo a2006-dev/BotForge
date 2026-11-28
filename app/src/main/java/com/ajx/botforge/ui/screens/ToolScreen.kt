@@ -36,6 +36,9 @@ import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
@@ -62,11 +65,27 @@ fun ToolScreen(onBack: () -> Unit) {
     var list by remember { mutableStateOf<List<ToolManifest>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var expanded by remember { mutableStateOf<String?>(null) }
+    // 非空时显示风险确认面板：risky 工具脚本以应用权限执行。
+    var riskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
+    var riskTool by remember { mutableStateOf<ToolManifest?>(null) }
+    // 点击那一刻的参数快照。确认面板停留期间用户仍可改表单，
+    // 取快照才不会「确认的是 A 参数、执行的是 B 参数」。
+    var riskArgs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     // 每个工具的参数值与执行结果，按 id 分开存
     val values = remember { mutableStateMapOf<String, MutableMap<String, String>>() }
     val results = remember { mutableStateMapOf<String, ToolResult?>() }
     val busy = remember { mutableStateMapOf<String, Boolean>() }
+
+    /** 真正执行工具。确认面板点过之后与普通工具都走这里。 */
+    fun runTool(tool: ToolManifest, args: Map<String, String>) {
+        busy[tool.id] = true
+        scope.launch {
+            val r = ToolPackage.run(context, tool, args)
+            results[tool.id] = r
+            busy[tool.id] = false
+        }
+    }
 
     suspend fun reload() {
         loading = true
@@ -251,15 +270,23 @@ fun ToolScreen(onBack: () -> Unit) {
                                 enabled = !running,
                                 loading = running,
                                 onClick = {
-                                    busy[tool.id] = true
-                                    scope.launch {
-                                        val r = ToolPackage.run(
-                                            context,
-                                            tool,
-                                            toolValues.toMap()
+                                    if (tool.risky) {
+                                        riskTool = tool
+                                        riskArgs = toolValues.toMap()
+                                        riskSpec = RiskConfirmSpec(
+                                            level = RiskLevel.L4,
+                                            action = Txt.TOOL_RUN + " " + tool.name,
+                                            consequence = "工具包脚本以应用自身权限在本机执行，应用不做沙箱隔离；" +
+                                                "脚本可以读写外部存储与私有目录、执行任意命令。",
+                                            confirmWord = tool.id,
+                                            facts = listOf(
+                                                "工具 " + tool.name + "（" + tool.id + "）",
+                                                "入口 " + tool.entry + "，超时 " + tool.timeoutSec + " 秒",
+                                                "本次填入参数 " + toolValues.size + " 项"
+                                            )
                                         )
-                                        results[tool.id] = r
-                                        busy[tool.id] = false
+                                    } else {
+                                        runTool(tool, toolValues.toMap())
                                     }
                                 }
                             )
@@ -321,5 +348,24 @@ fun ToolScreen(onBack: () -> Unit) {
 
             item { Box(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.huge)) }
         }
+    }
+
+    // risky 工具执行前过一次 L4 闸门：核对工具 id 后才放行。
+    val spec = riskSpec
+    val pendingTool = riskTool
+    if (spec != null && pendingTool != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                val args = riskArgs
+                riskSpec = null
+                riskTool = null
+                runTool(pendingTool, args)
+            },
+            onDismiss = {
+                riskSpec = null
+                riskTool = null
+            }
+        )
     }
 }

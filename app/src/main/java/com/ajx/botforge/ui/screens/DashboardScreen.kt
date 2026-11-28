@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -45,6 +46,9 @@ import com.ajx.botforge.ui.components.AttentionIssue
 import com.ajx.botforge.ui.components.HeroMetric
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SmallButton
@@ -128,6 +132,8 @@ fun DashboardScreen(
     }
 
     val showOnboarding = remember { Onboarding.shouldShow(com.ajx.botforge.App.instance) }
+    // 非空时显示风险确认面板：停服务会断开所有在线机器人。
+    var stopSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
         PageTopBar(
@@ -187,7 +193,22 @@ fun DashboardScreen(
                 PrimaryButton(
                     text = if (running) Txt.DASH_ACTION_STOP else Txt.DASH_ACTION_START,
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = onToggleService
+                    onClick = {
+                        if (running) {
+                            stopSpec = RiskConfirmSpec(
+                                level = RiskLevel.L2,
+                                action = Txt.DASH_ACTION_STOP,
+                                consequence = "停止后所有机器人立即断开连接，QQ 侧不会再收到回复；" +
+                                    "机器人配置不会丢失，重新启动即可恢复。",
+                                facts = listOf(
+                                    "当前在线 " + state.summary.online + " 个机器人",
+                                    "本次已运行 " + uptimeText(0, 0, state.uptimeMillis)
+                                )
+                            )
+                        } else {
+                            onToggleService()
+                        }
+                    }
                 )
             }
 
@@ -281,6 +302,19 @@ fun DashboardScreen(
                 )
             }
         }
+    }
+
+    // 停止服务属于「影响正在跑的服务」，走 L2 轻确认。
+    val spec = stopSpec
+    if (spec != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                stopSpec = null
+                onToggleService()
+            },
+            onDismiss = { stopSpec = null }
+        )
     }
 }
 

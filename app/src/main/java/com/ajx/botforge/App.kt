@@ -30,6 +30,12 @@ class App : Application() {
         // 是为了让「哪些包被关了」在日志里一开机就能看到，
         // 排查「为什么模型看不到某个工具」时不用先问它一句话。
         com.ajx.botforge.ai.tool.BuiltinTools.ensureRegistered()
+        // 扩展包声明的 ai_tools 注入注册表。必须排在 ensureRegistered 之后：
+        // 那边装的是内置包，这里装的社区包一律 builtin=false。
+        // rootDir() 可能为 null（外部私有目录不可用时），syncFrom 内部已兜住。
+        com.ajx.botforge.ai.tool.PackageToolBridge.syncFrom(
+            com.ajx.botforge.plugin.PluginRegistry.rootDir()
+        )
         // 主题偏好灌入内存，供根 Composition 读取
         com.ajx.botforge.ui.data.UiPrefs.load()
         com.ajx.botforge.data.Logger.i("App", "BotForge 启动 v${BuildConfig.VERSION_NAME}")

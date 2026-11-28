@@ -2,9 +2,11 @@ package com.ajx.botforge.ai.tool
 
 import com.ajx.botforge.App
 import com.ajx.botforge.term.HiddenExec
+import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.term.LinuxShell
 import com.ajx.botforge.term.TerminalEnvironment
+import com.ajx.botforge.term.WorkspaceGuard
 import com.ajx.botforge.plugin.PluginCommand
 import com.ajx.botforge.plugin.PluginRegistry
 import org.json.JSONArray
@@ -104,9 +106,27 @@ object BuiltinTools {
             val workdir = args.optString("workdir").takeIf { it.isNotBlank() }
             val timeout = args.optInt("timeout", 120).coerceIn(5, 300).toLong()
 
+            // 容器 /workspace 隔离模式。开关关闭时下面两个变量就是原值，
+            // 命令与 workdir 逐字节不变地下发给 HiddenExec。
+            var execCmd = cmd
+            var execWorkdir = workdir
+            if (Config.workspaceIsolation) {
+                // 落点固定为 root：包装串自己 cd，模型传的 workdir 不参与，
+                // 否则「按 workdir 判层级、却在 root 执行」会自相矛盾。
+                val wrapped = WorkspaceGuard.normalize(cmd, Config.workspaceRoot)
+                    ?: return ToolResult.fail(
+                        "命令被 /workspace 隔离模式拒绝：包含工作区（${Config.workspaceRoot}）" +
+                            "之外的路径、越界的 cd，或无法判定的目录切换。请改在工作区内操作。",
+                        "隔离模式是字符串级防护，不是沙箱；被拒绝不代表命令一定有害，" +
+                            "只是无法在文本层面确认它留在工作区内。"
+                    )
+                execCmd = wrapped
+                execWorkdir = null
+            }
+
             // 走隐藏执行器：常驻 bash + 标记信封，不需要 PTY，
             // 也不依赖界面上的交互式会话是否还活着。
-            val r = HiddenExec.run(App.instance, cmd, timeout, workdir)
+            val r = HiddenExec.run(App.instance, execCmd, timeout, execWorkdir)
             r.error?.let { err ->
                 // 执行器层面的失败（环境没起来、超时、shell 挂了），
                 // 与「命令跑了但退出码非 0」是两回事，要分开报。

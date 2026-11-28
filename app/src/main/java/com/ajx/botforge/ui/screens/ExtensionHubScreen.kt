@@ -67,7 +67,14 @@ import kotlinx.coroutines.withContext
 fun ExtensionHubScreen(
     onBack: () -> Unit,
     onOpenPlugin: () -> Unit,
-    onOpenToolPackages: () -> Unit
+    onOpenToolPackages: () -> Unit,
+    /**
+     * 点击单个插件行时把插件 id 交给上层去开详情页。
+     *
+     * 默认空实现：本页的其它调用点（如预览、测试）不需要详情跳转，
+     * 也不能因为多了一个参数就编译不过。
+     */
+    onOpenDetail: (String) -> Unit = {}
 ) {
     val c = botColors
     var loading by remember { mutableStateOf(true) }
@@ -112,7 +119,11 @@ fun ExtensionHubScreen(
             } else {
                 HubOverviewCard(snapshot = snapshot)
 
-                PluginSection(plugins = snapshot.plugins, onManage = onOpenPlugin)
+                PluginSection(
+                    plugins = snapshot.plugins,
+                    onManage = onOpenPlugin,
+                    onOpenDetail = onOpenDetail
+                )
 
                 PackageSection(packages = snapshot.packages, onManage = onOpenToolPackages)
 
@@ -147,7 +158,11 @@ private fun HubOverviewCard(snapshot: HubSnapshot) {
 
 /** 区块一：插件。 */
 @Composable
-private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
+private fun PluginSection(
+    plugins: List<HubPlugin>,
+    onManage: () -> Unit,
+    onOpenDetail: (String) -> Unit
+) {
     val c = botColors
 
     SectionHeader(text = Txt.EXT_SECTION_PLUGIN)
@@ -171,7 +186,11 @@ private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
             // 用 for 而不是 forEach：循环体里直接调 Composable。
             for (index in plugins.indices) {
                 if (index > 0) RowDivider()
-                PluginRow(plugin = plugins[index])
+                val plugin = plugins[index]
+                PluginRow(
+                    plugin = plugin,
+                    onClick = { onOpenDetail(plugin.id) }
+                )
             }
         }
     }
@@ -187,10 +206,11 @@ private fun PluginSection(plugins: List<HubPlugin>, onManage: () -> Unit) {
 
 /** 单个插件一行：名字 + （版本 · 指令数）。 */
 @Composable
-private fun PluginRow(plugin: HubPlugin) {
+private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
     ListRow(
         title = plugin.name,
-        subtitle = String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount)
+        subtitle = String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount),
+        onClick = onClick
     )
 }
 

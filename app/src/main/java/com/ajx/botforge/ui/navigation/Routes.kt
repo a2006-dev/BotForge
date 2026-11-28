@@ -50,6 +50,14 @@ object Routes {
     const val EXTENSIONS = "extensions"
 
     /**
+     * 单个扩展的详情页：只读摊开一个插件的清单字段与指令列表。
+     *
+     * 与 [PLUGIN_DETAIL] 分开：那一页管「插件包」的安装与文件，
+     * 本页只按 id 读 [com.ajx.botforge.plugin.PluginRegistry] 里的现有条目，不做任何写操作。
+     */
+    const val EXTENSION_DETAIL = "extensions/detail"
+
+    /**
      * 应用内试聊页：选定人设 + 模型 + 是否带工具，直接在 App 内测试对话与工具调用。
      *
      * 不需要配置 QQ 机器人，也不需要切出 App。
@@ -69,4 +77,6 @@ object Routes {
         if (id.isNullOrEmpty()) MODEL_EDIT else "$MODEL_EDIT?id=$id"
 
     fun pluginDetail(name: String): String = "$PLUGIN_DETAIL?name=$name"
+
+    fun extensionDetail(pluginId: String): String = "$EXTENSION_DETAIL?pluginId=$pluginId"
 }

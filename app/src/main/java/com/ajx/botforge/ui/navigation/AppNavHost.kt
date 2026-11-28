@@ -20,6 +20,7 @@ import com.ajx.botforge.ui.screens.BotEditScreen
 import com.ajx.botforge.ui.screens.BotListScreen
 import com.ajx.botforge.ui.screens.CapabilitiesScreen
 import com.ajx.botforge.ui.screens.DashboardScreen
+import com.ajx.botforge.ui.screens.ExtensionDetailScreen
 import com.ajx.botforge.ui.screens.ExtensionHubScreen
 import com.ajx.botforge.ui.screens.GroupListScreen
 import com.ajx.botforge.ui.screens.LogScreen
@@ -234,7 +235,28 @@ fun AppNavHost(
                 ExtensionHubScreen(
                     onBack = { navController.popBackStack() },
                     onOpenPlugin = { navController.navigate(Routes.PLUGINS) },
-                    onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) }
+                    onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
+                    onOpenDetail = { pluginId ->
+                        navController.navigate(Routes.extensionDetail(pluginId))
+                    }
+                )
+            }
+
+            // 单个扩展详情。插件 id 可能含 `/`、空格等字符，作为路径段会破坏匹配，
+            // 所以沿用本文件既有带参路由的 query 参数写法。
+            composable(
+                route = "${Routes.EXTENSION_DETAIL}?pluginId={pluginId}",
+                arguments = listOf(
+                    navArgument("pluginId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                val pluginId = entry.arguments?.getString("pluginId").orEmpty()
+                ExtensionDetailScreen(
+                    pluginId = pluginId,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

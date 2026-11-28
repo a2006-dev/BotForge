@@ -42,6 +42,9 @@ import com.ajx.botforge.term.TerminalSession
 import com.ajx.botforge.ui.components.AppCard
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
@@ -98,6 +101,8 @@ fun TerminalScreen(onBack: () -> Unit) {
     // ---------- 会话 ----------
     var session by remember { mutableStateOf<TerminalSession?>(null) }
     var running by remember { mutableStateOf(false) }
+    // 非空时显示风险确认面板：重开会话会杀掉正在运行的进程。
+    var restartSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     val lines = remember { mutableStateListOf<String>() }
     // 当前未换行的半行缓冲。终端输出经常在句子中间分块，直接按块入列表会
     // 把一句话拆成多行，必须等收到换行再落行。
@@ -156,6 +161,14 @@ fun TerminalScreen(onBack: () -> Unit) {
         } else {
             lines += Txt.TERM_START_FAILED
         }
+    }
+
+    /** 关掉旧会话并立刻开新的；确认面板与「未运行直接启动」都走这里。 */
+    fun restart() {
+        session?.close()
+        session = null
+        running = false
+        start()
     }
 
     /** 解包 rootfs。 */
@@ -496,10 +509,20 @@ fun TerminalScreen(onBack: () -> Unit) {
                         text = if (running) Txt.TERM_RESTART else Txt.TERM_START,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            session?.close()
-                            session = null
-                            running = false
-                            start()
+                            if (running) {
+                                restartSpec = RiskConfirmSpec(
+                                    level = RiskLevel.L2,
+                                    action = "重开会话",
+                                    consequence = "当前会话会被强制结束，正在运行的命令随之中断，" +
+                                        "未落盘的输出和进程内状态都会丢失。",
+                                    facts = listOf(
+                                        "已输出 " + lines.size + " 行，重开后清空",
+                                        "会话内的后台进程会被一并终止"
+                                    )
+                                )
+                            } else {
+                                start()
+                            }
                         }
                     )
                     SecondaryButton(
@@ -513,6 +536,18 @@ fun TerminalScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    val spec = restartSpec
+    if (spec != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                restartSpec = null
+                restart()
+            },
+            onDismiss = { restartSpec = null }
+        )
     }
 }
 
