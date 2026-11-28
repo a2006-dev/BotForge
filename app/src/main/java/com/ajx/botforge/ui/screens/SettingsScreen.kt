@@ -137,7 +137,7 @@ fun SettingsScreen(
             } catch (e: Exception) {
                 bundleResult = ConfigBundle.Result(
                     ok = false,
-                    error = "写文件失败：" + (e.message ?: e.javaClass.simpleName)
+                    error = Txt.SET_EXPORT_WRITE_FAILED + (e.message ?: e.javaClass.simpleName)
                 )
                 false
             }
@@ -151,10 +151,10 @@ fun SettingsScreen(
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "BotForge 配置模板")
+                putExtra(Intent.EXTRA_SUBJECT, Txt.SET_EXPORT_SUBJECT)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            ctx.startActivity(Intent.createChooser(send, "分享配置模板"))
+            ctx.startActivity(Intent.createChooser(send, Txt.SET_EXPORT_CHOOSER))
         }
     }
 
@@ -171,7 +171,7 @@ fun SettingsScreen(
                 } catch (e: Exception) {
                     bundleResult = ConfigBundle.Result(
                         ok = false,
-                        error = "读取所选文件失败：" + (e.message ?: e.javaClass.simpleName)
+                        error = Txt.SET_IMPORT_READ_FAILED + (e.message ?: e.javaClass.simpleName)
                     )
                     return@launch
                 }
@@ -194,7 +194,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(c.bg1)
     ) {
-        PageTopBar(title = "设置", onBack = onBack)
+        PageTopBar(title = Txt.TITLE_SETTINGS, onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -203,16 +203,16 @@ fun SettingsScreen(
                 .padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            SectionHeader("外观")
+            SectionHeader(Txt.SET_SECTION_APPEARANCE)
             SettingGroup {
                 ThemeRow(current = themeMode) { UiPrefs.setThemeMode(it) }
             }
 
-            SectionHeader("运行")
+            SectionHeader(Txt.SET_SECTION_RUNTIME)
             SettingGroup {
                 SwitchRow(
-                    title = "开机自启",
-                    desc = "系统启动后自动拉起机器人服务",
+                    title = Txt.SET_BOOT_TITLE,
+                    desc = Txt.SET_BOOT_DESC,
                     checked = autoStart
                 ) { v ->
                     autoStart = v
@@ -220,8 +220,8 @@ fun SettingsScreen(
                 }
                 SettingDivider()
                 SwitchRow(
-                    title = "后台保活",
-                    desc = "服务被系统回收后尝试重启",
+                    title = Txt.SET_KEEPALIVE_TITLE,
+                    desc = Txt.SET_KEEPALIVE_DESC,
                     checked = keepAlive
                 ) { v ->
                     keepAlive = v
@@ -229,11 +229,11 @@ fun SettingsScreen(
                 }
                 SettingDivider()
                 SwitchRow(
-                    title = "自动拉起服务",
+                    title = Txt.SET_AUTORESTART_TITLE,
                     desc = if (autoRestart)
-                        "服务停止后会被自动重新启动（含划掉任务、被系统回收）"
+                        Txt.SET_AUTORESTART_DESC_ON
                     else
-                        "已关闭：服务停止后保持停止，只有手动点「启动服务」才会运行",
+                        Txt.SET_AUTORESTART_DESC_OFF,
                     checked = autoRestart
                 ) { v ->
                     autoRestart = v
@@ -245,8 +245,8 @@ fun SettingsScreen(
                 }
                 SettingDivider()
                 SwitchRow(
-                    title = "写入运行日志",
-                    desc = "关闭后不再记录新的日志条目",
+                    title = Txt.SET_LOG_TITLE,
+                    desc = Txt.SET_LOG_DESC,
                     checked = logEnabled
                 ) { v ->
                     logEnabled = v
@@ -254,7 +254,7 @@ fun SettingsScreen(
                 }
             }
 
-            SectionHeader("能力")
+            SectionHeader(Txt.SET_SECTION_CAPABILITY)
             SettingGroup {
                 ActionRow(
                     title = Txt.EXT_TITLE,
@@ -264,8 +264,8 @@ fun SettingsScreen(
                 )
                 SettingDivider()
                 SwitchRow(
-                    title = "联网搜索",
-                    desc = "允许模型在回答前检索网络内容",
+                    title = Txt.SET_SEARCH_TITLE,
+                    desc = Txt.SET_SEARCH_DESC,
                     checked = searchEnabled
                 ) { v ->
                     searchEnabled = v
@@ -280,16 +280,16 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "搜索触发方式",
+                            text = Txt.SET_SEARCH_TRIGGER,
                             color = c.textHigh,
                             fontSize = FontSize.body,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (searchTrigger == "model") {
-                                "模型自主决定是否搜索"
+                                Txt.SET_SEARCH_MODE_MODEL_DESC
                             } else {
-                                "关键词命中即搜索"
+                                Txt.SET_SEARCH_MODE_KEYWORD_DESC
                             },
                             color = c.textLow,
                             fontSize = FontSize.caption
@@ -306,8 +306,8 @@ fun SettingsScreen(
                 }
                 SettingDivider()
                 SwitchRow(
-                    title = "工具调用",
-                    desc = "允许模型自主调用内置工具执行任务",
+                    title = Txt.SET_AGENT_TITLE,
+                    desc = Txt.SET_AGENT_DESC,
                     checked = agentEnabled
                 ) { v ->
                     agentEnabled = v
@@ -322,14 +322,13 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "工具轮数上限",
+                                text = Txt.SET_TOOL_ROUNDS_TITLE,
                                 color = c.textHigh,
                                 fontSize = FontSize.body,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "单次对话最多连续调用几轮工具，默认 4。" +
-                                    "调小省 token，调大能处理更复杂的任务",
+                                text = Txt.SET_TOOL_ROUNDS_DESC,
                                 color = c.textLow,
                                 fontSize = FontSize.caption
                             )
@@ -367,19 +366,19 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "工具包与权限",
+                                text = Txt.SET_PKG_ENTRY_TITLE,
                                 color = c.textHigh,
                                 fontSize = FontSize.body,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = if (pkgCount == 0) "正在加载工具包…"
-                                else "$pkgCount 个包 · 模型当前可见 $toolCount 个工具",
+                                text = if (pkgCount == 0) Txt.SET_PKG_LOADING
+                                else String.format(Txt.SET_PKG_SUMMARY_FMT, pkgCount, toolCount),
                                 color = c.textLow,
                                 fontSize = FontSize.caption
                             )
                         }
-                        SmallButton(text = "管理", onClick = onOpenToolPackages)
+                        SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
                     }
                 }
                 SettingDivider()
@@ -389,9 +388,8 @@ fun SettingsScreen(
                 // 容器里 /storage/emulated/0 依然完整可见，写个变量拼接就绕过去了。
                 // 真正的挂载级隔离在下面那个开关，desc 里必须把两者区分说清楚。
                 SwitchRow(
-                    title = "命令工作区限制",
-                    desc = "开启后 AI 的命令只能在 ${Config.workspaceRoot} 内操作；" +
-                        "这是文本级拦截，不是沙箱，绕过写法拦不住。默认关闭。",
+                    title = Txt.SET_WS_TITLE,
+                    desc = String.format(Txt.SET_WS_DESC_FMT, Config.workspaceRoot),
                     checked = wsIsolation
                 ) { v ->
                     wsIsolation = v
@@ -403,10 +401,8 @@ fun SettingsScreen(
                 // 与上面那个文本级拦截完全独立，可以各自开关。
                 // 改完要重启终端会话才生效（-b 参数在会话启动时固定）。
                 SwitchRow(
-                    title = "容器存储隔离",
-                    desc = "开启后容器只挂载应用私有工作区，" +
-                        "看不到整个 /storage/emulated/0；/sdcard 指向工作区本身。" +
-                        "这是挂载级隔离，改完需重开终端会话。默认关闭。",
+                    title = Txt.SET_STORAGE_TITLE,
+                    desc = Txt.SET_STORAGE_DESC,
                     checked = storageIsolation
                 ) { v ->
                     storageIsolation = v
@@ -417,17 +413,16 @@ fun SettingsScreen(
                 // 导出的是脱敏模板：apiKey 一律置空，baseUrl 保留。
                 // 分享出去的是「人设 + 推荐工具组合」，不是凭证。
                 ActionRow(
-                    title = "导出配置模板",
-                    desc = "把人设、模型、工具包偏好导出成一份 JSON 分享包。" +
-                        "apiKey 不会包含在内，收件人需自己填。",
-                    action = "导出",
+                    title = Txt.SET_EXPORT_TITLE,
+                    desc = Txt.SET_EXPORT_DESC,
+                    action = Txt.SET_ACTION_EXPORT,
                     onClick = exportClick
                 )
                 SettingDivider()
                 ActionRow(
-                    title = "导入配置模板",
-                    desc = "选择一份 .json 分享包。只新增不覆盖：已存在的同名项会跳过并列出原因。",
-                    action = "导入",
+                    title = Txt.SET_IMPORT_TITLE,
+                    desc = Txt.SET_IMPORT_DESC,
+                    action = Txt.SET_ACTION_IMPORT,
                     onClick = importClick
                 )
                 SettingDivider()
@@ -447,19 +442,18 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "试聊（测试工具调用）",
+                            text = Txt.SET_TESTCHAT_TITLE,
                             color = c.textHigh,
                             fontSize = FontSize.body,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "选人设 + 模型直接对话，看每次工具调用的入参、结果与耗时。" +
-                                "不需要配置 QQ 机器人。工具会真实执行。",
+                            text = Txt.SET_TESTCHAT_DESC,
                             color = c.textLow,
                             fontSize = FontSize.caption
                         )
                     }
-                    SmallButton(text = "试聊", onClick = onOpenTestChat)
+                    SmallButton(text = Txt.SET_ACTION_TESTCHAT, onClick = onOpenTestChat)
                 }
                 SettingDivider()
                 // 能力清单入口。紧挨试聊：用户刚看完「能调哪些工具」，
@@ -496,23 +490,23 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "终端环境",
+                            text = Txt.SET_TERM_TITLE,
                             color = c.textHigh,
                             fontSize = FontSize.body,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = when {
-                                termMode == 1 -> "内置 Termux · 模型可执行 bash / curl / pkg install"
-                                termChosen -> "已跳过 · 模型只能执行 Android 自带命令"
-                                else -> "未配置 · 建议选择一种方式"
+                                termMode == 1 -> Txt.SET_TERM_MODE_INTERNAL
+                                termChosen -> Txt.SET_TERM_MODE_SKIPPED
+                                else -> Txt.SET_TERM_MODE_UNSET
                             },
                             color = if (termMode == 1) c.textLow else c.warning,
                             fontSize = FontSize.caption
                         )
                     }
                     SmallButton(
-                        text = if (termMode == 1) "重装" else "配置",
+                        text = if (termMode == 1) Txt.SET_ACTION_REINSTALL else Txt.SET_ACTION_CONFIG,
                         onClick = {
                             // 进入终端页会弹出配置选择
                             termMode = 0
@@ -525,41 +519,41 @@ fun SettingsScreen(
                 }
             }
 
-            SectionHeader("记忆")
+            SectionHeader(Txt.SET_SECTION_MEMORY)
             SettingGroup {
                 ActionRow(
                     title = Txt.TITLE_MEMORY,
-                    desc = "按会话查看本地记忆占用、轮数与最近对话",
-                    action = "管理",
+                    desc = Txt.SET_MEMORY_ENTRY_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
                     onClick = onOpenMemory
                 )
             }
 
-            SectionHeader("保活与权限")
+            SectionHeader(Txt.SET_SECTION_KEEPALIVE)
             SettingGroup {
                 ActionRow(
-                    title = "电池白名单",
-                    desc = "避免系统在息屏后杀掉服务",
-                    action = "去设置",
+                    title = Txt.SET_BATTERY_TITLE,
+                    desc = Txt.SET_BATTERY_DESC,
+                    action = Txt.SET_ACTION_GOTO_SETTINGS,
                     onClick = onRequestBattery
                 )
                 SettingDivider()
                 ActionRow(
-                    title = "悬浮窗权限",
-                    desc = "用于展示运行状态浮层",
-                    action = "去授权",
+                    title = Txt.SET_OVERLAY_TITLE,
+                    desc = Txt.SET_OVERLAY_DESC,
+                    action = Txt.SET_ACTION_GRANT,
                     onClick = onRequestOverlay
                 )
                 SettingDivider()
                 ActionRow(
                     title = Txt.SET_SHIZUKU,
-                    desc = "一键放开后台限制",
-                    action = "执行",
+                    desc = Txt.SET_SHIZUKU_DESC,
+                    action = Txt.TOOL_RUN,
                     onClick = onApplyShizuku
                 )
             }
 
-            SectionHeader("安全")
+            SectionHeader(Txt.SET_SECTION_SECURITY)
             SettingGroup {
                 // 审计入口单独成区：它回答「模型到底动过什么」，与记忆、保活不是一类事，
                 // 混在里面会被当成又一个开关行。
@@ -571,12 +565,12 @@ fun SettingsScreen(
                 )
             }
 
-            SectionHeader("维护")
+            SectionHeader(Txt.SET_SECTION_MAINTENANCE)
             SettingGroup {
                 ActionRow(
-                    title = "重载机器人",
-                    desc = "重新读取配置并重建网关连接",
-                    action = "重载",
+                    title = Txt.SET_RELOAD_TITLE,
+                    desc = Txt.SET_RELOAD_DESC,
+                    action = Txt.SET_ACTION_RELOAD,
                     onClick = onReloadBots
                 )
             }
@@ -601,13 +595,13 @@ private fun ThemeRow(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
             .padding(horizontal = Spacing.md, vertical = Spacing.md)
     ) {
         Text(
-            text = "主题",
+            text = Txt.SET_THEME_TITLE,
             color = c.textHigh,
             fontSize = FontSize.body,
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "跟随系统会随系统明暗自动切换",
+            text = Txt.SET_THEME_DESC,
             color = c.textLow,
             fontSize = FontSize.caption
         )
@@ -756,9 +750,9 @@ private fun BundleResultRow(result: ConfigBundle.Result, fileName: String) {
     ) {
         Text(
             text = when {
-                !result.ok -> "失败：" + result.error
-                fileName.isEmpty() -> "已导入。"
-                else -> "已生成 " + fileName + "，已打开系统分享。"
+                !result.ok -> Txt.SET_BUNDLE_FAILED + result.error
+                fileName.isEmpty() -> Txt.SET_BUNDLE_IMPORTED
+                else -> String.format(Txt.SET_BUNDLE_EXPORTED_FMT, fileName)
             },
             color = if (result.ok) c.success else c.danger,
             fontSize = FontSize.small,
@@ -795,7 +789,7 @@ private fun WarningList(items: List<String>) {
  */
 private fun readTextFromUri(context: Context, uri: Uri): String {
     val input = context.contentResolver.openInputStream(uri)
-        ?: throw IOException("contentResolver 无法打开所选文件")
+        ?: throw IOException(Txt.SET_READ_URI_FAILED)
     return input.use { ins ->
         ins.bufferedReader().readText()
     }

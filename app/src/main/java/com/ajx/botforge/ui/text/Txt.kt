@@ -559,6 +559,223 @@ object Txt {
     /** 单个工具的权限已被用户改动过的标记 */
     const val PKG_MODIFIED = "已改动"
 
+    // ==================== 设置页（SettingsScreen） ====================
+    // 本组只服务设置中心：分区标题、开关行说明、入口行动作与配置备份结果条。
+    // 带参数的用 %d / %s 非定位格式符，调用处走 String.format。
+
+    /** 分区标题：外观 */
+    const val SET_SECTION_APPEARANCE = "外观"
+
+    /** 分区标题：运行 */
+    const val SET_SECTION_RUNTIME = "运行"
+
+    /** 分区标题：能力 */
+    const val SET_SECTION_CAPABILITY = "能力"
+
+    /** 分区标题：记忆 */
+    const val SET_SECTION_MEMORY = "记忆"
+
+    /** 分区标题：保活与权限 */
+    const val SET_SECTION_KEEPALIVE = "保活与权限"
+
+    /** 分区标题：安全 */
+    const val SET_SECTION_SECURITY = "安全"
+
+    /** 分区标题：维护 */
+    const val SET_SECTION_MAINTENANCE = "维护"
+
+    /** 开关：开机自启 */
+    const val SET_BOOT_TITLE = "开机自启"
+
+    /** 开机自启说明 */
+    const val SET_BOOT_DESC = "系统启动后自动拉起机器人服务"
+
+    /** 开关：后台保活 */
+    const val SET_KEEPALIVE_TITLE = "后台保活"
+
+    /** 后台保活说明 */
+    const val SET_KEEPALIVE_DESC = "服务被系统回收后尝试重启"
+
+    /** 开关：自动拉起服务 */
+    const val SET_AUTORESTART_TITLE = "自动拉起服务"
+
+    /** 自动拉起开启时的说明 */
+    const val SET_AUTORESTART_DESC_ON = "服务停止后会被自动重新启动（含划掉任务、被系统回收）"
+
+    /** 自动拉起关闭时的说明 */
+    const val SET_AUTORESTART_DESC_OFF = "已关闭：服务停止后保持停止，只有手动点「启动服务」才会运行"
+
+    /** 开关：写入运行日志 */
+    const val SET_LOG_TITLE = "写入运行日志"
+
+    /** 写入运行日志说明 */
+    const val SET_LOG_DESC = "关闭后不再记录新的日志条目"
+
+    /** 开关：联网搜索 */
+    const val SET_SEARCH_TITLE = "联网搜索"
+
+    /** 联网搜索说明 */
+    const val SET_SEARCH_DESC = "允许模型在回答前检索网络内容"
+
+    /** 行标题：搜索触发方式 */
+    const val SET_SEARCH_TRIGGER = "搜索触发方式"
+
+    /** 触发方式说明：由模型判定 */
+    const val SET_SEARCH_MODE_MODEL_DESC = "模型自主决定是否搜索"
+
+    /** 触发方式说明：关键词匹配 */
+    const val SET_SEARCH_MODE_KEYWORD_DESC = "关键词命中即搜索"
+
+    /** 开关：工具调用 */
+    const val SET_AGENT_TITLE = "工具调用"
+
+    /** 工具调用说明 */
+    const val SET_AGENT_DESC = "允许模型自主调用内置工具执行任务"
+
+    /** 行标题：工具轮数上限 */
+    const val SET_TOOL_ROUNDS_TITLE = "工具轮数上限"
+
+    /** 工具轮数上限说明 */
+    const val SET_TOOL_ROUNDS_DESC = "单次对话最多连续调用几轮工具，默认 4。" +
+        "调小省 token，调大能处理更复杂的任务"
+
+    /** 入口行标题：工具包与权限 */
+    const val SET_PKG_ENTRY_TITLE = "工具包与权限"
+
+    /** 工具包入口加载态 */
+    const val SET_PKG_LOADING = "正在加载工具包…"
+
+    /** 工具包入口概览，参数为包数与可见工具数 */
+    const val SET_PKG_SUMMARY_FMT = "%d 个包 · 模型当前可见 %d 个工具"
+
+    /** 开关：命令工作区限制 */
+    const val SET_WS_TITLE = "命令工作区限制"
+
+    /** 命令工作区限制说明，参数为工作区根目录 */
+    const val SET_WS_DESC_FMT = "开启后 AI 的命令只能在 %s 内操作；" +
+        "这是文本级拦截，不是沙箱，绕过写法拦不住。默认关闭。"
+
+    /** 开关：容器存储隔离 */
+    const val SET_STORAGE_TITLE = "容器存储隔离"
+
+    /** 容器存储隔离说明 */
+    const val SET_STORAGE_DESC = "开启后容器只挂载应用私有工作区，" +
+        "看不到整个 /storage/emulated/0；/sdcard 指向工作区本身。" +
+        "这是挂载级隔离，改完需重开终端会话。默认关闭。"
+
+    /** 入口行标题：导出配置模板 */
+    const val SET_EXPORT_TITLE = "导出配置模板"
+
+    /** 导出配置模板说明 */
+    const val SET_EXPORT_DESC = "把人设、模型、工具包偏好导出成一份 JSON 分享包。" +
+        "apiKey 不会包含在内，收件人需自己填。"
+
+    /** 入口行标题：导入配置模板 */
+    const val SET_IMPORT_TITLE = "导入配置模板"
+
+    /** 导入配置模板说明 */
+    const val SET_IMPORT_DESC = "选择一份 .json 分享包。只新增不覆盖：已存在的同名项会跳过并列出原因。"
+
+    /** 入口行标题：试聊 */
+    const val SET_TESTCHAT_TITLE = "试聊（测试工具调用）"
+
+    /** 试聊说明 */
+    const val SET_TESTCHAT_DESC = "选人设 + 模型直接对话，看每次工具调用的入参、结果与耗时。" +
+        "不需要配置 QQ 机器人。工具会真实执行。"
+
+    /** 行标题：终端环境 */
+    const val SET_TERM_TITLE = "终端环境"
+
+    /** 终端状态：内置 Termux */
+    const val SET_TERM_MODE_INTERNAL = "内置 Termux · 模型可执行 bash / curl / pkg install"
+
+    /** 终端状态：已跳过安装 */
+    const val SET_TERM_MODE_SKIPPED = "已跳过 · 模型只能执行 Android 自带命令"
+
+    /** 终端状态：未配置 */
+    const val SET_TERM_MODE_UNSET = "未配置 · 建议选择一种方式"
+
+    /** 记忆入口说明 */
+    const val SET_MEMORY_ENTRY_DESC = "按会话查看本地记忆占用、轮数与最近对话"
+
+    /** 入口行标题：电池白名单 */
+    const val SET_BATTERY_TITLE = "电池白名单"
+
+    /** 电池白名单说明 */
+    const val SET_BATTERY_DESC = "避免系统在息屏后杀掉服务"
+
+    /** 入口行标题：悬浮窗权限 */
+    const val SET_OVERLAY_TITLE = "悬浮窗权限"
+
+    /** 悬浮窗权限说明 */
+    const val SET_OVERLAY_DESC = "用于展示运行状态浮层"
+
+    /** Shizuku 增强说明 */
+    const val SET_SHIZUKU_DESC = "一键放开后台限制"
+
+    /** 入口行标题：重载机器人 */
+    const val SET_RELOAD_TITLE = "重载机器人"
+
+    /** 重载机器人说明 */
+    const val SET_RELOAD_DESC = "重新读取配置并重建网关连接"
+
+    /** 行标题：主题 */
+    const val SET_THEME_TITLE = "主题"
+
+    /** 主题说明 */
+    const val SET_THEME_DESC = "跟随系统会随系统明暗自动切换"
+
+    /** 行内动作：管理 */
+    const val SET_ACTION_MANAGE = "管理"
+
+    /** 行内动作：导出 */
+    const val SET_ACTION_EXPORT = "导出"
+
+    /** 行内动作：导入 */
+    const val SET_ACTION_IMPORT = "导入"
+
+    /** 行内动作：试聊 */
+    const val SET_ACTION_TESTCHAT = "试聊"
+
+    /** 行内动作：重装终端环境 */
+    const val SET_ACTION_REINSTALL = "重装"
+
+    /** 行内动作：配置终端环境 */
+    const val SET_ACTION_CONFIG = "配置"
+
+    /** 行内动作：去系统设置 */
+    const val SET_ACTION_GOTO_SETTINGS = "去设置"
+
+    /** 行内动作：去授权 */
+    const val SET_ACTION_GRANT = "去授权"
+
+    /** 行内动作：重载 */
+    const val SET_ACTION_RELOAD = "重载"
+
+    /** 导出分享的主题字段 */
+    const val SET_EXPORT_SUBJECT = "BotForge 配置模板"
+
+    /** 导出时系统分享面板的标题 */
+    const val SET_EXPORT_CHOOSER = "分享配置模板"
+
+    /** 导出写盘失败前缀，后接异常信息 */
+    const val SET_EXPORT_WRITE_FAILED = "写文件失败："
+
+    /** 导入读取失败前缀，后接异常信息 */
+    const val SET_IMPORT_READ_FAILED = "读取所选文件失败："
+
+    /** 备份结果：失败前缀，后接错误信息 */
+    const val SET_BUNDLE_FAILED = "失败："
+
+    /** 备份结果：导入完成 */
+    const val SET_BUNDLE_IMPORTED = "已导入。"
+
+    /** 备份结果：导出完成，参数为文件名 */
+    const val SET_BUNDLE_EXPORTED_FMT = "已生成 %s，已打开系统分享。"
+
+    /** 打开所选文件失败时的异常信息 */
+    const val SET_READ_URI_FAILED = "contentResolver 无法打开所选文件"
+
 
 
     // ------------------------------------------------------------ 模型探测与 API 池
