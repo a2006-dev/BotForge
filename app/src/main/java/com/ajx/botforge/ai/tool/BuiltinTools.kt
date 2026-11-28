@@ -9,6 +9,7 @@ import com.ajx.botforge.term.TerminalEnvironment
 import com.ajx.botforge.term.WorkspaceGuard
 import com.ajx.botforge.plugin.PluginCommand
 import com.ajx.botforge.plugin.PluginRegistry
+import com.ajx.botforge.qq.MediaOutbox
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -292,6 +293,108 @@ object BuiltinTools {
                 ToolResult.fail(
                     "写入失败：${e.message}（若是 /sdcard 路径，需已授予存储权限）"
                 )
+            }
+        }
+    }
+
+    // --------------------------------------------------------- 发文件给用户
+    /**
+     * 把手机上的文件发回当前对话。
+     *
+     * 工具层拿不到 bot / scene / openid，所以这里只做「校验 + 读字节 + 登记」，
+     * 真正发送在消息层回复之后（见 [com.ajx.botforge.qq.MessageHandler.sendMediaIfAny]）。
+     * 也就是说：模型调用本工具时，消息还没发出去，成败它也不可能立刻知道。
+     * 因此返回文案只能承诺「已排队」，不能写「已发送」。
+     */
+    object SendToUserTool : Tool {
+        override val name = "send_to_user"
+
+        override val description =
+            "把手机上的一个文件发给当前对话的用户。支持图片（png/jpg/jpeg/gif/webp）" +
+                "与常见文档（pdf/txt/csv/zip/log/md/json）。" +
+                "这是异步的：文件会在本轮回复之后才发出，发送成败不会即时返回给你，" +
+                "所以不要在回复里向用户断言「已经发出去了」。需要给用户看截图、图表、导出的文件时用它。" +
+                "不要用它发送密钥、密码、私密照片等敏感内容。"
+
+        override val parameters: JSONObject = JSONObject()
+            .put("type", "object")
+            .put(
+                "properties",
+                JSONObject()
+                    .put(
+                        "path",
+                        JSONObject()
+                            .put("type", "string")
+                            .put(
+                                "description",
+                                "手机上文件的绝对路径，例如 /sdcard/DCIM/Screenshots/a.png"
+                            )
+                    )
+                    .put(
+                        "caption",
+                        JSONObject()
+                            .put("type", "string")
+                            .put("description", "可选，给用户看的一句话说明")
+                    )
+            )
+            .put("required", JSONArray().put("path"))
+
+        /** 图片上限 10MB：QQ 富媒体上传有配额，超了服务端直接拒 */
+        private const val MAX_IMAGE_BYTES = 10L * 1024 * 1024
+
+        /** 文档上限 20MB，同上 */
+        private const val MAX_FILE_BYTES = 20L * 1024 * 1024
+
+        /** 认的图片扩展名。判 Kind 与列「支持哪些格式」都用这一份，避免两处漂移。 */
+        private val IMAGE_EXTS = listOf("png", "jpg", "jpeg", "gif", "webp")
+
+        /** 认的文档扩展名 */
+        private val FILE_EXTS = listOf("pdf", "txt", "csv", "zip", "log", "md", "json")
+
+        override fun run(args: JSONObject): ToolResult {
+            val path = args.optString("path").trim()
+            if (path.isEmpty()) return ToolResult.fail("path 不能为空")
+            val caption = args.optString("caption").trim()
+
+            val f = File(path)
+            if (!f.exists()) return ToolResult.fail("文件不存在：$path")
+            if (!f.isFile) return ToolResult.fail("$path 不是普通文件（可能是目录）")
+
+            val ext = f.extension.lowercase()
+            val kind = when {
+                IMAGE_EXTS.contains(ext) -> MediaOutbox.Kind.IMAGE
+                FILE_EXTS.contains(ext) -> MediaOutbox.Kind.FILE
+                else -> return ToolResult.fail(
+                    "不支持的文件类型：${if (ext.isEmpty()) "（无扩展名）" else ".$ext"}。" +
+                        "图片支持 ${IMAGE_EXTS.joinToString("/")}，" +
+                        "文档支持 ${FILE_EXTS.joinToString("/")}。"
+                )
+            }
+
+            // 上限按类型分：图片走图片链路、文档走文件链路，两边配额不同
+            val limit = if (kind == MediaOutbox.Kind.IMAGE) MAX_IMAGE_BYTES else MAX_FILE_BYTES
+            if (f.length() > limit) {
+                return ToolResult.fail(
+                    "文件太大：${f.length() / 1024} KB，上限 ${limit / 1024 / 1024} MB" +
+                        "（QQ 上传有配额）。可以先用 run_command 压缩或截断再发。"
+                )
+            }
+
+            return try {
+                val bytes = f.readBytes()
+                val saved = MediaOutbox.submit(bytes, f.name, kind, note = caption)
+                    ?: return ToolResult.fail("写入待发队列失败，请查看应用日志")
+                val kindText = if (kind == MediaOutbox.Kind.IMAGE) "图片" else "文件"
+                ToolResult.ok(
+                    "已排队：$saved（${bytes.size} 字节，$kindText）。" +
+                        "它会在本轮回复之后发给用户；" +
+                        "发送失败时用户看不到这个文件，你也不会收到通知。" +
+                        "回复里请说「发给你了」之类留有余地的话，不要断言一定送达。"
+                )
+            } catch (e: Exception) {
+                // 读文件与登记都可能在这里抛：存储权限、文件被占用、
+                // 以及 MediaOutbox 依赖的 App context 不可用（纯 JVM 环境下）。
+                ToolResult.fail("读取或登记文件失败：${e.message}")
             }
         }
     }

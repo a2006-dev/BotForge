@@ -213,6 +213,10 @@ object MessageHandler {
 
         val sentCount = reply(bot, ev, answer)
         sendAskCardIfAny(bot, ev, roundStart, sentCount)
+        // 媒体排在确认卡片之后。seq 参数只是把顺序关系写在调用点上：
+        // QqApi 的富媒体发送目前固定 msg_seq=1（既有实现，本次不改），
+        // 因此同一 msg_id 下「文字 + 图片」是否会因 seq 重复被平台丢弃，**待真机验证**。
+        sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
     }
 
     private fun shouldSearch(text: String): Boolean = when (Config.searchTrigger) {
@@ -300,6 +304,82 @@ object MessageHandler {
             Logger.i("Msg", "已发送确认卡片: ${p.toolName} code=${p.code}")
         } else {
             Logger.w("Msg", "确认卡片发送失败，已由文字回复兜底")
+        }
+    }
+
+    /**
+     * 把本轮工具登记的待发媒体（图片/文件）发给用户。
+     *
+     * ## 为什么在这里发
+     *
+     * 工具层拿不到 bot / scene / openid（见 [com.ajx.botforge.ai.tool.Tool] 的契约），
+     * 所以 send_to_user 只把文件登记进 [MediaOutbox] 就返回。
+     * 与 [sendAskCardIfAny] 同一理由：会话上下文只在消息层有，
+     * 反查「本轮新增了什么」也只能在这一层做。
+     *
+     * ## 为什么是异步的
+     *
+     * 调这个函数时工具早已返回、模型也已经写完回复。也就是说模型在
+     * 「发送是否成功」这件事上永远拿不到反馈，工具文案因此不能承诺「已发送」。
+     * 这里失败只记日志：用户看不到文件，模型也不知道，这是当前架构的已知边界。
+     *
+     * ## 失败为什么不 consume
+     *
+     * 发送失败时把条目留在队列里，它会自然过期（10 分钟）并被清理，
+     * 期间可以从日志和队列状态看出「工具确实产出了文件、是发送这一步失败的」。
+     * 立刻删掉会把唯一的现场毁掉。
+     *
+     * @param roundStart 本轮开始的时间戳，早于它的条目属于更早的轮次，不发
+     * @param seq 本条消息的 msg_seq 起点（文字回复条数 + 1，即排在确认卡片之后）。
+     *   注意：[QqApi.sendImage] / [QqApi.sendFile] 目前没有 seq 参数，内部
+     *   `sendMediaMessage` 固定写 msg_seq=1。因此这里只能记录起点、无法真正把
+     *   递增后的 seq 传下去 —— 同一 msg_id 下「文字(msg_seq=1) + 富媒体(msg_seq=1)」
+     *   是否会被平台按重复消息丢弃，**待真机验证**。真要修需要给 QqApi 的
+     *   富媒体发送补一个 seq 参数，那属于本次不动的既有实现。
+     */
+    private fun sendMediaIfAny(
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        roundStart: Long,
+        seq: Int
+    ) {
+        val items = runCatching { MediaOutbox.pendingSince(roundStart) }
+            .getOrElse {
+                Logger.w("Media", "读取待发队列失败: ${it.message}")
+                return
+            }
+        if (items.isEmpty()) return
+        Logger.i("Media", "本轮待发 ${items.size} 个，msg_seq 起点 $seq")
+        val target = when (ev.scene) {
+            "group" -> ev.groupOpenId
+            "c2c" -> ev.userOpenId
+            else -> return
+        }
+        if (target.isEmpty()) return
+        val msgId = ev.messageId.ifEmpty { null }
+        for (item in items) {
+            // 逐个 runCatching：一个文件坏了不该拖累后面几个
+            val ok = runCatching {
+                val bytes = item.file.readBytes()
+                when (item.kind) {
+                    MediaOutbox.Kind.IMAGE ->
+                        QqApi.sendImage(bot, ev.scene, target, item.name, bytes, msgId)
+                    MediaOutbox.Kind.FILE ->
+                        QqApi.sendFile(bot, ev.scene, target, item.name, bytes, msgId)
+                }
+            }.getOrElse {
+                Logger.w("Media", "读取待发文件失败 ${item.name}: ${it.message}")
+                false
+            }
+            if (ok) {
+                MediaOutbox.consume(item)
+                // note 是工具给的一句话说明，只进日志：出问题时能看出当时模型想发的是什么
+                val why = if (item.note.isBlank()) "" else "（说明：${item.note}）"
+                Logger.i("Media", "已发送 ${item.kind} ${item.name}$why")
+            } else {
+                // 留在队列里等过期：删掉就没有现场可查了
+                Logger.w("Media", "发送失败 ${item.kind} ${item.name}（留在队列待过期）")
+            }
         }
     }
 

@@ -16,12 +16,13 @@ object BuiltinPackages {
      * 核心包。永远启用，关不掉。
      *
      * 判定标准不是「重要」，而是「没了它机器人就不是机器人了」：
-     * 工具轮数内的基本执行能力、以及读自己配置的能力。
+     * 工具轮数内的基本执行能力、读自己配置的能力，
+     * 以及把工具产出的图片/文件交回当前对话用户的能力。
      */
     fun corePackage() = ToolPackage(
         id = "core",
         displayName = "核心",
-        description = "执行命令、读写文件、自检终端环境。关掉这一包，机器人只剩聊天。",
+        description = "执行命令、读写文件、自检终端环境、把文件发回当前会话。关掉这一包，机器人只剩聊天。",
         category = "基础",
         defs = listOf(
             ToolDef(
@@ -43,6 +44,14 @@ object BuiltinPackages {
                 BuiltinTools.DiagnoseTerminalTool,
                 ToolPermission.ALLOW,
                 "环境自检，只读并落一份诊断文件"
+            ),
+            // 只读本地文件并发给当前对话的用户，不执行任何代码，
+            // 所以给 ALLOW：真正危险的是产出文件的那一步（run_command / 插件），
+            // 那一步本来就要过权限；这里再把文件交出去不该二次卡住。
+            ToolDef(
+                BuiltinTools.SendToUserTool,
+                ToolPermission.ALLOW,
+                "把手机上的图片/文件发回当前 QQ 会话（send_to_user）"
             ),
         )
     )
