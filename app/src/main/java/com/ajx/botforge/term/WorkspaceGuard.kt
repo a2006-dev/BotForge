@@ -19,7 +19,7 @@ package com.ajx.botforge.term
  *  - 符号链接：`ln -s / /workspace/x && cat /workspace/x/etc/passwd`
  *  - 间接路径：`/proc/self/root/etc/passwd`、`/proc/1/root/...`、环境变量
  *  - 在容器内 `mount --bind /`、`chroot`、`unshare`、`nsenter`
- *  - 通过非绝对路径 token 表达的越界（`cat ~root/x`、通配符 `cat /*/passwd`）
+ *  - 通过非绝对路径 token 表达的越界（`cat ~root/x`、通配符 `cat /<星>/passwd`）
  *
  * 它的价值只有一个：让模型默认在 root 里干活，把「手滑写到 /、/data、/system」
  * 变成一条明确的拒绝信息。真隔离要在 proot 参数或挂载上做，不在这一层。
