@@ -28,12 +28,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.AppCard
-import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.ErrorState
 import com.ajx.botforge.ui.components.LoadingState
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
@@ -106,15 +108,24 @@ fun ModelListScreen(
 
     pendingDelete?.let { model ->
         val refs = state.usage[model.id] ?: 0
-        ConfirmDialog(
-            title = Txt.MODEL_DELETE_TITLE,
-            message = if (refs > 0) {
-                String.format(Txt.CONFIRM_REF_MODEL_FMT, model.name, refs)
-            } else {
-                String.format(Txt.CONFIRM_DELETE_MODEL, model.name)
-            },
-            confirmText = Txt.DELETE,
-            danger = true,
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.MODEL_DELETE_TITLE,
+                consequence = "模型「" + model.name.ifBlank { model.model } +
+                    "」这条配置会被从本地永久移除，接口地址、模型名与轮换池设置随之消失，无法恢复。",
+                confirmWord = model.name.ifBlank { model.model },
+                facts = listOf(
+                    if (refs > 0) {
+                        "有 " + refs + " 个机器人绑定了该模型，删除后它们会改用列表里的第一个模型；" +
+                            "列表里已无模型时回复「（未配置模型，请在 BotForge 里添加）」"
+                    } else {
+                        "当前没有机器人绑定该模型"
+                    },
+                    "接口地址、模型名与轮换池配置随这条记录消失（保险箱里的旧密钥不会被清理）",
+                    "每次收消息都会重新读取模型列表，所以下一次回复就按上面的回退规则生效"
+                )
+            ),
             onConfirm = {
                 vm.delete(model.id)
                 pendingDelete = null

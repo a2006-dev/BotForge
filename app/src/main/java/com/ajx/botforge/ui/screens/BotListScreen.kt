@@ -28,12 +28,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.AppCard
-import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.ErrorState
 import com.ajx.botforge.ui.components.LoadingState
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
@@ -111,11 +113,24 @@ fun BotListScreen(
     }
 
     pendingDelete?.let { bot ->
-        ConfirmDialog(
-            title = Txt.BOT_DELETE_TITLE,
-            message = String.format(Txt.CONFIRM_DELETE_BOT, bot.name, bot.groups.size),
-            confirmText = Txt.DELETE,
-            danger = true,
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.BOT_DELETE_TITLE,
+                consequence = "机器人「" + bot.name + "」的整条配置会被从本地配置中永久移除，" +
+                    "AppID、人设与模型绑定、全部群配置随之消失，无法恢复。",
+                confirmWord = bot.name,
+                facts = listOf(
+                    String.format(
+                        Txt.LIST_COUNT_GROUP_FMT,
+                        bot.groups.size,
+                        bot.groups.count { it.enabled }
+                    ) + "，会一并删除",
+                    "AppID、密钥占位、人设与模型绑定都随这条配置消失（保险箱里的旧密钥不会被清理）",
+                    "聊天记忆文件不在此处删除，仍保留在本地",
+                    "正在运行的连接不会自动断开，需重载机器人配置后才真正停止响应"
+                )
+            ),
             onConfirm = {
                 vm.delete(bot.id)
                 pendingDelete = null

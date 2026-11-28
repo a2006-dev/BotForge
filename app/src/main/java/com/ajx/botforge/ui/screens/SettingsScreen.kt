@@ -1,5 +1,10 @@
 package com.ajx.botforge.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,12 +31,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.ConfigBundle
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
@@ -43,6 +52,11 @@ import com.ajx.botforge.ui.theme.ThemeMode
 import com.ajx.botforge.ui.theme.botColors
 import com.ajx.botforge.ui.data.UiPrefs
 import com.ajx.botforge.ui.text.Txt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 
 /**
  * 设置中心。
@@ -64,9 +78,15 @@ fun SettingsScreen(
     onOpenMemory: () -> Unit = {},
     onOpenCapabilities: () -> Unit = {},
     onOpenAuditLog: () -> Unit = {},
-    onOpenExtensions: () -> Unit = {}
+    onOpenExtensions: () -> Unit = {},
+    // 导出/导入的宿主接管钩子。传 null（默认）时本页用自带实现，
+    // 因此 AppNavHost 不需要改动也能用；宿主想自己接分享面板时再传。
+    onExportConfig: (() -> Unit)? = null,
+    onImportConfig: (() -> Unit)? = null
 ) {
     val c = botColors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val themeMode by UiPrefs.themeMode.collectAsState()
     var autoStart by remember { mutableStateOf(true) }
     var keepAlive by remember { mutableStateOf(true) }
@@ -80,6 +100,10 @@ fun SettingsScreen(
     var searchTrigger by remember { mutableStateOf("model") }
     var wsIsolation by remember { mutableStateOf(false) }
     var storageIsolation by remember { mutableStateOf(false) }
+    // 配置备份结果。null = 还没操作过，此时不渲染结果条。
+    var bundleResult by remember { mutableStateOf<ConfigBundle.Result?>(null) }
+    // 导出成功时落盘的文件名，用来告诉用户分享出去的是哪一份。
+    var bundleFileName by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         autoStart = Config.autoStart
@@ -94,6 +118,75 @@ fun SettingsScreen(
         searchTrigger = Config.searchTrigger
         wsIsolation = Config.workspaceIsolation
         storageIsolation = Config.storageIsolation
+    }
+
+    // 导出：生成脱敏 JSON → 写进 cacheDir → 拉起系统分享。
+    // 生成和落盘都要读 SharedPreferences，统一放在 IO。
+    fun doExport() {
+        bundleFileName = ""
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { ConfigBundle.export(null) }
+            if (!r.ok) {
+                bundleResult = r
+                return@launch
+            }
+            val f = File(ctx.cacheDir, "botforge_preset_" + System.currentTimeMillis() + ".json")
+            val written = try {
+                withContext(Dispatchers.IO) { f.writeText(r.json) }
+                true
+            } catch (e: Exception) {
+                bundleResult = ConfigBundle.Result(
+                    ok = false,
+                    error = "写文件失败：" + (e.message ?: e.javaClass.simpleName)
+                )
+                false
+            }
+            if (!written) return@launch
+
+            bundleResult = r
+            bundleFileName = f.name
+            // FileProvider 已在 AndroidManifest 里声明（authorities = ${applicationId}.fileprovider），
+            // 路径表 res/xml/file_paths.xml 含 cache-path，所以 cacheDir 的文件可以直接授权分享。
+            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "BotForge 配置模板")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(send, "分享配置模板"))
+        }
+    }
+
+    // 选文件。不同文件管理器给 .json 的 MIME 不一致（application/json、text/plain、
+    // application/octet-stream 都见过），末尾兜一个通配符，真正的校验在 importFrom 里。
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            bundleFileName = ""
+            scope.launch {
+                val text = try {
+                    withContext(Dispatchers.IO) { readTextFromUri(ctx, uri) }
+                } catch (e: Exception) {
+                    bundleResult = ConfigBundle.Result(
+                        ok = false,
+                        error = "读取所选文件失败：" + (e.message ?: e.javaClass.simpleName)
+                    )
+                    return@launch
+                }
+                // importFrom 内部会调 Config.savePersonas / saveModels，是磁盘写，
+                // 不能留在主线程。
+                bundleResult = withContext(Dispatchers.IO) { ConfigBundle.importFrom(text) }
+            }
+        }
+    }
+
+    // 宿主没接管时走本页实现。写成显式类型的 val，避免 onClick 处
+    // `onExportConfig ?: { ... }` 的 lambda 期望类型推断歧义。
+    val exportClick: () -> Unit = onExportConfig ?: { doExport() }
+    val importClick: () -> Unit = onImportConfig ?: {
+        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
     }
 
     Column(
@@ -320,6 +413,28 @@ fun SettingsScreen(
                     Config.storageIsolation = v
                 }
                 SettingDivider()
+                // 配置备份与分享包（任务书 §2.3.4）。
+                // 导出的是脱敏模板：apiKey 一律置空，baseUrl 保留。
+                // 分享出去的是「人设 + 推荐工具组合」，不是凭证。
+                ActionRow(
+                    title = "导出配置模板",
+                    desc = "把人设、模型、工具包偏好导出成一份 JSON 分享包。" +
+                        "apiKey 不会包含在内，收件人需自己填。",
+                    action = "导出",
+                    onClick = exportClick
+                )
+                SettingDivider()
+                ActionRow(
+                    title = "导入配置模板",
+                    desc = "选择一份 .json 分享包。只新增不覆盖：已存在的同名项会跳过并列出原因。",
+                    action = "导入",
+                    onClick = importClick
+                )
+                SettingDivider()
+                if (bundleResult != null) {
+                    BundleResultRow(result = bundleResult!!, fileName = bundleFileName)
+                    SettingDivider()
+                }
                 // 试聊入口。放在「工具调用」区块内，因为它的用途就是验证工具调用：
                 // 用户调工具出问题时，第一反应是打开工具相关设置，出口应当在这里，
                 // 而不是首页那一排「人设/模型/插件」的通用导航里。
@@ -498,7 +613,9 @@ private fun ThemeRow(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
         )
         Spacer(Modifier.height(Spacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            ThemeMode.entries.forEach { m ->
+            // 用 for 语句而非集合迭代函数：Composable 循环统一写法，
+            // 与全文件其余渲染保持一致。
+            for (m in ThemeMode.entries) {
                 SmallButton(
                     text = m.label,
                     primary = m == current,
@@ -619,5 +736,67 @@ private fun ActionRow(
         }
         Spacer(Modifier.width(Spacing.md))
         SmallButton(text = action, onClick = onClick)
+    }
+}
+
+/**
+ * 导出/导入结果条。
+ *
+ * 为什么不用弹窗：本页没有现成的 Dialog 组件，自造一个会和其它页面的信息呈现方式
+ * 分叉；而且导入的 warnings 是逐条跳过原因，弹窗里放不下，用户还容易顺手关掉。
+ * 放在两个入口下方，滚到那儿就能看到，和本页其它说明文字同一套字号。
+ */
+@Composable
+private fun BundleResultRow(result: ConfigBundle.Result, fileName: String) {
+    val c = botColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+    ) {
+        Text(
+            text = when {
+                !result.ok -> "失败：" + result.error
+                fileName.isEmpty() -> "已导入。"
+                else -> "已生成 " + fileName + "，已打开系统分享。"
+            },
+            color = if (result.ok) c.success else c.danger,
+            fontSize = FontSize.small,
+            fontWeight = FontWeight.Medium
+        )
+        if (result.warnings.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xs))
+            WarningList(result.warnings)
+        }
+    }
+}
+
+/** warnings 逐条渲染。Composable 循环一律用 for 语句，不用集合迭代函数。 */
+@Composable
+private fun WarningList(items: List<String>) {
+    val c = botColors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        for (w in items) {
+            Text(
+                text = "· " + w,
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+        }
+    }
+}
+
+/**
+ * 把 SAF 选中的文件读成文本。
+ *
+ * 单独抽出来是为了让 IOException 有明确出处：文件管理器给的 uri 可能已经失效，
+ * 直接 openInputStream 返回 null，用户需要看到「打不开所选文件」而不是一句
+ * 「导入失败」。调用方负责放到 IO 线程。
+ */
+private fun readTextFromUri(context: Context, uri: Uri): String {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IOException("contentResolver 无法打开所选文件")
+    return input.use { ins ->
+        ins.bufferedReader().readText()
     }
 }

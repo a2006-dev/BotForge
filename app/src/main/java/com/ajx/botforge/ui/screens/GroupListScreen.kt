@@ -29,11 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.BotDialog
-import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
@@ -173,11 +175,21 @@ fun GroupListScreen(
     }
 
     pendingDelete?.let { g ->
-        ConfirmDialog(
-            title = Txt.GROUP_DELETE_TITLE,
-            message = String.format(Txt.CONFIRM_DELETE_GROUP, g.note.ifBlank { g.groupOpenId }),
-            confirmText = Txt.DELETE,
-            danger = true,
+        val label = g.note.ifBlank { g.groupOpenId }
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.GROUP_DELETE_TITLE,
+                consequence = "群「" + label + "」的本地配置会被从该机器人的群列表里永久移除，" +
+                    "包括启用状态、是否需要 @、冷却秒数，无法撤销。",
+                confirmWord = label,
+                facts = listOf(
+                    "只删本地配置，不会退群，机器人仍在群里",
+                    "删除后该群发来的消息会被当作「群未启用」忽略（重载机器人配置后生效），要恢复得重新添加一次 groupOpenId",
+                    "「已发现群」的观察记录不在此处删除，仍保留在本地",
+                    "该群的聊天记忆文件按机器人 id + groupOpenId 存放，不在此处删除"
+                )
+            ),
             onDismiss = { pendingDelete = null },
             onConfirm = {
                 val list = bot?.groups.orEmpty().filter { it.groupOpenId != g.groupOpenId }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,15 +33,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.ajx.botforge.ai.tool.PackagePrefs
+import com.ajx.botforge.plugin.BfpackImporter
 import com.ajx.botforge.plugin.PluginConfigField
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.InfoRow
 import com.ajx.botforge.ui.components.LoadingState
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.RowDivider
 import com.ajx.botforge.ui.components.RowGroup
+import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SectionHeader
+import com.ajx.botforge.ui.components.SnackBar
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.theme.FontSize
@@ -48,8 +55,10 @@ import com.ajx.botforge.ui.theme.InputShape
 import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -90,10 +99,19 @@ fun ExtensionDetailScreen(
     var loading by remember { mutableStateOf(true) }
     var detail by remember { mutableStateOf<ExtDetail?>(null) }
 
+    // 卸载相关：riskSpec 非空即弹 L3 确认面板；busy 期间锁住入口避免重复点；
+    // uninstalled 为 true 时整页切成「已卸载」空态（目录已删，详情已无意义）。
+    var riskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var uninstalled by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<String, StatusTone>?>(null) }
+    val scope = rememberCoroutineScope()
+
     // 只在 pluginId 变化时重读一次。不做跨页同步：用户改完文件回来时
     // 重新进本页即可拿到最新事实。
     LaunchedEffect(pluginId) {
         loading = true
+        uninstalled = false
         detail = withContext(Dispatchers.IO) { loadDetail(pluginId) }
         loading = false
     }
@@ -120,9 +138,28 @@ fun ExtensionDetailScreen(
         ) {
             Spacer(Modifier.height(Spacing.md))
 
+            // 卸载失败的原文直接铺在页面顶部：卸载是低频操作，
+            // 失败原因（权限、目录不存在）需要被读到，不能一闪而过。
+            val shownNotice = notice
+            if (shownNotice != null) {
+                SnackBar(message = shownNotice.first, tone = shownNotice.second)
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
             if (loading) {
                 // 首帧一定在读插件目录，先给加载态，避免闪一个「插件不存在」再跳成详情。
                 LoadingState(message = "正在读取插件清单…")
+            } else if (uninstalled) {
+                // 目录已删，原详情里的指令与配置都成了过去式，
+                // 继续显示会让用户以为包还在。整页换成终态，返回由用户自己点。
+                EmptyState(
+                    title = "已卸载",
+                    description = "「" + pluginId + "」的插件目录与本机配置项已删除。",
+                    icon = "✓",
+                    action = {
+                        SecondaryButton(text = "返回扩展列表", onClick = onBack)
+                    }
+                )
             } else if (shown == null) {
                 EmptyState(
                     title = "插件不存在",
@@ -139,10 +176,117 @@ fun ExtensionDetailScreen(
                 // 再让他决定往里填什么。没有可配置项时 ConfigSection 自己整段消失。
                 ConfigSection(pluginId = shown.id, fields = shown.config)
 
+                // 卸载是破坏性操作，单独放在页面最底部、与只读信息隔开。
+                // 不做成右上角图标：那个位置容易被误触，而删包不可撤销。
+                SectionHeader(text = "危险操作")
+                RowGroup {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !busy) { riskSpec = uninstallSpec(shown) }
+                            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = "卸载这个扩展", color = c.danger, fontSize = FontSize.body)
+                            Text(
+                                text = "删除插件目录及其全部配置项。不可撤销。",
+                                color = c.textLow,
+                                fontSize = FontSize.caption
+                            )
+                        }
+                        Text(
+                            text = if (busy) "处理中" else "卸载",
+                            color = if (busy) c.textLow else c.danger,
+                            fontSize = FontSize.caption
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(Spacing.xxl))
             }
         }
     }
+
+    // L3 风险确认：confirmWord 是包 id，用户必须完整输入一遍才能点确认。
+    val spec = riskSpec
+    if (spec != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                riskSpec = null
+                val target = detail
+                if (target != null) {
+                    scope.launch {
+                        busy = true
+                        var reason: String? = null
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val root = PluginRegistry.rootDir()
+                                if (root == null) {
+                                    reason = "插件目录不可用。"
+                                } else {
+                                    // 包可能被 migrateLegacyLayout 搬到 packages/ 下了，
+                                    // 两处都试：先根目录，再 packages/。直接拼 manifest.dir 不行，
+                                    // 那是加载时的路径，可能在迁移前就固定了。
+                                    var r = BfpackImporter.uninstall(root, target.id)
+                                    if (r != null && r.startsWith("没有找到")) {
+                                        val pkgs = File(root, "packages")
+                                        if (pkgs.isDirectory) {
+                                            r = BfpackImporter.uninstall(pkgs, target.id)
+                                        }
+                                    }
+                                    reason = r
+                                }
+                            }
+                        } catch (e: Exception) {
+                            reason = "卸载失败：" + (e.message ?: e.javaClass.simpleName)
+                        }
+                        busy = false
+                        // 先取成 val：reason 被内层 lambda 改写，直接读会丢掉非空判断。
+                        val failure = reason
+                        if (failure == null) {
+                            // 目录删了才清配置：反过来会在删除失败时把配置白丢。
+                            PackagePrefs.clearPackage(target.id)
+                            withContext(Dispatchers.IO) { PluginRegistry.reload() }
+                            // 不立刻 onBack()：删包是不可撤销操作，用户需要一个
+                            // 「确实删掉了」的落点。这里把整页切成已卸载空态，
+                            // 由用户自己点返回，避免页面瞬间消失像是没执行。
+                            // 成功不再额外塞 SnackBar：空态已经写清 id 与结果，
+                            // 两条提示叠在一起只是重复。但要清掉上一次的失败原文，
+                            // 否则「先失败再重试成功」会把旧错误留在页顶。
+                            notice = null
+                            uninstalled = true
+                        } else {
+                            notice = failure to StatusTone.Danger
+                        }
+                    }
+                }
+            },
+            onDismiss = { riskSpec = null }
+        )
+    }
+}
+
+/**
+ * 卸载的 L3 确认面板入参。
+ *
+ * facts 里必须带目录路径：用户常常同时装了同名的改版包，
+ * 只写 id 无法确认删的是哪一个。
+ */
+private fun uninstallSpec(detail: ExtDetail): RiskConfirmSpec {
+    val facts = ArrayList<String>()
+    facts.add("目录 " + detail.dirPath)
+    facts.add("指令 " + detail.commands.size + " 条将一并失效")
+    facts.add("本机保存的 " + detail.config.size + " 项配置（含 Token）会被清空")
+    facts.add("重装后需要重新填写配置与授权")
+    return RiskConfirmSpec(
+        level = RiskLevel.L3,
+        action = "卸载扩展 " + detail.id,
+        consequence = "删除 " + detail.dirPath + " 及其全部配置项，不可撤销。",
+        confirmWord = detail.id,
+        facts = facts
+    )
 }
 
 /** 基本信息卡：清单里除指令之外的每一项，按 plugin.json 的顺序陈述。 */

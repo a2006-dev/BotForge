@@ -28,12 +28,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.AppCard
-import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.ErrorState
 import com.ajx.botforge.ui.components.LoadingState
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
@@ -106,15 +108,24 @@ fun PersonaListScreen(
 
     pendingDelete?.let { persona ->
         val refs = state.usage[persona.id] ?: 0
-        ConfirmDialog(
-            title = Txt.PERSONA_DELETE_TITLE,
-            message = if (refs > 0) {
-                String.format(Txt.CONFIRM_REF_PERSONA_FMT, persona.name, refs)
-            } else {
-                String.format(Txt.CONFIRM_DELETE_PERSONA, persona.name)
-            },
-            confirmText = Txt.DELETE,
-            danger = true,
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.PERSONA_DELETE_TITLE,
+                consequence = "人设「" + persona.name.ifBlank { Txt.PERSONA_UNTITLED } +
+                    "」的提示词、语气、称呼与记忆设置会被永久移除，无法恢复。",
+                confirmWord = persona.name.ifBlank { Txt.PERSONA_UNTITLED },
+                facts = listOf(
+                    if (refs > 0) {
+                        "有 " + refs + " 个机器人绑定了该人设，删除后它们会改用列表里的第一个人设；" +
+                            "列表里已无人设时用内置的通用人设提示词"
+                    } else {
+                        "当前没有机器人绑定该人设"
+                    },
+                    "人设里的记忆开关与记忆深度随人设一起消失，回退后按默认值（记忆开启、20 轮）处理",
+                    "聊天记忆文件不在此处删除，仍保留在本地"
+                )
+            ),
             onConfirm = {
                 vm.delete(persona.id)
                 pendingDelete = null
