@@ -505,7 +505,7 @@ object Config {
      *
      * 参考 Operit 的做法：终端是「可插拔能力」，不是强制安装。
      * 0 = 未配置（默认，不安装任何容器，模型只能用 Android sh）
-     * 1 = 内置 Alpine（解包随包附带的 rootfs，3.2MB）
+     * 1 = 内置 Termux（解包随包附带的 termux-rootfs.tar，约 32MB）
      * 2 = 已跳过（用户明确表示不要容器）
      */
     var termMode: Int

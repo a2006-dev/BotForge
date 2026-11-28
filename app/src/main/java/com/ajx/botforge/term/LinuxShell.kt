@@ -49,8 +49,8 @@ object LinuxShell {
     /**
      * 执行一条命令。
      *
-     * @param workingDir 容器内的工作目录（如 /root、/sdcard/Download），
-     *        空则用 /root。只有 Linux 环境下才生效。
+     * @param workingDir 容器内的工作目录（如 /sdcard/Download）。传入时先 cd 过去；
+     *        不传则不切目录，留在执行器给的容器家目录。只有 Linux 环境下才生效。
      */
     fun run(
         context: Context,
@@ -62,7 +62,7 @@ object LinuxShell {
 
         // 首次调用时 rootfs 可能还没解包（QQ 后台收到消息不会经过终端页 UI）。
         // 这里主动补一次，否则模型永远只能拿到降级的 Android sh。
-        // 尊重用户选择：没选「内置 Alpine」就不在后台偷偷解包，
+        // 尊重用户选择：没选「内置 Termux」就不在后台偷偷解包，
         // 直接走 Android sh，并在结果里说明原因，让模型知道该怎么引导用户。
         if (!TerminalEnvironment.userWantsContainer()) {
             val why = if (TerminalEnvironment.userHasChosen())

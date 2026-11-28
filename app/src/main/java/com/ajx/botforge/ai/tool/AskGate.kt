@@ -215,6 +215,30 @@ object AskGate {
         }
     }
 
+    /**
+     * 取在 [sinceMs] 之后创建、且仍未过期的最新一条待确认。
+     *
+     * 给 MessageHandler 用：模型调 ASK 档工具时 [request] 会发码，
+     * 但发码这件事发生在工具层，拿不到会话上下文，发不了消息。
+     * 所以由消息层在回复时用「本轮开始的时间点」反查：有新鲜码就补一条带按钮的卡片。
+     *
+     * 为什么不用「有没有 pending」判断：旧码可能还活着，会把上一轮的码当成本轮的发出去。
+     * 为什么按 createdAt 取最新而不是取第一个：同一轮可能连续被拦多个工具，
+     * 用户最可能想确认的是最后那个。
+     */
+    fun latestCreatedSince(sinceMs: Long): Pending? {
+        synchronized(lock) {
+            pruneExpired(clock())
+            var best: Pending? = null
+            for (p in pendingByCode.values) {
+                if (p.createdAt < sinceMs) continue
+                val cur = best
+                if (cur == null || p.createdAt > cur.createdAt) best = p
+            }
+            return best
+        }
+    }
+
     /** 当前有效（未过期）的待确认条数。过期项会被先清理，所以不会虚高。 */
     fun pendingCount(): Int {
         synchronized(lock) {

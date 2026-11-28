@@ -1,3 +1,19 @@
+/*
+ * ============================================================================
+ * ⚠ 消歧（勿混用）：本文件是 v1 `tool.json` 的遗留结构，与
+ *   `com.ajx.botforge.ai.tool.ToolPackage` 无关；v2 请用 `com.ajx.botforge.pkg.PackageSpec`。
+ *
+ * 名字撞车但语义完全不同：
+ *  - 本文件（com.ajx.botforge.tools.ToolPackage）是单例 object，负责扫描
+ *    `plugins/<id>/tool.json`、按清单生成 App 内参数表单、在 proot 里跑 `run.sh`。
+ *    它唯一的消费者是 `ui.screens.ToolScreen`（首页「工具集」→ Routes.TOOLS）。
+ *  - `com.ajx.botforge.ai.tool.ToolPackage` 是 data class，描述「用户能整体开关的
+ *    一组 LLM 工具」及其权限，由 `PackageRegistry` 注册后交给 AgentLoop。
+ *
+ * 两者无任何代码依赖，数据结构也不同：前者是磁盘清单 + 脚本执行器，后者是运行时
+ * 注册项。新增能力请用 v2（`pkg/PackageSpec`），不要再往这里加。
+ * ============================================================================
+ */
 package com.ajx.botforge.tools
 
 import android.content.Context
@@ -13,8 +29,8 @@ import org.json.JSONObject
  *
  * ## 双层结构
  *
- * 第一层是 Alpine rootfs 里预装的命令行工具（git / curl / python3 / node 等），
- * 由 `apk add` 安装，用户直接在终端里用。
+ * 第一层是 Termux rootfs 里预装的命令行工具（bash / coreutils / curl 等），
+ * 其余由 `pkg install`（Termux 的 apt 仓库）安装，用户直接在终端里用。
  *
  * 第二层是这里的工具包：一个目录 + 一份 `tool.json` + 一个入口脚本。
  * 界面按清单自动生成参数表单，执行时把参数以环境变量注入，再在

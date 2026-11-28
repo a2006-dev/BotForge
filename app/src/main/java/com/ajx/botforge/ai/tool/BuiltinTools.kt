@@ -57,7 +57,7 @@ object BuiltinTools {
      * 模型的主执行工具。
      *
      * 走 [LinuxShell]，也就是 proot 里的 Termux 用户空间，模型因此能用到
-     * apt / apk / python3 / git / gcc 这些真实 Linux 工具；不再像以前那样
+     * bash / coreutils / curl / apt（dpkg）这些真实 Linux 工具；不再像以前那样
      * 只能拿到 Android 自带的 toybox sh。
      *
      * 环境没就绪时会自动降级成 Android sh，并在输出前加一句说明，
@@ -66,9 +66,10 @@ object BuiltinTools {
     object RunCommandTool : Tool {
         override val name = "run_command"
         override val description =
-            "在手机的 Termux 用户空间（proot 容器，apt/pkg 包管理）里" +
+            "在手机的 Termux 用户空间（proot 容器，非 root，apt/pkg 包管理）里" +
                 "执行一条或多行 shell 命令，返回标准输出与标准错误合并后的文本。" +
-                "支持管道、重定向、&&、for 循环、heredoc；支持 pkg install / apt install / python3 / pip / git / curl。" +
+                "支持管道、重定向、&&、for 循环、heredoc；装软件用 pkg install / apt install（Termux 的 deb 仓库，需要联网），" +
+                "预装的是 bash / coreutils / curl，python3、git、gcc 不在预装里。" +
                 "多条命令可直接换行写在一起，会按顺序执行。" +
                 "宿主存储挂在 /sdcard，家目录是容器内的 /data/data/com.termux/files/home。" +
                 "每条命令都有独立退出码；安装类慢命令可把 timeout 调到 300。" +
@@ -83,13 +84,13 @@ object BuiltinTools {
                         "cmd",
                         JSONObject()
                             .put("type", "string")
-                            .put("description", "要执行的 shell 命令，例如 ls -la /root 或 python3 -V")
+                            .put("description", "要执行的 shell 命令，例如 ls -la /sdcard 或 curl -I https://example.com")
                     )
                     .put(
                         "workdir",
                         JSONObject()
                             .put("type", "string")
-                            .put("description", "容器内的工作目录，绝对路径，可省略，默认 /root")
+                            .put("description", "容器内的工作目录，绝对路径，可省略，默认容器家目录 /data/data/com.termux/files/home")
                     )
                     .put(
                         "timeout",
@@ -191,8 +192,8 @@ object BuiltinTools {
     object ReadFileTool : Tool {
         override val name = "read_file"
         override val description =
-            "读取手机上某个文本文件的内容。路径可写容器路径（/root/x.txt）" +
-                "也可写宿主路径（/sdcard/Download/x.txt）。超过 8000 字符会截断。"
+            "读取手机上某个文本文件的内容。路径写宿主路径（/sdcard/Download/x.txt）。" +
+                "超过 8000 字符会截断。"
 
         override val parameters: JSONObject = JSONObject()
             .put("type", "object")
@@ -249,7 +250,7 @@ object BuiltinTools {
         override val name = "write_file"
         override val description =
             "把文本写入手机上的文件，父目录不存在会自动创建。" +
-                "写宿主存储用 /sdcard/ 开头的路径；写容器内部用 /root/ 开头。"
+                "路径写宿主路径，例如 /sdcard/Download/note.txt。"
 
         override val parameters: JSONObject = JSONObject()
             .put("type", "object")

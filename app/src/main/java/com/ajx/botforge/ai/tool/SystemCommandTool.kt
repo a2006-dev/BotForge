@@ -9,7 +9,8 @@ import org.json.JSONObject
  * 在 Android 系统 shell（ADB 调试身份 shell:2000）里执行命令。
  *
  * 与 [BuiltinTools.RunCommandTool] 的分工：
- *  - run_command 走 proot 容器，能 apt / python3，但**没有 Android 系统权限**，
+ *  - run_command 走 proot 容器（Termux 用户空间，非 root），能 pkg / apt 装包，
+ *    但**没有 Android 系统权限**，
  *    调不动 am / pm / cmd 这些，因为这些命令依赖 binder 身份。
  *  - 本工具走 Shizuku，拿到的是 shell:2000，能 am start 打开 App、pm 查包、
  *    settings 改设置、dumpsys 看系统状态。代价是必须有 Shizuku 授权，

@@ -9,7 +9,7 @@ import java.io.File
  * 收敛成同一个包模型，第一步就是把「这份脚本靠什么跑」显式建模。
  *
  *  - [ANDROID_SH] 交给系统的 sh 直接执行，不用起容器，冷启动几十毫秒。
- *  - [PROOT]      在 Alpine proot 里执行，能装 apk 包，但要摊开 rootfs，重得多。
+ *  - [PROOT]      在 Termux proot 里执行，能用 pkg/apt 装包，但要摊开 rootfs，重得多。
  *
  * 默认取 [ANDROID_SH]：绝大多数指令只是拼一段文本回消息，不值得为它拉起容器。
  * 用户没显式要 proot，就不该付这份代价。

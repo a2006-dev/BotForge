@@ -2,6 +2,7 @@ package com.ajx.botforge.qq
 
 import com.ajx.botforge.data.Logger
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -279,6 +280,9 @@ object QqApi {
      */
     private const val MSG_TYPE_MEDIA = 7
 
+    /** markdown 消息类型。botgo 的 MessageType 把 2 定义为 MarkdownMsg */
+    private const val MSG_TYPE_MARKDOWN = 2
+
     /** 上传读超时：素材比一行 JSON 重得多，给足 60s */
     private const val UPLOAD_TIMEOUT = 60_000
 
@@ -541,5 +545,137 @@ object QqApi {
                 runCatching { conn?.disconnect() }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- 确认按钮卡片
+
+    /**
+     * 构造「确认 / 拒绝」两颗按钮。
+     *
+     * ## 为什么用 action.type = 2 而不是 1
+     *
+     * botgo 的 keyboard 包把 ActionType 定义为：
+     *   0 = 跳转 URL；1 = 回调（data 打到服务端配置的互动回调地址）；
+     *   2 = at 机器人（把 data 填进输入框 / 直接发出）；3 = MQQAPI 跳转；4 = 订阅。
+     *
+     * 本项目是 WebSocket 长连接自建机器人，**没有**配置互动回调地址，
+     * 所以 type=1 的 data 永远到不了我们手里。type=2 配合 enter=true，
+     * 点一下等于用户自己发了那条消息，正好落进 MessageHandler 已有的
+     * `/确认` `/拒绝` 指令分支——不需要新增任何回调端点。
+     *
+     * ## 为什么不限制 permission.type = 0（仅指定用户）
+     *
+     * 该字段要求填 user_id，而群聊 / 单聊场景我们手里只有 openid，
+     * 填错会让主人自己也点不动。按钮因此对所有人可见，
+     * 但点击后仍要过 AuthStore.isOwnerOnly —— 非主人点了只会收到「只有主人可以确认」。
+     * 权限判断留在服务端，比赌一个字段语义可靠。
+     */
+    fun askKeyboard(code: String): JSONObject {
+        val confirm = JSONObject().apply {
+            put("id", "ask_ok")
+            put("render_data", JSONObject().apply {
+                put("label", "✅ 确认执行")
+                put("visited_label", "已确认")
+                put("style", 1)          // 1 = 蓝色线框
+            })
+            put("action", JSONObject().apply {
+                put("type", 2)
+                put("permission", JSONObject().put("type", 2))
+                put("data", "/确认 $code")
+                put("enter", true)
+                put("unsupport_tips", "当前客户端不支持按钮，请直接回复 /确认 $code")
+            })
+        }
+        val deny = JSONObject().apply {
+            put("id", "ask_no")
+            put("render_data", JSONObject().apply {
+                put("label", "🚫 拒绝")
+                put("visited_label", "已拒绝")
+                put("style", 3)          // 3 = 白底红字
+            })
+            put("action", JSONObject().apply {
+                put("type", 2)
+                put("permission", JSONObject().put("type", 2))
+                put("data", "/拒绝 $code")
+                put("enter", true)
+                put("unsupport_tips", "当前客户端不支持按钮，请直接回复 /拒绝 $code")
+            })
+        }
+        val row = JSONObject().put("buttons", JSONArray().put(confirm).put(deny))
+        return JSONObject().put(
+            "content",
+            JSONObject().put("rows", JSONArray().put(row))
+        )
+    }
+
+    /**
+     * 发一条带「确认 / 拒绝」按钮的卡片，三级降级。
+     *
+     * markdown 与 keyboard 的开放范围按账号 / 场景不同，且本机无法联调，
+     * 所以这里做成阶梯：markdown+按钮 → 纯文本+按钮 → 纯文本。
+     * 每一级用不同的 msg_seq（被动回复同一 msg_id 下 seq 必须递增），
+     * 否则平台会把降级的那条当重复消息丢掉。
+     *
+     * @return 任意一级发成功即 true
+     */
+    fun sendAskCard(
+        bot: com.ajx.botforge.data.Config.Bot,
+        scene: String,
+        targetOpenId: String,
+        markdown: String,
+        plain: String,
+        code: String,
+        msgId: String?,
+        seq: Int
+    ): Boolean {
+        val s = sessionOf(bot)
+        val kb = askKeyboard(code)
+        if (sendRaw(s, scene, targetOpenId, MSG_TYPE_MARKDOWN, markdown, kb, msgId, seq)) return true
+        Logger.w("Api", "markdown 卡片发送失败，退回纯文本 + 按钮")
+        if (sendRaw(s, scene, targetOpenId, 0, plain, kb, msgId, seq + 1)) return true
+        Logger.w("Api", "按钮卡片发送失败，退回纯文本")
+        return sendRaw(s, scene, targetOpenId, 0, plain, null, msgId, seq + 2)
+    }
+
+    /**
+     * 发一条消息的底层实现，支持 markdown 与 keyboard。
+     *
+     * 不复用 sendGroup / sendC2C 是因为那两条把 body 结构写死成
+     * `content` + `msg_type=0`，而 markdown 要用 `markdown.content`。
+     * 超时与重试策略保持一致：发消息一律 retry = 0，避免用户看到机器人复读。
+     */
+    private fun sendRaw(
+        s: Session,
+        scene: String,
+        targetOpenId: String,
+        msgType: Int,
+        content: String,
+        keyboard: JSONObject?,
+        msgId: String?,
+        seq: Int
+    ): Boolean {
+        val url = messagesUrl(scene, targetOpenId)
+        if (url == null) {
+            Logger.w("Api", "卡片消息: 未知场景 $scene")
+            return false
+        }
+        val body = JSONObject().apply {
+            if (msgType == MSG_TYPE_MARKDOWN) {
+                put("msg_type", MSG_TYPE_MARKDOWN)
+                put("markdown", JSONObject().put("content", content))
+            } else {
+                put("content", content)
+                put("msg_type", 0)
+            }
+            if (keyboard != null) put("keyboard", keyboard)
+            if (msgId != null) {
+                put("msg_id", msgId)
+                put("msg_seq", seq)
+            }
+        }.toString()
+        val resp = httpJson(url, "POST", s, body, readTimeout = 20_000, retry = 0) ?: return false
+        val ok = resp.contains("\"id\"")
+        if (!ok) Logger.w("Api", "卡片消息发送失败: ${resp.take(240)}")
+        return ok
     }
 }

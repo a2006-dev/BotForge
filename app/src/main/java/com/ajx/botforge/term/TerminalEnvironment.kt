@@ -22,12 +22,12 @@ import java.util.zip.GZIPInputStream
  *
  * ## rootfs 从哪来
  *
- * Alpine minirootfs 以 tar.gz 放在 assets/rootfs/，首次启动解包到
- * filesDir/rootfs。
+ * Termux bootstrap（termux-rootfs.tar，内容是 gzip 流）放在 assets/rootfs/，
+ * 首次启动解包到 filesDir/rootfs，再绑到容器内的 TERMUX_PREFIX。
  *
- * 文件在源码里就叫 `alpine-rootfs.tar`（内容是 gzip 流）：AAPT 对
- * 声明为 noCompress 的 `.gz` 会在打包时剥掉后缀，若源码保留 `.gz`，
- * 运行时按原路径 open 必然失败。让源码名与产物名一致可以免掉这层隐式转换。
+ * 文件名不带 `.gz`：AAPT 对声明为 noCompress 的 `.gz` 会在打包时剥掉后缀，
+ * 若源码保留 `.gz`，运行时按原路径 open 必然失败。让源码名与产物名一致
+ * 可以免掉这层隐式转换。
  *
  * ## 为什么只绑定必要路径
  *
@@ -197,8 +197,8 @@ object TerminalEnvironment {
      *
      * 曾尝试放到外部存储 getExternalFilesDir()（/sdcard/Android/data/...），
      * 结果解包只完成一小部分就失败：/sdcard 是 FUSE 文件系统，
-     * 不支持创建符号链接，而 Alpine 里 335 个 applet 全是指向
-     * busybox 的软链接，创建全部失败；退化成复制实体文件时，
+     * 不支持创建符号链接，而 Termux rootfs 里 1200 多个符号链接
+     * 全都建不出来，创建全部失败；退化成复制实体文件时，
      * 目标文件往往还没解出来，一样失败。
      *
      * 内部存储是 f2fs，支持软链接，根文件系统必须放这里。
@@ -222,7 +222,7 @@ object TerminalEnvironment {
      * 用户是否同意使用内置容器。
      *
      * Operit 把终端做成「可插拔能力」：没配置就是没有，而不是反复尝试并失败。
-     * 这里同样尊重用户选择——只有明确选了「内置 Alpine」才认为该建环境。
+     * 这里同样尊重用户选择——只有明确选了「内置 Termux」才认为该建环境。
      * 未选择时保持沉默（返回 false），由 UI 引导用户去选，而不是后台偷偷解包。
      */
     fun userWantsContainer(): Boolean =
@@ -292,8 +292,8 @@ object TerminalEnvironment {
                 return false
             }
             // 1.1.6 及以前把 rootfs 放在 /sdcard/Android/data/.../rootfs，
-            // 那是 FUSE 文件系统，不支持符号链接：Alpine 里 335 个指向
-            // busybox 的 applet 链接全部建不出来，解包会停在半路。
+            // 那是 FUSE 文件系统，不支持符号链接：Termux rootfs 里 1200 多个
+            // 符号链接全部建不出来，解包会停在半路。
             // 现在 rootfs 改回内部存储（f2fs），这里负责把旧的外部残留清掉，
             // 否则那份残缺目录会一直占着空间，也容易让人误以为环境还在。
             runCatching {
@@ -333,8 +333,8 @@ object TerminalEnvironment {
                                 e.isSymlink -> {
                                     // Android 10+ 的 app 私有目录被 SELinux 限制，
                                     // Os.symlink 经常直接抛异常。早期版本用 runCatching
-                                    // 静默吞掉，结果 Alpine 里 335 个指向 busybox 的
-                                    // applet 链接全都没建成，proot 执行 /usr/bin/env
+                                    // 静默吞掉，结果 Termux rootfs 里 1200 多个符号链接
+                                    // 全都没建成，proot 执行 bin/bash
                                     // 只会得到一句模糊的 Permission denied。
                                     // 现在失败就退化成「复制实体文件」，语义上等价。
                                     out.parentFile?.mkdirs()
@@ -526,9 +526,9 @@ object TerminalEnvironment {
     /**
      * 判断 rootfs 里的一个条目「存在」，且**不跟随软链接**。
      *
-     * 为什么不能直接用 File.exists()：Alpine 的 usr/bin/env、bin/sh 等都是
-     * 指向 /bin/busybox 的**绝对路径软链接**。File.exists() 会跟随链接去
-     * 找宿主机的 /bin/busybox —— 那当然不存在，于是明明解包 528 个条目
+     * 为什么不能直接用 File.exists()：Termux rootfs 的 bin/env、bin/sh 等都是
+     * **绝对路径软链接**（指向 /data/data/com.termux/files/usr/...）。File.exists()
+     * 会跟随链接去找宿主机上并不存在的目标，于是明明解包 5000 个条目
      * 全部成功、软链接失败 0 个，校验仍然报 env=false sh=false。
      *
      * 这里先用 Os.lstat 看条目本身在不在（lstat 不跟随链接），

@@ -274,8 +274,8 @@ object PackageManifestReader {
      * v1 工具包：tool.json。
      *
      * 迁移规则：整个包落成**一条面板动作**，runtime 固定 [Runtime.PROOT]。
-     * 为什么是 PROOT：tool.json 的入口默认叫 run.sh，当年就是在 Alpine 里跑的，
-     * 它可能调用 apk 装出来的二进制；谎称能用系统 sh 跑，装完就是一片
+     * 为什么是 PROOT：tool.json 的入口默认叫 run.sh，当年就是在 Linux 容器里跑的，
+     * 它可能调用 pkg/apt 装出来的二进制；谎称能用系统 sh 跑，装完就是一片
      * command not found。
      *
      * 字段对齐：

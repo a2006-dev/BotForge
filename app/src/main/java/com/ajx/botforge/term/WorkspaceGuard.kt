@@ -53,7 +53,7 @@ object WorkspaceGuard {
             val head = if (headIdx >= 0) tokens[headIdx] else ""
 
             if (head == "cd" || head == "pushd") {
-                // 裸 cd 会跳到 $HOME（容器里通常是 /root），无法确认在 base 内 → 拒绝。
+                // 裸 cd 会跳到 $HOME（容器里是 Termux 家目录），无法确认在 base 内 → 拒绝。
                 // 目标取最后一个词：`cd -P /etc`、`cd -- /etc` 这类带选项的写法也覆盖。
                 if (tokens.size < 2) return null
                 val dest = unquote(tokens.last())

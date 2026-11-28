@@ -1,3 +1,21 @@
+/*
+ * ============================================================================
+ * ⚠ 消歧（勿混用）：本文件是 `com.ajx.botforge.ai.tool` 下的 v2 运行时模型，
+ *   与同名的 `com.ajx.botforge.tools.ToolPackage` 无关；
+ *   磁盘清单（v1 tool.json / v2 包清单）请用 `com.ajx.botforge.pkg.PackageSpec`。
+ *
+ * 名字撞车但语义完全不同：
+ *  - 本文件（com.ajx.botforge.ai.tool.ToolPackage）是 data class，描述
+ *    「用户能整体开关的一组 LLM 工具」及其权限，由 PackageRegistry 注册后
+ *    经 activeTools() 交给 AgentLoop。
+ *  - `com.ajx.botforge.tools.ToolPackage` 是同名的单例 object，负责扫描
+ *    `plugins/<id>/tool.json`、生成 App 内参数表单、在 proot 里跑 `run.sh`，
+ *    只服务于 `ui.screens.ToolScreen`（首页「工具集」）。
+ *
+ * 两者无任何代码依赖。新增能力请用 v2（`pkg/PackageSpec`），不要往
+ * `com.ajx.botforge.tools` 那套 v1 结构里加。
+ * ============================================================================
+ */
 package com.ajx.botforge.ai.tool
 
 import com.ajx.botforge.data.Logger
@@ -7,9 +25,13 @@ import com.ajx.botforge.data.Logger
  *
  * 跟 Operit 的确认机制对齐，但语义落到「LLM 无人值守」这个真实场景上：
  *  - [ALLOW] 直接执行。
- *  - [ASK]   默认**不交给模型**。这一档的真实含义是「用户还没表态」，
- *            而不是「弹个框等人点」——QQ 机器人跑在后台，没有可以点确认的界面，
- *            假装有确认框然后静默执行，比直接拒绝更坏。
+ *  - [ASK]   **会交给模型**，但执行前必须经 [AskGate] 人工确认。这一档的真实含义是
+ *            「用户还没表态」：工具照常进 schema，模型知道它存在、也会尝试调用；
+ *            未确认时由 [ToolExecutor] 挡下并立刻返回失败（附 6 位确认码，TTL 60 秒），
+ *            用户发「/确认 <码>」之后的下一次同工具调用才真正执行；
+ *            确认码过期、用户拒绝、或用户不理会，本次调用就一直是失败。
+ *            之所以仍然注入 schema，是因为后台 QQ 机器人没有可点的确认框，
+ *            工具层也拿不到会话上下文——只有让模型先调一次，确认码才到得了用户手里。
  *            用户可以在设置页把它改成 ALLOW 或 DENY 来表态。
  *  - [DENY]  禁用。不进 schema，模型看不见，也就调不动。
  *
@@ -60,7 +82,8 @@ data class ToolPackage(
  * 三层过滤，顺序固定：
  *  1. 包没启用  → 整包工具消失（模型看不到）
  *  2. 单工具 DENY → 该工具消失
- *  3. 单工具 ASK  → 仍包装进去，但执行前由 [ToolExecutor] 挡下
+ *  3. 单工具 ASK  → 仍包装进列表（模型可见 schema、可尝试调用），
+ *                执行前由 [ToolExecutor] 挡下，未获 [AskGate] 确认就返回失败
  *
  * 过滤放在这里而不是 AgentLoop 里，是因为只有这里同时知道「包」和「用户偏好」。
  */
@@ -111,7 +134,8 @@ object PackageRegistry {
     }
 
     /**
-     * 交给 AgentLoop 的工具列表。已按权限过滤，且 ASK 档已被 [ToolExecutor] 包好。
+     * 交给 AgentLoop 的工具列表。已按权限过滤；ASK 档也在列表里（被 [ToolExecutor] 包成守卫），
+     * 模型能看到它的 schema 并尝试调用，但执行前必须经 [AskGate] 确认，未确认不执行。
      *
      * 注意返回值里的 Tool 可能不是注册时那个对象——ASK 档会被替换成守卫包装，
      * 所以调用方不要拿它做 `===` 比较。

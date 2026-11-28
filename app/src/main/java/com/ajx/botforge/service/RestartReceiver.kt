@@ -20,12 +20,14 @@ class RestartReceiver : BroadcastReceiver() {
         // 用户手动点了「停止服务」。此时绝不能拉起 —— 否则定时器会把服务
         // 一遍遍救活，用户按了停止却停不掉，只能去系统设置里强停应用。
         //
-        // 之前这里只查了 keepAlive，漏了 canAutoRestart()，而后者才是
-        // 「自动重启」与「用户主动停止」这两个意图的合取判断：
-        //   canAutoRestart = autoRestart && !userStopped
+        // 守卫顺序与 BootReceiver 一致：先单独判 userStopped，再判 canAutoRestart()。
+        if (Config.userStopped) {
+            Logger.i("Restart", "用户曾主动停止服务，不自动拉起")
+            return
+        }
+        // canAutoRestart = autoRestart && !userStopped，这一道兜住「自动重启已关闭」。
         if (!Config.canAutoRestart()) {
-            val why = if (Config.userStopped) "用户已手动停止服务" else "自动重启已关闭"
-            Logger.i("Restart", "$why，跳过拉起")
+            Logger.i("Restart", "自动重启已关闭，跳过拉起")
             return
         }
         val app = ctx.applicationContext

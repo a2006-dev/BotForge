@@ -13,6 +13,7 @@ import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ai.tool.AgentLoop
 import com.ajx.botforge.ai.tool.BuiltinTools
+import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.plugin.PluginGuard
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.plugin.PluginRunner
@@ -142,6 +143,10 @@ object MessageHandler {
             }
         }
 
+        // 本轮开始时间。ASK 档工具被拦时会登记确认码，回复完要用它反查
+        // 「这一轮有没有产生新码」，所以必须在 AgentLoop 之前取。
+        val roundStart = System.currentTimeMillis()
+
         // 调用：有工具权限且无图时走 AgentLoop，否则走原路径
         // （有图时模型更容易乱调工具，且多模态+工具混用部分反代支持不稳，故保守处理）
         val useAgent = Config.agentEnabled && imagePayload.isEmpty() && botAllowedTools(bot, ev)
@@ -206,7 +211,8 @@ object MessageHandler {
             Memory.append(ctx, memKey, "assistant", answer)
         }
 
-        reply(bot, ev, answer)
+        val sentCount = reply(bot, ev, answer)
+        sendAskCardIfAny(bot, ev, roundStart, sentCount)
     }
 
     private fun shouldSearch(text: String): Boolean = when (Config.searchTrigger) {
@@ -216,7 +222,13 @@ object MessageHandler {
         else -> Intent.maybeNeedsSearch(text)   // model 模式先用关键词做代理，避免每次都搜
     }
 
-    private fun reply(bot: Config.Bot, ev: BotClient.Event, text: String) {
+    /**
+     * 发一条回复，返回真正发出去的条数。
+     *
+     * 返回条数是给「同一 msg_id 下补发卡片」用的：被动回复的 msg_seq
+     * 必须在同一 msg_id 内严格递增，否则平台按重复消息丢弃。
+     */
+    private fun reply(bot: Config.Bot, ev: BotClient.Event, text: String): Int {
         val chunks = MessageSplitter.split(text)
         // 被动回复必须带上原消息 msg_id，且同一 msg_id 下的多条回复 msg_seq 需递增，
         // 否则平台会判定为重复或直接拒收
@@ -237,6 +249,58 @@ object MessageHandler {
         }
         // 只有真的发出去才占用冷却窗口（F10）
         if (sent > 0) markCooldown(bot, ev)
+        return sent
+    }
+
+    /**
+     * 本轮模型调用期间如果产生了新的 ASK 确认码，补发一张带按钮的卡片。
+     *
+     * 为什么要在消息层补：发码发生在 [ToolExecutor] 里，那一层拿不到
+     * bot / scene / openid，也就发不了消息。工具层只能把码写进失败文案
+     * 让模型转述，而模型经常漏掉、或把码说错。所以这里在回复之后反查一次
+     * 「本轮开始后有没有新码」，有就直接把按钮递到用户手上。
+     *
+     * 为什么不直接改工具层：那会让 ai/tool 反向依赖 qq 包，
+     * 也会让工具在纯本地（试聊页、单测）场景里去发 QQ 消息。
+     *
+     * @param roundStart 本轮开始的时间戳（毫秒），早于它的码不算
+     * @param seq 已经发出去的条数，卡片接着往后排
+     */
+    private fun sendAskCardIfAny(
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        roundStart: Long,
+        seq: Int
+    ) {
+        val p = runCatching { AskGate.latestCreatedSince(roundStart) }.getOrNull() ?: return
+        val target = when (ev.scene) {
+            "group" -> ev.groupOpenId
+            "c2c" -> ev.userOpenId
+            else -> return
+        }
+        if (target.isEmpty()) return
+        val seconds = AskGate.TTL_MS / 1000L
+        val md = buildString {
+            append("## ⚠️ 需要你确认\n")
+            append("工具 **").append(p.toolName).append("** 被拦下了，本次没有执行。\n")
+            append("> 确认码 **").append(p.code).append("** · ").append(seconds).append(" 秒内有效，只能用一次\n\n")
+            append("点下面的按钮，或直接回复 `/确认 ").append(p.code).append("`。")
+        }
+        val plain = buildString {
+            append("⚠️ 需要你确认\n")
+            append("工具「").append(p.toolName).append("」被拦下，本次没有执行。\n")
+            append("确认码：").append(p.code).append("（").append(seconds).append(" 秒内有效，只能用一次）\n")
+            append("回复 /确认 ").append(p.code).append(" 放行，/拒绝 ").append(p.code).append(" 取消。")
+        }
+        val msgId = ev.messageId.ifEmpty { null }
+        val ok = runCatching {
+            QqApi.sendAskCard(bot, ev.scene, target, md, plain, p.code, msgId, seq + 1)
+        }.getOrDefault(false)
+        if (ok) {
+            Logger.i("Msg", "已发送确认卡片: ${p.toolName} code=${p.code}")
+        } else {
+            Logger.w("Msg", "确认卡片发送失败，已由文字回复兜底")
+        }
     }
 
     /** 记录该会话已回复，用于冷却判断 */
@@ -373,6 +437,70 @@ object MessageHandler {
                 )
                 true
             }
+            // ------------------------------------------------ ASK 档工具确认
+            // AskGate 只登记确认码、不发消息（工具层拿不到会话上下文），
+            // 所以「把码变成放行」的唯一入口就是这里的两个指令。
+            // 只认主人本人：确认等于放行一次高权限调用，管理员也不行。
+            "/确认", "/ask-ok" -> {
+                if (!AuthStore.isOwnerOnly(ev.userOpenId)) {
+                    reply(bot, ev, "⛔ 只有主人可以确认工具调用。")
+                    // TXT_NEEDED: AskDenyNotOwner = "⛔ 只有主人可以确认工具调用。"
+                    return true
+                }
+                // 与 cmd 解析保持同一套分隔规则（半角空格 / 全角空格 / 连续空白均可）
+                val code = head.split(Regex("[\\s\\u3000]+"), limit = 2)
+                    .getOrNull(1).orEmpty().trim()
+                if (code.isEmpty()) {
+                    reply(
+                        bot, ev,
+                        "用法：/确认 确认码\n" +
+                            "确认码由机器人在工具被拦下时给出，6 位，60 秒内有效且只能用一次。"
+                    )
+                    // TXT_NEEDED: AskConfirmUsage = "用法：/确认 确认码\n确认码由机器人在工具被拦下时给出，6 位，60 秒内有效且只能用一次。"
+                    return true
+                }
+                // 先取详情再消费：confirm 成功后这条待确认就没了，事后查不到放行的是哪个工具。
+                val p = AskGate.pending(code)
+                val who = p?.let { "「${it.toolName}」" }.orEmpty()
+                if (AskGate.confirm(code)) {
+                    Logger.i("Ask", "主人已确认 ASK 工具：${p?.pkgId}/${p?.toolName}")
+                    reply(bot, ev, "✅ 已确认$who，让模型再调用一次就会真实执行。")
+                    // TXT_NEEDED: AskConfirmed = "✅ 已确认$who，让模型再调用一次就会真实执行。"
+                } else {
+                    reply(bot, ev, "❌ 确认码不存在或已过期，请让模型重新发起调用拿新码。")
+                    // TXT_NEEDED: AskConfirmInvalid = "❌ 确认码不存在或已过期，请让模型重新发起调用拿新码。"
+                }
+                true
+            }
+            "/拒绝", "/ask-no" -> {
+                if (!AuthStore.isOwnerOnly(ev.userOpenId)) {
+                    reply(bot, ev, "⛔ 只有主人可以拒绝工具调用。")
+                    // TXT_NEEDED: AskDenyNotOwner2 = "⛔ 只有主人可以拒绝工具调用。"
+                    return true
+                }
+                val code = head.split(Regex("[\\s\\u3000]+"), limit = 2)
+                    .getOrNull(1).orEmpty().trim()
+                if (code.isEmpty()) {
+                    reply(
+                        bot, ev,
+                        "用法：/拒绝 确认码\n" +
+                            "拒绝会同时撤销该工具已有的授权，下次调用要重新确认。"
+                    )
+                    // TXT_NEEDED: AskDenyUsage = "用法：/拒绝 确认码\n拒绝会同时撤销该工具已有的授权，下次调用要重新确认。"
+                    return true
+                }
+                val p = AskGate.pending(code)
+                val who = p?.let { "「${it.toolName}」" }.orEmpty()
+                if (AskGate.deny(code)) {
+                    Logger.i("Ask", "主人已拒绝 ASK 工具：${p?.pkgId}/${p?.toolName}")
+                    reply(bot, ev, "🚫 已拒绝$who，该工具之前的授权也已撤销。")
+                    // TXT_NEEDED: AskDenied = "🚫 已拒绝$who，该工具之前的授权也已撤销。"
+                } else {
+                    reply(bot, ev, "❌ 确认码不存在或已过期，无需拒绝。")
+                    // TXT_NEEDED: AskDenyInvalid = "❌ 确认码不存在或已过期，无需拒绝。"
+                }
+                true
+            }
             else -> handlePlugin(bot, ev, text, cmd)
         }
     }
@@ -431,10 +559,14 @@ object MessageHandler {
 
 【你有一台真的 Linux 手机】
 你可以调用工具来真的做事，不是只能聊天。可用工具：
-- run_command：在手机的 Linux 环境（Termux 用户空间，proot 容器，非 root）里执行 shell 命令。
-  包管理器是 pkg/apt（pkg install xxx），跑 Python 用 python3，
-  curl、git、gcc 都有；缺什么先装。
-  手机文件在 /sdcard 下可见。命令默认 120 秒超时，跑久一点可传 timeout（最大 300）。
+- run_command：在手机的 Linux 环境里执行 shell 命令。它是个 proot 容器，里面是
+  Termux 风格的用户空间（bootstrap 布局，前缀 /data/data/com.termux/files/usr），
+  不是 Ubuntu / Debian / Alpine。身份是普通用户，不是 root，装不了系统级组件。
+  包管理器是 Termux 的 pkg / apt（deb 仓库）：缺什么用 pkg install xxx 装，需要联网。
+  预装的是 bash、coreutils、curl、apt/dpkg 这一套；python3、git、gcc 不在预装里，
+  要用得先装。
+  手机文件在 /sdcard 下可见；容器家目录是 /data/data/com.termux/files/home。
+  命令默认 120 秒超时，跑久一点可传 timeout（最大 300）。
   第一条命令可能较慢（远端要起一次常驻 shell），后续会复用，不要因为慢就以为失败。
   注意：这里没有 Android 系统权限，调不动 am / pm / settings 这类命令。
 - system_command：在 Android 系统 shell（ADB 调试身份）里执行命令，需要用户授权 Shizuku。
@@ -446,7 +578,7 @@ object MessageHandler {
 - diagnose_terminal：诊断 Linux 环境起不来的原因，把自检结果写到
   /sdcard/Download/bf_terminal_diag.txt。run_command 报错、提示找不到命令或
   怀疑环境没起来时，先调它，再看结果判断。
-- read_file / write_file：读写文本文件，路径可用 /sdcard/... 或容器内 /root/...。
+- read_file / write_file：读写文本文件，路径写宿主路径（/sdcard/...）。
 - list_plugins / run_plugin：查看和执行手机端插件。
 
 【什么时候用工具】

@@ -1,3 +1,18 @@
+/*
+ * ============================================================================
+ * ⚠ 消歧（勿混用）：本文件是 v1 `tool.json` 的遗留结构，与
+ *   `com.ajx.botforge.ai.tool.ToolPackage` 无关；v2 请用 `com.ajx.botforge.pkg.PackageSpec`。
+ *
+ * 这里的 ToolManifest / ToolParam / ToolResult 是磁盘清单
+ * `plugins/<id>/tool.json` 的映射，只被 `com.ajx.botforge.tools.ToolPackage`
+ * 与 `ui.screens.ToolScreen` 使用。名字相近但互不相干的是
+ * `com.ajx.botforge.ai.tool` 下的 ToolPackage / ToolDef / ToolPermission
+ * （LLM 工具权限模型）。
+ *
+ * v2 的参数声明请用 `com.ajx.botforge.pkg.PackageParam`（字段刻意与本文件的
+ * ToolParam 对齐，迁移不缺字段）。
+ * ============================================================================
+ */
 package com.ajx.botforge.tools
 
 /**
@@ -14,7 +29,7 @@ package com.ajx.botforge.tools
  * ```
  * plugins/<id>/
  *   tool.json      清单（本文件描述的结构）
- *   run.sh         入口脚本，在 Alpine 环境内执行
+ *   run.sh         入口脚本，在 Termux proot 容器内执行
  * ```
  *
  * 清单字段见 [ToolManifest]；`run.sh` 通过环境变量接收参数，

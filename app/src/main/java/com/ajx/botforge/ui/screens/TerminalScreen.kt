@@ -198,7 +198,7 @@ fun TerminalScreen(onBack: () -> Unit) {
     }
 
     // 进入页面时不再无条件解包：
-    //  - 用户已选「内置 Alpine」且未就绪 → 开始解包
+    //  - 用户已选「内置 Termux」且未就绪 → 开始解包
     //  - 用户已跳过 → 什么都不做
     //  - 还没选 → 弹选择页（showChooser）
     LaunchedEffect(Unit) {
@@ -626,7 +626,7 @@ private fun TerminalChooser(
                 fontSize = FontSize.bodyLarge
             )
             Text(
-                text = "安装后，模型可以在这台手机上真正执行 python3、apk add、git、gcc " +
+                text = "安装后，模型可以在这台手机上真正执行 bash、curl、pkg install（apt）" +
                     "等 Linux 命令；不装的话，模型依然能聊天、也能执行 Android 自带的基础命令，" +
                     "只是没有完整的 Linux 工具链。",
                 color = c.textMid,
@@ -637,13 +637,13 @@ private fun TerminalChooser(
 
         AppCard(bordered = true) {
             Text(
-                text = "内置 Alpine（推荐）",
+                text = "内置 Termux（推荐）",
                 color = c.textHigh,
                 fontSize = FontSize.body
             )
             Text(
-                text = "随安装包附带，约 3 MB，本机解包，不联网下载。" +
-                    "解包位置在应用专属外部存储，方便查看和清理。",
+                text = "随安装包附带，约 32 MB，本机解包，不联网下载。" +
+                    "解包位置在应用私有目录（filesDir/rootfs），不占外部存储。",
                 color = c.textLow,
                 fontSize = FontSize.caption,
                 modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.sm)

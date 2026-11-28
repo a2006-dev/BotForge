@@ -354,7 +354,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = when {
-                                termMode == 1 -> "内置 Alpine · 模型可执行 python3 / apk / git"
+                                termMode == 1 -> "内置 Termux · 模型可执行 bash / curl / pkg install"
                                 termChosen -> "已跳过 · 模型只能执行 Android 自带命令"
                                 else -> "未配置 · 建议选择一种方式"
                             },
