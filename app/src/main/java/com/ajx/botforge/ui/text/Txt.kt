@@ -1152,4 +1152,158 @@ object Txt {
     /** 设置页入口按钮 */
     const val EXT_ENTRY_ACTION = "打开"
 
+    // ==================== 首页（DashboardScreen） ====================
+    // 只服务首页：控制台副标题、停服风险事实、状态汇总行、异常提示与运行时长。
+    // 带参数的用 _FMT 后缀，调用处 String.format 拼接，占位符只用 %d / %s。
+
+    /** 顶栏副标题：本页定位 */
+    const val DASH_CONSOLE_SUBTITLE = "机器人托管控制台"
+
+    /** 停服风险确认：后果说明，两句拼接避免单行过长 */
+    const val DASH_STOP_CONSEQUENCE = "停止后所有机器人立即断开连接，QQ 侧不会再收到回复；" +
+        "机器人配置不会丢失，重新启动即可恢复。"
+
+    /** 停服风险确认：当前在线机器人数 */
+    const val DASH_FACT_ONLINE_FMT = "当前在线 %d 个机器人"
+
+    /** 停服风险确认：本次运行时长 */
+    const val DASH_FACT_UPTIME_FMT = "本次已运行 %s"
+
+    /** 区块标题：机器人列表，参数为已加载数与配置数 */
+    const val DASH_SECTION_BOTS_FMT = "机器人 · %d/%d"
+
+    /** 兜底名称：机器人与模型都未填名称时显示 */
+    const val DASH_UNTITLED = "未命名"
+
+    /** 事件区空态说明 */
+    const val DASH_EVENTS_EMPTY_HINT = "暂无事件。服务运行后这里会滚动显示最新日志。"
+
+    /** 引导第三步按钮：跳系统权限页一次授权 */
+    const val DASH_ONBOARD_CHECK_PERM = "一键检查权限"
+
+    /** 引导跳过按钮 */
+    const val DASH_ONBOARD_SKIP = "跳过引导，直接进首页"
+
+    /** 机器人列表空态标题 */
+    const val DASH_BOTS_EMPTY_TITLE = "还没有机器人"
+
+    /** 计数后缀：重连次数 */
+    const val DASH_TIMES_FMT = "%d 次"
+
+    /** 状态汇总：服务未启动 */
+    const val DASH_SUMMARY_STOPPED = "服务未运行，点下方按钮启动"
+
+    /** 状态汇总：服务在跑但没有机器人 */
+    const val DASH_SUMMARY_NO_BOT = "服务在跑，但还没添加机器人"
+
+    /** 状态汇总：有机器人但都还没连上 */
+    const val DASH_SUMMARY_CONNECTING_FMT = "%d 个机器人，正在连接"
+
+    /** 状态汇总：全部在线 */
+    const val DASH_SUMMARY_ONLINE_FMT = "%d 个机器人在线"
+
+    /** 状态汇总：部分在线，参数为在线数、总数、未连接数 */
+    const val DASH_SUMMARY_PARTIAL_FMT = "%d/%d 在线，%d 个未连接"
+
+    /** Hero 指标：断线（累计重连次数） */
+    const val DASH_METRIC_DISCONNECT = "断线"
+
+    /** 需关注：连接异常的机器人数 */
+    const val DASH_ISSUE_ABNORMAL_FMT = "%d 个机器人连接异常："
+
+    /** 需关注：近期错误日志条数 */
+    const val DASH_ISSUE_ERROR_LOG_FMT = "最近有 %d 条错误日志"
+
+    /** 需关注：已配置机器人但服务未启动 */
+    const val DASH_ISSUE_STOPPED_FMT = "已配置 %d 个机器人但服务未启动"
+
+    /** 运行时长：天 + 小时 */
+    const val DASH_UPTIME_DH_FMT = "%d 天 %d 小时"
+
+    /** 运行时长：小时 + 分 */
+    const val DASH_UPTIME_HM_FMT = "%d 小时 %d 分"
+
+    /** 运行时长：分 + 秒 */
+    const val DASH_UPTIME_MS_FMT = "%d 分 %d 秒"
+
+    /** 运行时长：只有秒 */
+    const val DASH_UPTIME_S_FMT = "%d 秒"
+
+    // ==================== 机器人编辑（BotEditScreen） ====================
+    // 只服务机器人编辑页：标题、分区标题、字段标签与占位说明、选择弹窗标题。
+    // 通用的「读取失败」「保存失败」「未绑定」「人设」「模型」复用上面的常量。
+
+    /** 页面标题：编辑已存在的机器人 */
+    const val BOTEDIT_TITLE = "编辑机器人"
+
+    /** 读取：按 ID 找不到机器人 */
+    const val BOTEDIT_NOT_FOUND = "机器人不存在"
+
+    /** 分区标题：基本信息 */
+    const val BOTEDIT_SECTION_BASIC = "基本信息"
+
+    /** 字段标签：机器人名称 */
+    const val BOTEDIT_NAME_LABEL = "机器人名称"
+
+    /** 输入占位：机器人名称示例 */
+    const val BOTEDIT_NAME_PLACEHOLDER = "例如：404ERROR"
+
+    /** 输入占位：AppID */
+    const val BOTEDIT_APPID_PLACEHOLDER = "QQ 开放平台分配的 AppID"
+
+    /** 输入占位：AppSecret，编辑时留空表示沿用原值 */
+    const val BOTEDIT_APPSECRET_PLACEHOLDER = "留空表示不修改"
+
+    /** 字段说明：AppSecret 的存储方式 */
+    const val BOTEDIT_APPSECRET_HELP = "密钥保存在本地保险箱，不会明文写入配置文件"
+
+    /** 分区标题：绑定配置 */
+    const val BOTEDIT_SECTION_BINDING = "绑定配置"
+
+    /** 分区标题：运行状态 */
+    const val BOTEDIT_SECTION_RUNTIME = "运行状态"
+
+    /** 开关行标题：启用此机器人 */
+    const val BOTEDIT_TOGGLE_ENABLED = "启用此机器人"
+
+    /** 分区标题：事件订阅 */
+    const val BOTEDIT_SECTION_INTENTS = "事件订阅"
+
+    /** 选择弹窗标题：人设 */
+    const val BOTEDIT_PICK_PERSONA = "选择人设"
+
+    // ==================== 模型编辑（ModelEditScreen） ====================
+    // 只服务模型编辑页：协议标签、分区标题、字段标签与说明。
+    // 「读取失败」「保存失败」「未命名」「选择模型」复用上面的常量。
+
+    /** 协议类型标签：OpenAI 兼容 */
+    const val MODELEDIT_TYPE_OPENAI = "OpenAI 兼容"
+
+    /** 读取：按 ID 找不到模型 */
+    const val MODELEDIT_NOT_FOUND = "模型不存在"
+
+    /** 分区标题：接口信息 */
+    const val MODELEDIT_SECTION_API = "接口信息"
+
+    /** 字段标签：名称 */
+    const val MODELEDIT_NAME_LABEL = "名称"
+
+    /** 字段说明：apiKey 的存储方式 */
+    const val MODELEDIT_APIKEY_HELP = "保存在本地保险箱，界面不回显明文"
+
+    /** 字段标签：模型标识 */
+    const val MODELEDIT_MODEL_LABEL = "模型标识"
+
+    /** 分区标题：协议类型 */
+    const val MODELEDIT_SECTION_PROTOCOL = "协议类型"
+
+    /** 分区标题：参数 */
+    const val MODELEDIT_SECTION_PARAMS = "参数"
+
+    /** 字段标签：超时秒数 */
+    const val MODELEDIT_TIMEOUT_LABEL = "超时（秒）"
+
+    /** 分区标题：连通性测试 */
+    const val MODELEDIT_SECTION_TEST = "连通性"
+
 }

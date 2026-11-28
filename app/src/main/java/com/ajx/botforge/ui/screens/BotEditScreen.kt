@@ -89,7 +89,7 @@ fun BotEditScreen(
             if (botId.isNotEmpty()) {
                 val b = repo.findBot(botId)
                 if (b == null) {
-                    error = "机器人不存在"
+                    error = Txt.BOTEDIT_NOT_FOUND
                 } else {
                     name = b.name
                     appId = b.appId
@@ -101,7 +101,7 @@ fun BotEditScreen(
                 }
             }
         } catch (e: Exception) {
-            error = e.message ?: "读取失败"
+            error = e.message ?: Txt.READ_FAILED
         }
     }
 
@@ -136,7 +136,7 @@ fun BotEditScreen(
                 onSaved()
             } catch (e: Exception) {
                 saving = false
-                error = e.message ?: "保存失败"
+                error = e.message ?: Txt.SAVE_FAILED
             }
         }
     }
@@ -147,7 +147,7 @@ fun BotEditScreen(
             .background(c.bg1)
     ) {
         PageTopBar(
-            title = if (isNew) Txt.DASH_EMPTY_BOT_ACTION else "编辑机器人",
+            title = if (isNew) Txt.DASH_EMPTY_BOT_ACTION else Txt.BOTEDIT_TITLE,
             subtitle = if (isNew) null else name,
             onBack = onBack
         )
@@ -164,20 +164,20 @@ fun BotEditScreen(
                 Spacer(Modifier.height(Spacing.md))
             }
 
-            SectionHeader("基本信息")
+            SectionHeader(Txt.BOTEDIT_SECTION_BASIC)
             Spacer(Modifier.height(Spacing.sm))
             FormField(
-                label = "机器人名称",
+                label = Txt.BOTEDIT_NAME_LABEL,
                 value = name,
                 onValueChange = { name = it },
-                placeholder = "例如：404ERROR"
+                placeholder = Txt.BOTEDIT_NAME_PLACEHOLDER
             )
             Spacer(Modifier.height(Spacing.md))
             FormField(
                 label = Txt.FIELD_APPID_LABEL,
                 value = appId,
                 onValueChange = { appId = it.filter { c -> c.isDigit() } },
-                placeholder = "QQ 开放平台分配的 AppID",
+                placeholder = Txt.BOTEDIT_APPID_PLACEHOLDER,
                 keyboardType = KeyboardType.Number,
                 helper = Txt.FIELD_APPID_HELP
             )
@@ -186,30 +186,30 @@ fun BotEditScreen(
                 label = Txt.FIELD_APPSECRET_LABEL,
                 value = appSecret,
                 onValueChange = { appSecret = it },
-                placeholder = "留空表示不修改",
-                helper = "密钥保存在本地保险箱，不会明文写入配置文件"
+                placeholder = Txt.BOTEDIT_APPSECRET_PLACEHOLDER,
+                helper = Txt.BOTEDIT_APPSECRET_HELP
             )
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("绑定配置")
+            SectionHeader(Txt.BOTEDIT_SECTION_BINDING)
             Spacer(Modifier.height(Spacing.sm))
 
             PickRow(
-                label = "人设",
-                value = personaName ?: "未绑定",
+                label = Txt.LABEL_PERSONA,
+                value = personaName ?: Txt.NOT_BOUND,
                 empty = personaId.isEmpty(),
                 onClick = { showPersonaPick = true }
             )
             Spacer(Modifier.height(Spacing.sm))
             PickRow(
-                label = "模型",
-                value = modelName ?: "未绑定",
+                label = Txt.LABEL_MODEL,
+                value = modelName ?: Txt.NOT_BOUND,
                 empty = modelId.isEmpty(),
                 onClick = { showModelPick = true }
             )
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("运行状态")
+            SectionHeader(Txt.BOTEDIT_SECTION_RUNTIME)
             Spacer(Modifier.height(Spacing.sm))
             Row(
                 modifier = Modifier
@@ -222,7 +222,7 @@ fun BotEditScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "启用此机器人",
+                        text = Txt.BOTEDIT_TOGGLE_ENABLED,
                         color = c.textHigh,
                         fontSize = FontSize.body,
                         fontWeight = FontWeight.Medium
@@ -240,7 +240,7 @@ fun BotEditScreen(
             }
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("事件订阅")
+            SectionHeader(Txt.BOTEDIT_SECTION_INTENTS)
             Spacer(Modifier.height(Spacing.sm))
             Column(
                 modifier = Modifier
@@ -279,7 +279,7 @@ fun BotEditScreen(
     if (showPersonaPick) {
         val idx = personas.indexOfFirst { it.id == personaId }
         PickDialog(
-            title = "选择人设",
+            title = Txt.BOTEDIT_PICK_PERSONA,
             options = personas.map { it.id to it.name },
             selectedIndex = idx,
             onDismiss = { showPersonaPick = false },
@@ -293,7 +293,7 @@ fun BotEditScreen(
     if (showModelPick) {
         val idx = models.indexOfFirst { it.id == modelId }
         PickDialog(
-            title = "选择模型",
+            title = Txt.MP_PICK_TITLE,
             options = models.map { it.id to it.name },
             selectedIndex = idx,
             onDismiss = { showModelPick = false },

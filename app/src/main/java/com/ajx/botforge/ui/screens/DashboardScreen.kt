@@ -138,7 +138,7 @@ fun DashboardScreen(
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
         PageTopBar(
             title = "BotForge",
-            subtitle = "机器人托管控制台",
+            subtitle = Txt.DASH_CONSOLE_SUBTITLE,
             showBack = false,
             actions = {
                 TopBarMoreAction(onClick = onOpenAbout)
@@ -198,11 +198,13 @@ fun DashboardScreen(
                             stopSpec = RiskConfirmSpec(
                                 level = RiskLevel.L2,
                                 action = Txt.DASH_ACTION_STOP,
-                                consequence = "停止后所有机器人立即断开连接，QQ 侧不会再收到回复；" +
-                                    "机器人配置不会丢失，重新启动即可恢复。",
+                                consequence = Txt.DASH_STOP_CONSEQUENCE,
                                 facts = listOf(
-                                    "当前在线 " + state.summary.online + " 个机器人",
-                                    "本次已运行 " + uptimeText(0, 0, state.uptimeMillis)
+                                    String.format(Txt.DASH_FACT_ONLINE_FMT, state.summary.online),
+                                    String.format(
+                                        Txt.DASH_FACT_UPTIME_FMT,
+                                        uptimeText(0, 0, state.uptimeMillis)
+                                    )
                                 )
                             )
                         } else {
@@ -214,7 +216,9 @@ fun DashboardScreen(
 
             // ---------- 机器人卡片 ----------
             item {
-                SectionHeader("机器人 · ${state.bots.size}/${state.summary.loaded}")
+                SectionHeader(
+                    String.format(Txt.DASH_SECTION_BOTS_FMT, state.bots.size, state.summary.loaded)
+                )
             }
             if (state.bots.isEmpty()) {
                 item {
@@ -229,7 +233,7 @@ fun DashboardScreen(
                         Config.loadBots().firstOrNull { it.id == bot.botId }
                     }
                     BotCard(
-                        name = bot.botName.ifEmpty { cfg?.name ?: "未命名" },
+                        name = bot.botName.ifEmpty { cfg?.name ?: Txt.DASH_UNTITLED },
                         appId = cfg?.appId.orEmpty(),
                         tone = when {
                             bot.state == BotConnState.CONNECTED -> StatusTone.Success
@@ -267,7 +271,7 @@ fun DashboardScreen(
             if (state.events.isEmpty()) {
                 item {
                     Text(
-                        text = "暂无事件。服务运行后这里会滚动显示最新日志。",
+                        text = Txt.DASH_EVENTS_EMPTY_HINT,
                         color = c.textLow,
                         fontSize = FontSize.small,
                         modifier = Modifier
@@ -385,13 +389,13 @@ private fun OnboardingContent(
                 index = 3,
                 title = Txt.ONBOARD_STEP3_TITLE,
                 body = Txt.ONBOARD_STEP3_DESC,
-                actionText = "一键检查权限",
+                actionText = Txt.DASH_ONBOARD_CHECK_PERM,
                 onClick = onRequestPermissions
             )
         }
         item {
             SecondaryButton(
-                text = "跳过引导，直接进首页",
+                text = Txt.DASH_ONBOARD_SKIP,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     Onboarding.markDone()
@@ -468,7 +472,7 @@ private fun EmptyBotCard(onAdd: () -> Unit, onPermissions: () -> Unit) {
         Text(text = "○", color = c.textLow, fontSize = FontSize.display)
         Spacer(Modifier.height(Spacing.md))
         Text(
-            text = "还没有机器人",
+            text = Txt.DASH_BOTS_EMPTY_TITLE,
             color = c.textHigh,
             fontSize = FontSize.bodyLarge,
             fontWeight = FontWeight.Medium
@@ -531,9 +535,9 @@ private fun BotCard(
         }
         Spacer(Modifier.height(Spacing.md))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-            MiniStat("心跳", heartbeatText)
+            MiniStat(Txt.BOT_LABEL_HEARTBEAT, heartbeatText)
             MiniStat(Txt.BOT_STATE_ONLINE, uptimeText)
-            MiniStat("重连", "${reconnectCount} 次")
+            MiniStat(Txt.BOT_LABEL_RECONNECT, String.format(Txt.DASH_TIMES_FMT, reconnectCount))
         }
         if (!lastError.isNullOrBlank()) {
             Spacer(Modifier.height(Spacing.sm))
@@ -736,11 +740,13 @@ private fun QuickDivider() {
 private fun summaryLine(state: com.ajx.botforge.ui.data.DashboardState): String {
     val s = state.summary
     return when {
-        !state.serviceRunning -> "服务未运行，点下方按钮启动"
-        s.loaded == 0 -> "服务在跑，但还没添加机器人"
-        s.online == 0 -> "${s.loaded} 个机器人，正在连接"
-        s.online == s.loaded -> "${s.online} 个机器人在线"
-        else -> "${s.online}/${s.loaded} 在线，${s.loaded - s.online} 个未连接"
+        !state.serviceRunning -> Txt.DASH_SUMMARY_STOPPED
+        s.loaded == 0 -> Txt.DASH_SUMMARY_NO_BOT
+        s.online == 0 -> String.format(Txt.DASH_SUMMARY_CONNECTING_FMT, s.loaded)
+        s.online == s.loaded -> String.format(Txt.DASH_SUMMARY_ONLINE_FMT, s.online)
+        else -> String.format(
+            Txt.DASH_SUMMARY_PARTIAL_FMT, s.online, s.loaded, s.loaded - s.online
+        )
     }
 }
 
@@ -753,7 +759,10 @@ private fun heroMetrics(
     list += HeroMetric(Txt.DASH_METRIC_UPTIME, if (uptime > 0) uptimeText(0, 0, uptime) else "—")
     val last = state.lastEventTime
     list += HeroMetric(Txt.DASH_SECTION_EVENTS, last ?: "—")
-    list += HeroMetric("断线", "${state.totalReconnects} 次")
+    list += HeroMetric(
+        Txt.DASH_METRIC_DISCONNECT,
+        String.format(Txt.DASH_TIMES_FMT, state.totalReconnects)
+    )
     return list
 }
 
@@ -764,20 +773,20 @@ private fun attentionIssues(
     val abnormal = state.abnormalBots
     if (abnormal.isNotEmpty()) {
         out += AttentionIssue(
-            text = "${abnormal.size} 个机器人连接异常：" +
+            text = String.format(Txt.DASH_ISSUE_ABNORMAL_FMT, abnormal.size) +
                 abnormal.joinToString("、") { it.botName.ifEmpty { it.botId } },
             route = "logs"
         )
     }
     if (state.summary.error > 0) {
         out += AttentionIssue(
-            text = "最近有 ${state.summary.error} 条错误日志",
+            text = String.format(Txt.DASH_ISSUE_ERROR_LOG_FMT, state.summary.error),
             route = "logs"
         )
     }
     if (!state.serviceRunning && state.summary.loaded > 0) {
         out += AttentionIssue(
-            text = "已配置 ${state.summary.loaded} 个机器人但服务未启动",
+            text = String.format(Txt.DASH_ISSUE_STOPPED_FMT, state.summary.loaded),
             route = "bots"
         )
     }
@@ -815,10 +824,10 @@ private fun uptimeText(connectedAt: Long, tick: Int, override: Long = 0L): Strin
     val m = (sec % 3600) / 60
     val s = sec % 60
     return when {
-        d > 0 -> "${d} 天 ${h} 小时"
-        h > 0 -> "${h} 小时 ${m} 分"
-        m > 0 -> "${m} 分 ${s} 秒"
-        else -> "${s} 秒"
+        d > 0 -> String.format(Txt.DASH_UPTIME_DH_FMT, d, h)
+        h > 0 -> String.format(Txt.DASH_UPTIME_HM_FMT, h, m)
+        m > 0 -> String.format(Txt.DASH_UPTIME_MS_FMT, m, s)
+        else -> String.format(Txt.DASH_UPTIME_S_FMT, s)
     }
 }
 

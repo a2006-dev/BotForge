@@ -57,7 +57,7 @@ import kotlinx.coroutines.withContext
 
 /** 三类接口协议，与 Config.Model.type 注释里的取值一致。 */
 private val MODEL_TYPES = listOf(
-    "openai" to "OpenAI 兼容",
+    "openai" to Txt.MODELEDIT_TYPE_OPENAI,
     "anthropic" to "Anthropic",
     "llama" to "llama.cpp"
 )
@@ -110,7 +110,7 @@ fun ModelEditScreen(
             try {
                 val m = repo.findModel(modelId)
                 if (m == null) {
-                    error = "模型不存在"
+                    error = Txt.MODELEDIT_NOT_FOUND
                 } else {
                     name = m.name
                     baseUrl = m.baseUrl
@@ -124,7 +124,7 @@ fun ModelEditScreen(
                     pool = m.pool
                 }
             } catch (e: Exception) {
-                error = e.message ?: "读取失败"
+                error = e.message ?: Txt.READ_FAILED
             }
         }
     }
@@ -134,7 +134,7 @@ fun ModelEditScreen(
     /** 把当前界面上的编辑值拼成一个临时模型，供测试/拉列表使用。 */
     fun draftModel(): Config.Model = Config.Model(
         id = if (modelId.isNotEmpty()) modelId else "draft",
-        name = name.ifBlank { "未命名" },
+        name = name.ifBlank { Txt.DASH_UNTITLED },
         baseUrl = baseUrl.trim().trimEnd('/'),
         apiKey = if (apiKey.isNotEmpty()) apiKey.trim() else "",
         model = model.trim(),
@@ -218,7 +218,7 @@ fun ModelEditScreen(
                 onSaved()
             } catch (e: Exception) {
                 saving = false
-                error = e.message ?: "保存失败"
+                error = e.message ?: Txt.SAVE_FAILED
             }
         }
     }
@@ -242,10 +242,10 @@ fun ModelEditScreen(
                 Spacer(Modifier.height(Spacing.md))
             }
 
-            SectionHeader("接口信息")
+            SectionHeader(Txt.MODELEDIT_SECTION_API)
             Spacer(Modifier.height(Spacing.sm))
             FormField(
-                label = "名称",
+                label = Txt.MODELEDIT_NAME_LABEL,
                 value = name,
                 onValueChange = { name = it },
                 placeholder = Txt.MODEL_NAME_PLACEHOLDER
@@ -265,7 +265,7 @@ fun ModelEditScreen(
                 value = apiKey,
                 onValueChange = { apiKey = it },
                 placeholder = if (hasKey) Txt.MODEL_KEY_KEEP else Txt.NOT_SET,
-                helper = "保存在本地保险箱，界面不回显明文"
+                helper = Txt.MODELEDIT_APIKEY_HELP
             )
             Spacer(Modifier.height(Spacing.sm))
             StatusBadge(
@@ -274,7 +274,7 @@ fun ModelEditScreen(
             )
             Spacer(Modifier.height(Spacing.md))
             FormField(
-                label = "模型标识",
+                label = Txt.MODELEDIT_MODEL_LABEL,
                 value = model,
                 onValueChange = { model = it },
                 placeholder = "deepseek-v4.1-flash",
@@ -301,7 +301,7 @@ fun ModelEditScreen(
                     fontSize = FontSize.caption
                 )
                 Spacer(Modifier.height(Spacing.xs))
-                fetched.forEach { info ->
+                for (info in fetched) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -331,10 +331,10 @@ fun ModelEditScreen(
             }
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("协议类型")
+            SectionHeader(Txt.MODELEDIT_SECTION_PROTOCOL)
             Spacer(Modifier.height(Spacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                MODEL_TYPES.forEach { (value, label) ->
+                for ((value, label) in MODEL_TYPES) {
                     TypeChip(
                         label = label,
                         selected = type == value,
@@ -345,10 +345,10 @@ fun ModelEditScreen(
             }
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("参数")
+            SectionHeader(Txt.MODELEDIT_SECTION_PARAMS)
             Spacer(Modifier.height(Spacing.sm))
             FormField(
-                label = "超时（秒）",
+                label = Txt.MODELEDIT_TIMEOUT_LABEL,
                 value = timeout,
                 onValueChange = { timeout = it.filter { c -> c.isDigit() } },
                 placeholder = "120",
@@ -364,7 +364,7 @@ fun ModelEditScreen(
             )
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader("连通性")
+            SectionHeader(Txt.MODELEDIT_SECTION_TEST)
             Spacer(Modifier.height(Spacing.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
@@ -418,7 +418,7 @@ fun ModelEditScreen(
                     fontSize = FontSize.caption
                 )
             }
-            pool.forEachIndexed { index, entry ->
+            for ((index, entry) in pool.withIndex()) {
                 val eid = entry.id
                 Column(
                     modifier = Modifier
