@@ -19,6 +19,14 @@ data class PluginManifest(
     val author: String,
     val description: String,
     val commands: List<PluginCommand>,
+    /**
+     * 作者声明的配置字段，供设置页自动生成表单。
+     *
+     * 空列表 = 这个包没有可配置项（设置页整段不渲染）。给默认值是为了让
+     * 「只关心指令」的构造点（目前只有 parse，以及将来可能的测试）不必写
+     * 一个 config = emptyList() 的噪音参数。
+     */
+    val config: List<PluginConfigField> = emptyList(),
     /** 插件所在目录，运行时填充，不来自 JSON */
     val dir: File
 ) {
@@ -53,6 +61,37 @@ data class PluginManifest(
                         )
                     )
                 }
+                val cfgArr = json.optJSONArray("config")
+                val cfg = mutableListOf<PluginConfigField>()
+                if (cfgArr != null) {
+                    for (i in 0 until cfgArr.length()) {
+                        val o = cfgArr.optJSONObject(i) ?: continue
+                        val key = o.optString("name").trim()
+                        // name 会变成环境变量名的一部分，只允许字母数字下划线，
+                        // 否则 BF_CFG_ 后面接一个空格或等号，脚本根本读不到
+                        if (key.isEmpty()) continue
+                        if (!key.all { it.isLetterOrDigit() || it == '_' }) continue
+                        val opts = mutableListOf<String>()
+                        val optArr = o.optJSONArray("options")
+                        if (optArr != null) {
+                            for (j in 0 until optArr.length()) {
+                                val s = optArr.optString(j)
+                                if (s.isNotEmpty()) opts.add(s)
+                            }
+                        }
+                        cfg.add(
+                            PluginConfigField(
+                                name = key,
+                                label = o.optString("label", key),
+                                type = o.optString("type", PluginConfigField.TYPE_TEXT),
+                                default = o.optString("default", ""),
+                                required = o.optBoolean("required", false),
+                                hint = o.optString("hint", ""),
+                                options = opts
+                            )
+                        )
+                    }
+                }
                 if (cmds.isEmpty()) return null
                 PluginManifest(
                     id = id,
@@ -62,6 +101,7 @@ data class PluginManifest(
                     author = json.optString("author", ""),
                     description = json.optString("description", ""),
                     commands = cmds,
+                    config = cfg,
                     dir = dir
                 )
             } catch (e: Exception) {
@@ -105,4 +145,38 @@ data class PluginCommand(
     val confirm: Boolean
 ) {
     fun allows(scene: String): Boolean = scope.contains(scene)
+}
+
+/**
+ * 插件声明的一项配置字段。
+ *
+ * 字段与 pkg/PackageSpec.kt 的 PackageParam 一一对齐（name/label/type/
+ * default/required/hint/options），两套清单用同一套表单渲染逻辑，
+ * 迁移到 v2 时不缺字段。
+ *
+ * 这里只做**声明**：具体值存在 PackagePrefs 的 KV 里，运行时以
+ * BF_CFG_<name> 环境变量注入（见 PluginRunner）。值不进 plugin.json，
+ * 因为 plugin.json 是公开分发的，Token 写进去就等于发到群里。
+ */
+data class PluginConfigField(
+    /** 环境变量名后缀，会被注入成 BF_CFG_<name>。大小写原样保留 */
+    val name: String,
+    /** 表单标签 */
+    val label: String = "",
+    /** text / number / boolean / select */
+    val type: String = TYPE_TEXT,
+    /** 默认值。空串表示无默认 */
+    val default: String = "",
+    val required: Boolean = false,
+    /** 输入框下方的说明 */
+    val hint: String = "",
+    /** type=select 时的候选值 */
+    val options: List<String> = emptyList()
+) {
+    companion object {
+        const val TYPE_TEXT = "text"
+        const val TYPE_NUMBER = "number"
+        const val TYPE_BOOLEAN = "boolean"
+        const val TYPE_SELECT = "select"
+    }
 }

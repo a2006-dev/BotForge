@@ -1,6 +1,7 @@
 package com.ajx.botforge.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,18 +12,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import com.ajx.botforge.ai.tool.PackagePrefs
+import com.ajx.botforge.plugin.PluginConfigField
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.InfoRow
@@ -34,6 +44,7 @@ import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.theme.FontSize
+import com.ajx.botforge.ui.theme.InputShape
 import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
@@ -124,6 +135,10 @@ fun ExtensionDetailScreen(
 
                 CommandSection(commands = shown.commands)
 
+                // 配置表单排在指令之后：先让用户看清这个包会做什么，
+                // 再让他决定往里填什么。没有可配置项时 ConfigSection 自己整段消失。
+                ConfigSection(pluginId = shown.id, fields = shown.config)
+
                 Spacer(Modifier.height(Spacing.xxl))
             }
         }
@@ -178,7 +193,7 @@ private fun CommandSection(commands: List<ExtCommand>) {
     Spacer(Modifier.height(Spacing.sm))
 
     RowGroup {
-        // 用 for 而不是 forEach：循环体里直接调 Composable。
+        // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
         for (index in commands.indices) {
             if (index > 0) RowDivider()
             CommandItem(command = commands[index])
@@ -242,6 +257,265 @@ private fun CommandItem(command: ExtCommand) {
 }
 
 /**
+ * 配置项表单：把 plugin.json 里作者声明的 config 渲染成可编辑控件。
+ *
+ * ## 值存在哪里
+ *
+ * 只存在本机 SharedPreferences（[PackagePrefs] 的 `pkg_cfg_<pkgId>__<name>`），
+ * 运行时由 PluginRunner 注入成 `BF_CFG_<name>` 环境变量交给脚本。
+ * plugin.json 里永远不写值——它会被整包分发出去，Token 写进去就等于公开发布。
+ * 这段说明必须在界面上，否则用户会以为「保存」是把值写回了插件目录。
+ *
+ * ## 为什么不是只读
+ *
+ * 详情页其余部分都是只读陈述事实；配置项是唯一需要用户输入的地方。
+ * 它是「使用这个包的前置步骤」，不是「修改这个包」——写的是本机 KV，不是文件。
+ *
+ * fields 为空时整段不渲染：没有可配置项却摆一个空区块，只会让人以为加载失败。
+ */
+@Composable
+private fun ConfigSection(pluginId: String, fields: List<ExtConfigField>) {
+    // 整段由 fields 是否为空决定存在与否，不靠外层判断：
+    // 调用点只需无脑调一次，空列表时这里什么都不发。
+    if (fields.isNotEmpty()) {
+        val c = botColors
+
+        SectionHeader(text = "配置项")
+        Text(
+            text = "值存在本机，运行时以 BF_CFG_<name> 环境变量注入脚本；plugin.json 里不存值。",
+            modifier = Modifier.padding(horizontal = Spacing.xs),
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal
+        )
+        Spacer(Modifier.height(Spacing.sm))
+
+        RowGroup {
+            // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
+            for (index in fields.indices) {
+                if (index > 0) RowDivider()
+                ConfigFieldRow(pluginId = pluginId, field = fields[index])
+            }
+        }
+    }
+}
+
+/**
+ * 单个配置字段：标签 + 控件 + 提示 + 环境变量名。
+ *
+ * 落盘时机：文本类在失焦时写（每敲一个字就写盘没有意义，也会让
+ * SharedPreferences 反复 commit）；开关与下拉没有「失焦」这个动作，
+ * 选中即写。两条路径都保证「用户离开这一行时值已经存下」。
+ */
+@Composable
+private fun ConfigFieldRow(pluginId: String, field: ExtConfigField) {
+    val c = botColors
+
+    // 初始值：本机已存的值优先，其次作者声明的默认值。
+    // 没有默认值也没有存量时就是空串，与「用户清空了」等价，不再区分。
+    var value by remember(pluginId, field.name) {
+        mutableStateOf(PackagePrefs.packageConfig(pluginId)[field.name] ?: field.default)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = field.label.ifBlank { field.name },
+                modifier = Modifier.weight(1f),
+                color = c.textHigh,
+                fontSize = FontSize.body,
+                fontWeight = FontWeight.Medium
+            )
+            if (field.required) {
+                StatusBadge(text = "必填", tone = StatusTone.Warning)
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+
+        when (field.type) {
+            PluginConfigField.TYPE_BOOLEAN -> {
+                Switch(
+                    checked = value == "true" || value == "1",
+                    onCheckedChange = { on ->
+                        val next = if (on) "true" else "false"
+                        value = next
+                        PackagePrefs.setPackageConfig(pluginId, field.name, next)
+                    }
+                )
+            }
+            PluginConfigField.TYPE_SELECT -> {
+                // options 为空的 select 声明是作者写错了；退化成文本框，
+                // 至少不会变成一个点开什么都没有的死下拉。
+                if (field.options.isEmpty()) {
+                    ConfigInputRow(
+                        value = value,
+                        placeholderText = field.default,
+                        numeric = false,
+                        onValueChange = { value = it },
+                        onCommit = { PackagePrefs.setPackageConfig(pluginId, field.name, value) }
+                    )
+                } else {
+                    ConfigSelectRow(
+                        value = value,
+                        options = field.options,
+                        onPick = { picked ->
+                            value = picked
+                            PackagePrefs.setPackageConfig(pluginId, field.name, picked)
+                        }
+                    )
+                }
+            }
+            else -> {
+                ConfigInputRow(
+                    value = value,
+                    placeholderText = field.default,
+                    numeric = field.type == PluginConfigField.TYPE_NUMBER,
+                    onValueChange = { value = it },
+                    onCommit = { PackagePrefs.setPackageConfig(pluginId, field.name, value) }
+                )
+            }
+        }
+
+        if (field.hint.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = field.hint,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+
+        // 把真实的变量名打出来：脚本里写的就是它，用户要能照着核对。
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = "BF_CFG_" + field.name,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+/**
+ * 文本/数字输入行。失焦时提交。
+ *
+ * 用 M3 OutlinedTextField 而不是项目自绘的 AppTextField：后者没有暴露
+ * 焦点回调，拿不到「离开这一行」这个时机；而本页只需要一个朴素输入框，
+ * 不需要 AppTextField 那套描边控制。
+ */
+@Composable
+private fun ConfigInputRow(
+    value: String,
+    placeholderText: String,
+    numeric: Boolean,
+    onValueChange: (String) -> Unit,
+    onCommit: () -> Unit
+) {
+    // 记「曾经获得过焦点」：onFocusChanged 在首次组合时就会回调一次
+    // isFocused=false，若不加这层判断，一进页面就会把默认值写进 KV，
+    // 用户还没输入过却已经「有值」，之后作者改默认值也不会再生效。
+    var hadFocus by remember { mutableStateOf(false) }
+
+    // onDispose 的闭包只在首次组合时注册，直接捕获 onCommit 会一直用第一次
+    // 那份（里面钉着当时的 pluginId / field.name）。rememberUpdatedState 让它
+    // 每次都读到最新的提交动作，切换插件后不会把旧值写到旧 key 上。
+    val commitNow by rememberUpdatedState(onCommit)
+
+    // 离开页面（返回上一页、切换插件）时行会被直接销毁，不一定有失焦回调。
+    // 补一次提交，避免用户敲完 Token 直接按返回、值却丢了。
+    // hadFocus 为 false 时不写：否则只是路过本页就会把作者默认值钉进 KV。
+    DisposableEffect(Unit) {
+        onDispose {
+            if (hadFocus) commitNow()
+        }
+    }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { state ->
+                if (state.isFocused) {
+                    hadFocus = true
+                } else if (hadFocus) {
+                    // 只在真正离开时写盘。
+                    onCommit()
+                }
+            },
+        placeholder = {
+            if (placeholderText.isNotEmpty()) {
+                Text(text = placeholderText, fontSize = FontSize.body)
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text
+        )
+    )
+}
+
+/**
+ * 下拉行：点一下展开候选，点一项收起并落盘。
+ *
+ * 不引 ExposedDropdownMenuBox：它依赖锚点测量与弹层，本页是整页
+ * verticalScroll 里的普通行，展开后直接把候选铺在下方更简单，也不会
+ * 出现弹层被滚动容器裁掉的问题。
+ */
+@Composable
+private fun ConfigSelectRow(
+    value: String,
+    options: List<String>,
+    onPick: (String) -> Unit
+) {
+    val c = botColors
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(c.bg3, InputShape)
+                .clickable { expanded = !expanded }
+                .padding(horizontal = Spacing.md, vertical = Spacing.md)
+        ) {
+            Text(
+                text = value.ifBlank { "（未选择）" },
+                color = if (value.isBlank()) c.textLow else c.textHigh,
+                fontSize = FontSize.body
+            )
+        }
+
+        if (expanded) {
+            for (index in options.indices) {
+                val option = options[index]
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onPick(option)
+                            expanded = false
+                        }
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+                ) {
+                    Text(
+                        text = option,
+                        color = if (option == value) c.brand else c.textHigh,
+                        fontSize = FontSize.body
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * 读一次扩展详情。**必须在 IO 线程调用**：内部会扫插件目录并读 plugin.json。
  *
  * 只取需要的字段组成纯数据快照，不把 PluginManifest 带进组合：
@@ -265,6 +539,21 @@ private fun loadDetail(pluginId: String): ExtDetail? {
         )
     }
 
+    val config = ArrayList<ExtConfigField>(manifest.config.size)
+    for (f in manifest.config) {
+        config.add(
+            ExtConfigField(
+                name = f.name,
+                label = f.label,
+                type = f.type,
+                default = f.default,
+                required = f.required,
+                hint = f.hint,
+                options = f.options
+            )
+        )
+    }
+
     return ExtDetail(
         id = manifest.id,
         name = manifest.name,
@@ -273,7 +562,8 @@ private fun loadDetail(pluginId: String): ExtDetail? {
         author = manifest.author,
         description = manifest.description,
         dirPath = manifest.dir.absolutePath,
-        commands = commands
+        commands = commands,
+        config = config
     )
 }
 
@@ -304,6 +594,17 @@ private data class ExtCommand(
     val confirm: Boolean
 )
 
+/** 一个配置字段的显示快照。字段名对齐 plugin/PluginManifest.kt 的 PluginConfigField。 */
+private data class ExtConfigField(
+    val name: String,
+    val label: String,
+    val type: String,
+    val default: String,
+    val required: Boolean,
+    val hint: String,
+    val options: List<String>
+)
+
 /** 一个扩展的显示快照。 */
 private data class ExtDetail(
     val id: String,
@@ -313,7 +614,8 @@ private data class ExtDetail(
     val author: String,
     val description: String,
     val dirPath: String,
-    val commands: List<ExtCommand>
+    val commands: List<ExtCommand>,
+    val config: List<ExtConfigField>
 )
 
 // TXT_NEEDED_BEGIN
@@ -339,4 +641,9 @@ private data class ExtDetail(
 // EXT_DETAIL_SCOPE_GROUP = "仅群聊"
 // EXT_DETAIL_SCOPE_C2C = "仅私聊"
 // EXT_DETAIL_SCOPE_UNKNOWN = "未声明"
+// EXT_DETAIL_SECTION_CONFIG = "配置项"
+// EXT_DETAIL_CONFIG_STORAGE_NOTE = "值存在本机，运行时以 BF_CFG_<name> 环境变量注入脚本；plugin.json 里不存值。"
+// EXT_DETAIL_CONFIG_REQUIRED = "必填"
+// EXT_DETAIL_CONFIG_ENV_PREFIX = "BF_CFG_"
+// EXT_DETAIL_CONFIG_SELECT_EMPTY = "（未选择）"
 // TXT_NEEDED_END
