@@ -36,6 +36,7 @@ import com.ajx.botforge.ai.tool.ToolPackage
 import com.ajx.botforge.ai.tool.ToolPermission
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Radius
@@ -90,27 +91,27 @@ fun ToolPackageScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "工具包",
+                text = Txt.PKG_TITLE,
                 color = c.textHigh,
                 fontSize = FontSize.title,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.weight(1f))
-            SmallButton(text = "返回", onClick = onBack)
+            SmallButton(text = Txt.PKG_BACK, onClick = onBack)
         }
 
         Spacer(Modifier.height(Spacing.sm))
 
         Text(
-            text = "当前 $enabledCount / ${packages.size} 个包启用，模型可见 $toolCount 个工具。" +
-                "改动立即生效，无需重启。",
+            text = String.format(Txt.PKG_SUMMARY_FMT, enabledCount, packages.size, toolCount) +
+                Txt.PKG_SUMMARY_NOTE,
             color = c.textLow,
             fontSize = FontSize.caption
         )
 
         Spacer(Modifier.height(Spacing.md))
 
-        packages.forEach { pkg ->
+        for (pkg in packages) {
             PackageBlock(
                 pkg = pkg,
                 onChanged = { tick++ }
@@ -120,9 +121,7 @@ fun ToolPackageScreen(onBack: () -> Unit) {
 
         // 底部说明：把 ASK 的真实语义讲清楚，避免用户以为是 bug
         Text(
-            text = "「需确认」的工具不会出现在模型可见列表里。因为机器人跑在后台，" +
-                "没有能点确认的界面，所以这一类按「未授权」处理——" +
-                "模型调它会收到明确拒绝，而不是静默执行。想启用就改成「允许」。",
+            text = Txt.PKG_ASK_NOTE,
             color = c.textLow,
             fontSize = FontSize.caption
         )
@@ -165,7 +164,7 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = if (locked) "${pkg.description}（核心包，不可关闭）"
+                        text = if (locked) pkg.description + Txt.PKG_CORE_LOCKED_SUFFIX
                         else pkg.description,
                         color = c.textLow,
                         fontSize = FontSize.caption
@@ -174,7 +173,7 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                 Spacer(Modifier.width(Spacing.md))
                 if (locked) {
                     Text(
-                        text = "锁定",
+                        text = Txt.PKG_LOCKED,
                         color = c.textMid,
                         fontSize = FontSize.caption
                     )
@@ -187,7 +186,7 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                 // 包关闭时把工具列表折叠掉，避免误以为工具还在生效
                 SettingDivider()
                 Text(
-                    text = "此包已关闭，${pkg.defs.size} 个工具都不会交给模型。",
+                    text = String.format(Txt.PKG_DISABLED_NOTE_FMT, pkg.defs.size),
                     color = c.textLow,
                     fontSize = FontSize.caption,
                     modifier = Modifier.padding(Spacing.md)
@@ -205,20 +204,20 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${pkg.defs.size} 个工具的权限",
+                    text = String.format(Txt.PKG_TOOLS_PERM_FMT, pkg.defs.size),
                     color = c.textMid,
                     fontSize = FontSize.caption
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = if (expanded) "收起" else "展开",
+                    text = if (expanded) Txt.PKG_COLLAPSE else Txt.PKG_EXPAND,
                     color = c.brand,
                     fontSize = FontSize.caption
                 )
             }
 
             if (expanded) {
-                pkg.defs.forEach { def ->
+                for (def in pkg.defs) {
                     SettingDivider()
                     ToolPermRow(
                         pkg = pkg,
@@ -245,9 +244,9 @@ private fun ToolPermRow(pkg: ToolPackage, def: ToolDef, onChanged: () -> Unit) {
         .toolPermission(pkg.id, def.tool.name) != null
 
     val (label, tint) = when (perm) {
-        ToolPermission.ALLOW -> "允许" to c.brand
-        ToolPermission.ASK -> "需确认" to c.warning
-        ToolPermission.DENY -> "禁用" to c.textLow
+        ToolPermission.ALLOW -> Txt.CAP_PERM_ALLOW to c.brand
+        ToolPermission.ASK -> Txt.CAP_PERM_ASK to c.warning
+        ToolPermission.DENY -> Txt.DISABLE to c.textLow
     }
 
     Row(
@@ -276,7 +275,7 @@ private fun ToolPermRow(pkg: ToolPackage, def: ToolDef, onChanged: () -> Unit) {
                 if (overridden) {
                     Spacer(Modifier.width(Spacing.xs))
                     Text(
-                        text = "已改动",
+                        text = Txt.PKG_MODIFIED,
                         color = c.textLow,
                         fontSize = FontSize.caption
                     )

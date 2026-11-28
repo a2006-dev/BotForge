@@ -516,6 +516,49 @@ object Txt {
     fun TOOL_RESULT_META(exitCode: Int, durationMs: Long): String =
         "退出码 $exitCode · ${durationMs}ms"
 
+    // ==================== 工具包权限页（ToolPackageScreen） ====================
+    // 这一组只服务于「设置 → 工具包与权限」页面：包级开关、单工具 ALLOW/ASK/DENY。
+    // 权限档标签复用上面的 CAP_PERM_ALLOW / CAP_PERM_ASK 与通用的 DISABLE，
+    // 因为「允许 / 需确认 / 禁用」在能力清单页与本页指的是同一档语义。
+
+    /** 页面标题 */
+    const val PKG_TITLE = "工具包"
+
+    /** 顶栏返回按钮 */
+    const val PKG_BACK = "返回"
+
+    /** 顶部概览：已启用包数、包总数、模型可见工具数 */
+    const val PKG_SUMMARY_FMT = "当前 %d / %d 个包启用，模型可见 %d 个工具。"
+
+    /** 顶部概览补充：改动生效时机 */
+    const val PKG_SUMMARY_NOTE = "改动立即生效，无需重启。"
+
+    /** 底部说明：需确认档在后台无人值守场景下的真实含义 */
+    const val PKG_ASK_NOTE = "「需确认」的工具不会出现在模型可见列表里。因为机器人跑在后台，" +
+        "没有能点确认的界面，所以这一类按「未授权」处理——" +
+        "模型调它会收到明确拒绝，而不是静默执行。想启用就改成「允许」。"
+
+    /** 核心包描述后缀，拼在包描述之后 */
+    const val PKG_CORE_LOCKED_SUFFIX = "（核心包，不可关闭）"
+
+    /** 核心包开关位置的锁定标记 */
+    const val PKG_LOCKED = "锁定"
+
+    /** 整包关闭说明，参数为包内工具数 */
+    const val PKG_DISABLED_NOTE_FMT = "此包已关闭，%d 个工具都不会交给模型。"
+
+    /** 工具级权限区标题，参数为包内工具数 */
+    const val PKG_TOOLS_PERM_FMT = "%d 个工具的权限"
+
+    /** 收起工具级权限 */
+    const val PKG_COLLAPSE = "收起"
+
+    /** 展开工具级权限 */
+    const val PKG_EXPAND = "展开"
+
+    /** 单个工具的权限已被用户改动过的标记 */
+    const val PKG_MODIFIED = "已改动"
+
 
 
     // ------------------------------------------------------------ 模型探测与 API 池
