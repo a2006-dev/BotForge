@@ -46,6 +46,12 @@ object PluginRegistry {
         pluginDir = if (ext != null) ext else File(ctx.filesDir, "plugins")
         pluginDir?.mkdirs()
         ensureExamples()
+        // M2：老目录 plugins/<id>/ 自动迁到 plugins/packages/<id>/。
+        // 放在 ensureExamples 之后，因为示例插件也是写进根目录的，
+        // 迁移要连它们一起搬；放在 reload 之前，因为 reload 扫两处，
+        // 但搬完之后日志里就只剩一处来源，排障时不会看到同名插件出现两次。
+        runCatching { migrateLegacyLayout(pluginDir) }
+            .onFailure { Logger.w("Plugin", "目录迁移失败（不影响加载）: ${it.message}") }
     }
 
     /** 插件根目录 */
@@ -60,9 +66,10 @@ object PluginRegistry {
         loaded = false
 
         val root = pluginDir ?: return
-        // 根目录下的插件
+        // 根目录下的插件（迁移后只应有残留，如删源失败或用户手动丢进来的）
         scanDir(root)
-        // M2：兼容 packages/ 子目录；不存在时静默跳过，不建目录
+        // M2：packages/ 是迁移后的主目录；根目录仅作兼容残留继续扫描，
+        // 同名 id 先到先得（根目录在前，因此残留副本优先，便于用户自行清理）
         val packages = File(root, "packages")
         if (packages.isDirectory) {
             scanDir(packages)
@@ -132,6 +139,91 @@ object PluginRegistry {
 
     /** 当前可用指令名列表，用于 /help */
     fun commandNames(): List<String> = commandIndex.keys.toList()
+
+    // ------------------------------------------------------------ 目录迁移
+    /**
+     * 把老布局 plugins/<id>/ 迁到新布局 plugins/packages/<id>/。
+     *
+     * ## 为什么用「复制 + 删源」而不是 rename
+     *
+     * 老目录在外部私有存储（/storage/emulated/0/Android/data/.../files/plugins），
+     * 那是 FUSE，跨目录 rename 在某些机型上会返回 false（EXDEV 或权限），
+     * 而失败时源目录还在、目标只建了一半，比不迁更糟。
+     * 复制成功之后再删源，任何一步失败都保留原样，最多是白搬一次。
+     *
+     * ## 幂等
+     *
+     * 迁移完成后 `plugins/packages/` 里已经有同名目录，下次启动时
+     * 「目标已存在 → 跳过」分支直接生效，不会重复搬。
+     * 根目录下如果还有残留（用户又手动丢进来的），下次启动会再搬一次，这是期望行为。
+     *
+     * ## 同名冲突
+     *
+     * 目标已存在时不覆盖、不合并，只记一条 warning。
+     * 合并两份 plugin.json 是不可能做对的事（哪份的 entry 才对？），
+     * 静默挑一份又会让用户以为搬成功了。留给用户自己删。
+     *
+     * @param root plugins 根目录
+     */
+    private fun migrateLegacyLayout(root: File?) {
+        if (root == null || !root.isDirectory) return
+        val dest = File(root, "packages")
+        // 根目录下的每一项，跳过 packages 本身、点目录、非目录
+        val items = root.listFiles() ?: return
+        var moved = 0
+        var skipped = 0
+        for (f in items) {
+            if (!f.isDirectory) continue
+            if (f.name.startsWith(".")) continue
+            if (f.name == "packages") continue
+            // 只有带 plugin.json 的才算插件目录，别把用户随手放的目录搬走
+            if (!File(f, "plugin.json").isFile) continue
+            val target = File(dest, f.name)
+            if (target.exists()) {
+                skipped++
+                Logger.w("Plugin", "迁移跳过 ${f.name}：目标已存在，请手动确认保留哪一份")
+                continue
+            }
+            if (!dest.exists() && !dest.mkdirs()) {
+                Logger.w("Plugin", "迁移中止：无法创建 ${dest.absolutePath}")
+                return
+            }
+            if (!copyTree(f, target)) {
+                Logger.w("Plugin", "迁移失败 ${f.name}：复制未完成，原目录保留")
+                runCatching { target.deleteRecursively() }
+                continue
+            }
+            if (f.deleteRecursively()) {
+                moved++
+            } else {
+                // 复制成功但删源失败：两份都在，reload 会因同 id 只加载一份（先到先得），
+                // 不会崩，但用户会看到重复目录，所以必须留日志。
+                Logger.w("Plugin", "迁移已复制 ${f.name}，但旧目录删除失败，请手动清理")
+            }
+        }
+        if (moved > 0 || skipped > 0) {
+            Logger.i("Plugin", "目录迁移完成：搬移 $moved 个，跳过 $skipped 个")
+        }
+    }
+
+    /** 递归复制目录。任一文件失败即整体返回 false（调用方负责清理半成品）。 */
+    private fun copyTree(src: File, dst: File): Boolean {
+        if (!dst.exists() && !dst.mkdirs()) return false
+        val kids = src.listFiles() ?: return true
+        for (k in kids) {
+            val to = File(dst, k.name)
+            if (k.isDirectory) {
+                if (!copyTree(k, to)) return false
+            } else {
+                val ok = runCatching {
+                    k.inputStream().use { i -> to.outputStream().use { o -> i.copyTo(o) } }
+                    true
+                }.getOrDefault(false)
+                if (!ok) return false
+            }
+        }
+        return true
+    }
 
     // ------------------------------------------------------------ 示例插件
     /** 首次启动释放示例插件，已存在则不覆盖（用户可能改过） */

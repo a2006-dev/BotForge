@@ -1030,8 +1030,52 @@ object TerminalEnvironment {
         bind("/proc")
         bind("/sys")
         bind(tmp.absolutePath, "/dev/shm")
-        bind("/storage/emulated/0", "/sdcard")
-        bind("/storage/emulated/0")
+
+        // ===== 存储挂载：两种模式，由 Config.storageIsolation 决定 =====
+        //
+        // 注意这是 **proot 挂载级** 隔离，和 Config.workspaceIsolation 那个
+        // 命令文本级拦截毫无关系：那个只改命令串，shell 逃逸就绕过去了；
+        // 这里不给容器 -b，容器里就没有那条路径，怎么逃都读不到。
+        val cfg = com.ajx.botforge.data.Config
+        if (!cfg.storageIsolation) {
+            // 全盘访问（默认）：与引入本开关之前的代码逐字节一致
+            bind("/storage/emulated/0", "/sdcard")
+            bind("/storage/emulated/0")
+        } else {
+            // 隔离工作区：只把宿主 filesDir/workspace 挂进去
+            val wsHost = File(context.filesDir, "workspace").apply { mkdirs() }
+            val wsGuest = cfg.storageWorkspacePath.trim().ifEmpty { "/workspace" }
+            bind(wsHost.absolutePath, wsGuest)
+            // 再把同一份目录挂到 /sdcard。大量脚本与文档写死了 /sdcard，
+            // 不给这个别名，隔离模式基本不可用（每条命令都 No such file）。
+            // 代价：/sdcard 与 $wsGuest 是同一个目录，不是外置存储。
+            bind(wsHost.absolutePath, "/sdcard")
+
+            // 额外暴露一个共享目录（任务书里的「只读 /sdcard/Download/BotForge」）。
+            //
+            // 这里**不是只读**：proot 的 -b 没有只读选项，不存在 `:ro` 这类
+            // 语法，绑进去就是可写。所谓「只读」在本实现里只意味着
+            // **路径受限**——容器只看得见这一个子目录，看不见整个外部存储。
+            // 想真只读只能靠 SELinux/文件系统权限，那不是这一层能做的。
+            val share = cfg.storageReadonlyShare.trim()
+            if (share.isNotEmpty()) {
+                val shareDir = File(share)
+                val shareOk = runCatching {
+                    shareDir.isDirectory && shareDir.canRead()
+                }.getOrDefault(false)
+                if (shareOk) {
+                    // 绑在宿主同名路径上：/storage/emulated/0 其余部分仍然不可见
+                    bind(share, share)
+                    Logger.i(
+                        "Term",
+                        "存储隔离：共享目录已挂载（可写，路径受限，非只读）$share"
+                    )
+                } else {
+                    Logger.w("Term", "存储隔离：共享目录不存在或不可读，跳过 $share")
+                }
+            }
+            Logger.i("Term", "存储隔离：$wsGuest ← ${wsHost.absolutePath}，/sdcard 指向同一目录")
+        }
 
         // 用户空间本体挂到 Termux 标准前缀
         bind(rootfs.absolutePath, TERMUX_PREFIX)
@@ -1080,6 +1124,33 @@ object TerminalEnvironment {
         }
         argv += script
         return argv
+    }
+
+    /**
+     * 当前生效的容器存储模式描述，给设置页展示用。
+     *
+     * 两行：第一行是模式，第二行是容器内可见的路径 ← 宿主路径。
+     * 只读 [com.ajx.botforge.data.Config]，不产生副作用（除了隔离模式下
+     * 会 mkdirs 工作区目录，这样 UI 上显示的路径一定是真实存在的）。
+     */
+    fun storageModeSummary(context: Context): String {
+        val cfg = com.ajx.botforge.data.Config
+        val isolated = runCatching { cfg.storageIsolation }.getOrDefault(false)
+        if (!isolated) {
+            return "全盘访问：/storage/emulated/0\n" +
+                "/sdcard 与 /storage/emulated/0 都是整个外部存储，可读写"
+        }
+        val wsGuest = runCatching { cfg.storageWorkspacePath }.getOrDefault("/workspace")
+            .trim().ifEmpty { "/workspace" }
+        val wsHost = File(context.filesDir, "workspace").apply { mkdirs() }.absolutePath
+        val share = runCatching { cfg.storageReadonlyShare }.getOrDefault("").trim()
+        val shareLine = if (share.isNotEmpty() && File(share).isDirectory) {
+            "；共享 $share（可写，proot 不支持只读绑定）"
+        } else {
+            "；无共享目录"
+        }
+        return "隔离工作区：$wsGuest ← $wsHost\n" +
+            "/sdcard 指向同一目录$shareLine"
     }
 
     /** 单引号包裹，内部单引号转义，保证命令原样传给 bash。 */

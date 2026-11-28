@@ -540,6 +540,38 @@ object Config {
         get() = sp.getString("workspace_root", "/workspace") ?: "/workspace"
         set(v) = sp.edit().putString("workspace_root", v).apply()
 
+    /**
+     * 容器存储模式：true = 隔离工作区，false = 全盘访问。
+     *
+     * 与 [workspaceIsolation] 是两个完全不同的东西：
+     * 那个是命令文本级拦截（字符串匹配，拦不住 shell 逃逸），
+     * 这个是 proot 挂载级——容器里根本看不到 /storage/emulated/0，
+     * 越狱也读不到外面。两个可以分别开关。
+     *
+     * 默认 **false**：维持现有行为（全盘挂载）。任务书建议默认开启，
+     * 但改变默认值会让所有老用户的脚本一夜之间找不到 /sdcard，
+     * 所以先把开关做出来，默认值留给下一个大版本决定。
+     */
+    var storageIsolation: Boolean
+        get() = sp.getBoolean("storage_isolation", false)
+        set(v) = sp.edit().putBoolean("storage_isolation", v).apply()
+
+    /** 隔离模式下的容器内工作区路径。宿主侧对应 filesDir/workspace/。 */
+    var storageWorkspacePath: String
+        get() = sp.getString("storage_workspace_path", "/workspace") ?: "/workspace"
+        set(v) = sp.edit().putString("storage_workspace_path", v).apply()
+
+    /**
+     * 隔离模式下额外暴露给容器的共享目录（宿主路径）。
+     *
+     * 叫 readonly 是任务书的措辞，实际**不是只读**：proot 的 `-b` 没有只读选项
+     * （不存在 `:ro` 之类语法），绑进去就是可写的。这里只是**路径受限**——
+     * 容器只看得见这一个子目录，看不见整个外部存储。
+     */
+    var storageReadonlyShare: String
+        get() = sp.getString("storage_readonly_share", "/storage/emulated/0/Download/BotForge") ?: "/storage/emulated/0/Download/BotForge"
+        set(v) = sp.edit().putString("storage_readonly_share", v).apply()
+
     var logEnabled: Boolean
         get() = sp.getBoolean("log_enabled", true)
         set(v) = sp.edit().putBoolean("log_enabled", v).apply()

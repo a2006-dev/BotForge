@@ -78,6 +78,8 @@ fun SettingsScreen(
     var termChosen by remember { mutableStateOf(Config.termChosen) }
     var logEnabled by remember { mutableStateOf(true) }
     var searchTrigger by remember { mutableStateOf("model") }
+    var wsIsolation by remember { mutableStateOf(false) }
+    var storageIsolation by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         autoStart = Config.autoStart
@@ -90,6 +92,8 @@ fun SettingsScreen(
         termChosen = Config.termChosen
         logEnabled = Config.logEnabled
         searchTrigger = Config.searchTrigger
+        wsIsolation = Config.workspaceIsolation
+        storageIsolation = Config.storageIsolation
     }
 
     Column(
@@ -284,6 +288,36 @@ fun SettingsScreen(
                         }
                         SmallButton(text = "管理", onClick = onOpenToolPackages)
                     }
+                }
+                SettingDivider()
+                // 命令工作区限制（文本级）。默认关闭 = 命令原样下发。
+                // 开启后 run_command 的命令会先过 WorkspaceGuard，只能在工作区内操作。
+                // 注意它和下面的「容器存储模式」不是一件事：这个只看命令字符串，
+                // 容器里 /storage/emulated/0 依然完整可见，写个变量拼接就绕过去了。
+                // 真正的挂载级隔离在下面那个开关，desc 里必须把两者区分说清楚。
+                SwitchRow(
+                    title = "命令工作区限制",
+                    desc = "开启后 AI 的命令只能在 ${Config.workspaceRoot} 内操作；" +
+                        "这是文本级拦截，不是沙箱，绕过写法拦不住。默认关闭。",
+                    checked = wsIsolation
+                ) { v ->
+                    wsIsolation = v
+                    Config.workspaceIsolation = v
+                }
+                SettingDivider()
+                // 容器存储模式。这才是任务书 §2.3.2 要的「挂载级」隔离：
+                // 关掉 /storage/emulated/0 的绑定，容器里根本不存在那条路径。
+                // 与上面那个文本级拦截完全独立，可以各自开关。
+                // 改完要重启终端会话才生效（-b 参数在会话启动时固定）。
+                SwitchRow(
+                    title = "容器存储隔离",
+                    desc = "开启后容器只挂载应用私有工作区，" +
+                        "看不到整个 /storage/emulated/0；/sdcard 指向工作区本身。" +
+                        "这是挂载级隔离，改完需重开终端会话。默认关闭。",
+                    checked = storageIsolation
+                ) { v ->
+                    storageIsolation = v
+                    Config.storageIsolation = v
                 }
                 SettingDivider()
                 // 试聊入口。放在「工具调用」区块内，因为它的用途就是验证工具调用：

@@ -1,5 +1,6 @@
 package com.ajx.botforge.plugin
 
+import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.data.Logger
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -38,6 +39,12 @@ object PluginRunner {
             pb.environment()["BF_PLUGIN_DIR"] = manifest.dir.absolutePath
             pb.environment()["BF_PLUGIN_ID"] = manifest.id
             pb.environment()["BF_ARGS"] = args.joinToString(" ")
+            // 包配置注入：表单里填的每一项变成 BF_CFG_<KEY>。
+            // 用环境变量而不是写进脚本，是因为脚本会被复制/分享，
+            // 而 Token 不该跟着走；同时避免拼接命令行导致注入。
+            for ((k, v) in PackagePrefs.packageConfig(manifest.id)) {
+                pb.environment()["BF_CFG_$k"] = v
+            }
 
             proc = pb.start()
             proc.outputStream.close()   // 插件不需要 stdin
