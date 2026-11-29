@@ -523,4 +523,63 @@ class PackageSpecTest {
             runtimeWarnings(PackageSpec(id = "com.example.x").runtime).isEmpty()
         )
     }
+
+    // ---------------- 19. 配置项：声明不参与能力判定 ----------------
+
+    @Test
+    fun `config 不是能力标签`() {
+        // config 是「使用前提」而不是「这个包能做什么」。读取层靠
+        // 「commands / aiTools / uiActions 三类全空即拒绝」来挡幽灵包，
+        // 如果哪天有人顺手把 config 算进 capabilities，这条会先红：
+        // 一个只有 config 的包就再也不会被判为空能力。
+        val onlyConfig = PackageSpec(
+            id = "com.example.cfg",
+            config = listOf(PackageConfigField(name = "API_KEY", label = "密钥"))
+        )
+        assertTrue(
+            "只声明 config 不应产生任何能力标签",
+            onlyConfig.capabilities.isEmpty()
+        )
+        assertEquals(1, onlyConfig.config.size)
+    }
+
+    @Test
+    fun `配置项类型常量与 v1 同名常量取值一致`() {
+        // 两套清单共用同一份表单渲染逻辑，靠的就是这四个字面量相同：
+        // ExtensionDetailScreen 的 when (field.type) 是按 PluginConfigField 的
+        // 常量分支的，v2 这边字面量一变，select 就会滑进 else 变成普通文本框。
+        //
+        // 这里刻意只钉包模型自己的字面量，不 import plugin/PluginConfigField 来对照：
+        // pkg 的单测保持只覆盖 pkg 层，跨层一致性由 docs/TOOLPKG.md 3.6 的字段表
+        // 承载。真要对照，一旦 plugin 侧改名，这条测试会以编译错误而不是断言失败报红，
+        // 那种红会被当成"环境问题"忽略掉。
+        assertEquals("text", PackageConfigField.TYPE_TEXT)
+        assertEquals("number", PackageConfigField.TYPE_NUMBER)
+        assertEquals("boolean", PackageConfigField.TYPE_BOOLEAN)
+        assertEquals("select", PackageConfigField.TYPE_SELECT)
+    }
+
+    // ---------------- 20. 配置项名字的环境变量安全性 ----------------
+
+    @Test
+    fun `配置项名字必须是环境变量安全的`() {
+        // 这一栏会被拼成 BF_CFG_<name>，而 PluginRunner 注入前用
+        // [A-Za-z0-9_]+ 再筛一遍。两处规则必须逐字一致，否则会出现
+        // 「值存进了 PackagePrefs、脚本里却读不到」这种静默失效。
+        assertTrue(isValidConfigKey("API_KEY"))
+        assertTrue(isValidConfigKey("a1"))
+        assertTrue(isValidConfigKey("_"))
+        assertTrue("大小写都要保留，不能悄悄转成小写", isValidConfigKey("ApiKey"))
+
+        assertFalse(isValidConfigKey(""))
+        assertFalse("连字符不是变量名字符", isValidConfigKey("API-KEY"))
+        assertFalse("点不能进变量名", isValidConfigKey("api.key"))
+        assertFalse("空格不能进变量名", isValidConfigKey("API KEY"))
+
+        // 这一条钉的是与 v1 的差异。v1 用 Char.isLetterOrDigit()，它对中文
+        // 返回 true，于是「密钥」在 v1 能过解析、注入时被 isEnvKey 丢掉。
+        // 收紧成 ASCII 后，v2 在解析期就跳过并给警告。
+        assertFalse("中文名字能过 v1 却读不到，必须在这里就拦住", isValidConfigKey("密钥"))
+        assertFalse("全角字符同样不行", isValidConfigKey("API＿KEY"))
+    }
 }

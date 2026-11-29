@@ -3,6 +3,7 @@ package com.ajx.botforge.plugin
 import android.content.Context
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.pkg.PackageManifestReader
+import com.ajx.botforge.pkg.PackageSpec
 import com.ajx.botforge.pkg.ReadResult
 import java.io.File
 import org.json.JSONObject
@@ -57,6 +58,18 @@ object PluginRegistry {
      */
     private val v2Groups = mutableListOf<CommandGroup>()
     /**
+     * v2 包清单，按 id 索引。
+     *
+     * `commands` 已经在 [commandIndex] 里，但执行一条**面板动作**需要的是
+     * runtime、entry、params 与超时，这些只存在 [PackageSpec] 里；而且纯
+     * `ui_actions` 包（没有 commands）根本不会进 [v2Groups]。所以这里单独存一份，
+     * 供详情页取动作清单与执行归属。
+     *
+     * 存 spec 而不是 [CommandHost]：host 只够跑脚本，详情页还要 label、params
+     * 与 permissions 才能把动作表单画出来。
+     */
+    private val v2Specs = mutableMapOf<String, PackageSpec>()
+    /**
      * 已加载的包 id（v1 与 v2 共用）。
      *
      * 原来靠 `plugins.any { it.id == ... }` 判重，只覆盖 v1。现在 v2 包不进
@@ -93,6 +106,7 @@ object PluginRegistry {
         commandIndex.clear()
         cmdOwner.clear()
         v2Groups.clear()
+        v2Specs.clear()
         loadedIds.clear()
         loaded = false
 
@@ -168,9 +182,13 @@ object PluginRegistry {
     /**
      * 扫描一个 v2 包目录（只有 `manifest.json` 的目录）。
      *
-     * 只关心 `commands`：`ai_tools` 由 [com.ajx.botforge.ai.tool.PackageToolBridge] 注册进
-     * 另一张表，`ui_actions` 目前没有执行路径。没有指令的 v2 包（纯 AI 工具包）在这里
-     * 直接返回，否则每个纯工具包都会在日志里留一句毫无意义的「跳过」。
+     * `commands` 进指令索引；`ui_actions` 不建索引（它没有指令名、没有 QQ 触发
+     * 场景），但包本身要记进 [v2Specs]，否则详情页无从知道这个包有哪几条面板动作。
+     * `ai_tools` 由 [com.ajx.botforge.ai.tool.PackageToolBridge] 注册进另一张表，
+     * 这里不管。
+     *
+     * 只有 `ai_tools` 的包仍然直接返回：它没有可执行的包级入口，日志里留一句
+     * 毫无意义的「跳过」不如安静。但带 `ui_actions` 的包必须留下。
      *
      * 读取失败不抛出：坏包只影响它自己。失败原因照读取层给的中文原因记一条，
      * 这是用户唯一能看到「为什么我的 v2 包没反应」的地方。
@@ -182,7 +200,7 @@ object PluginRegistry {
             return
         }
         val spec = read.spec
-        if (spec.commands.isEmpty()) return
+        if (spec.commands.isEmpty() && spec.uiActions.isEmpty()) return
 
         // 与 v1 共用 loadedIds：同一个 id 只能有一份在跑，否则两条路径会各执行一次。
         if (loadedIds.contains(spec.id)) {
@@ -203,11 +221,11 @@ object PluginRegistry {
             cmdOwner[cmd.command] = host
             indexed.add(cmd)
         }
-        if (indexed.isEmpty()) {
-            // 一条都没进来（全被占了）时不记这个包：/help 里列出来却点不动更糟
-            return
-        }
+        // 一条指令都没进来（全被占了）时仍然要留下 spec：这个包可能还有
+        // 面板动作要在详情页执行，而它们与指令名无关，不受冲突影响。
         loadedIds.add(spec.id)
+        v2Specs[spec.id] = spec
+        if (indexed.isEmpty()) return
         v2Groups.add(
             CommandGroup(
                 id = spec.id,
@@ -258,6 +276,30 @@ object PluginRegistry {
 
     /** 当前可用指令名列表，用于 /help */
     fun commandNames(): List<String> = commandIndex.keys.toList()
+
+    /**
+     * 一个 v2 包的完整声明；v1 插件或未加载的 id 返回 null。
+     *
+     * 面板动作的执行与展示都要它：runtime、entry、params、超时、权限全在
+     * [PackageSpec] 里，而 [all] 只给 v1 清单、[groups] 只有指令，两者都答不了
+     * 「这个包有哪几条面板动作」。
+     */
+    fun specOf(id: String): PackageSpec? {
+        if (!loaded) reload()
+        return v2Specs[id]
+    }
+
+    /**
+     * 已加载的 v2 包声明，按 id 排序。
+     *
+     * 给扩展中心列包用：v2 包不进 [all]（那里是 [PluginManifest]），也不一定
+     * 进 [groups]（纯面板动作包没有指令）。不为它们提供一条列举入口，用户装了
+     * 纯 `ui_actions` 的包之后在界面上找不到它。
+     */
+    fun v2Packages(): List<PackageSpec> {
+        if (!loaded) reload()
+        return v2Specs.values.sortedBy { it.id }
+    }
 
     // ------------------------------------------------------------ 目录迁移
     /**

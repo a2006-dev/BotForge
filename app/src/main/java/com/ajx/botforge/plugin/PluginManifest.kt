@@ -1,6 +1,7 @@
 package com.ajx.botforge.plugin
 
 import com.ajx.botforge.pkg.Runtime
+import com.ajx.botforge.pkg.isValidConfigKey
 import org.json.JSONObject
 import java.io.File
 
@@ -101,9 +102,14 @@ data class PluginManifest(
                         val o = cfgArr.optJSONObject(i) ?: continue
                         val key = o.optString("name").trim()
                         // name 会变成环境变量名的一部分，只允许字母数字下划线，
-                        // 否则 BF_CFG_ 后面接一个空格或等号，脚本根本读不到
-                        if (key.isEmpty()) continue
-                        if (!key.all { it.isLetterOrDigit() || it == '_' }) continue
+                        // 否则 BF_CFG_ 后面接一个空格或等号，脚本根本读不到。
+                        //
+                        // 判据与 v2 读取层共用 pkg.isValidConfigKey，不在这里另写一份。
+                        // 原来这里用 `it.isLetterOrDigit()`，它对中文和全角字符返回 true：
+                        // 「密钥」这种 name 能过解析、存进表单，然后在 PluginRunner
+                        // 注入时被 isEnvKey 按 ASCII 挡掉——用户填了值、脚本读不到，
+                        // 界面上却一切正常。两个清单用同一个函数，才不会一边收一边丢。
+                        if (!isValidConfigKey(key)) continue
                         val opts = mutableListOf<String>()
                         val optArr = o.optJSONArray("options")
                         if (optArr != null) {

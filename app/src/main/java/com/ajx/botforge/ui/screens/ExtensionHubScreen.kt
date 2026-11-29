@@ -548,9 +548,16 @@ private fun PluginSection(
 /** 单个插件一行：名字 + （版本 · 指令数）+ 风险徽标 + 能力标签。 */
 @Composable
 private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
+    // 只有面板动作、没有指令的包（v2 纯 ui_actions）要说清是「几个面板动作」，
+    // 否则副标题会显示「v1.0.0 · 0 条指令」，看起来像这个包什么都没提供。
+    val subtitle = if (plugin.commandCount == 0 && plugin.uiActionCount > 0) {
+        String.format(Locale.US, Txt.EXT_PLUGIN_ROW_UI_FMT, plugin.version, plugin.uiActionCount)
+    } else {
+        String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount)
+    }
     ListRow(
         title = plugin.name,
-        subtitle = String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount),
+        subtitle = subtitle,
         onClick = onClick,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -561,7 +568,10 @@ private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
                     )
                     Spacer(Modifier.width(Spacing.xs))
                 }
-                StatusBadge(text = Txt.EXT_CAP_COMMAND, tone = StatusTone.Neutral)
+                StatusBadge(
+                    text = if (plugin.commandCount > 0) Txt.EXT_CAP_COMMAND else Txt.EXT_CAP_UI_ACTION,
+                    tone = StatusTone.Neutral
+                )
             }
         }
     )
@@ -707,7 +717,8 @@ private fun TrackSwitch(checked: Boolean) {
 private fun loadHub(): HubSnapshot {
     BuiltinTools.ensureRegistered()
 
-    val plugins = PluginRegistry.all().map { manifest ->
+    val plugins = ArrayList<HubPlugin>()
+    for (manifest in PluginRegistry.all()) {
         var highRisk = 0
         for (raw in manifest.permissions) {
             val tag = PermissionTag.parse(raw)
@@ -715,13 +726,38 @@ private fun loadHub(): HubSnapshot {
             // 此时它的风险不可知，宁可多报也不能漏报。
             if (tag == null || tag.risk >= 2) highRisk++
         }
-        HubPlugin(
-            id = manifest.id,
-            name = manifest.name,
-            version = manifest.version,
-            commandCount = manifest.commands.size,
-            permissions = manifest.permissions.size,
-            highRisk = highRisk
+        plugins.add(
+            HubPlugin(
+                id = manifest.id,
+                name = manifest.name,
+                version = manifest.version,
+                commandCount = manifest.commands.size,
+                uiActionCount = 0,
+                permissions = manifest.permissions.size,
+                highRisk = highRisk
+            )
+        )
+    }
+
+    // v2 包（manifest.json）也列进来：它们不在 PluginRegistry.all() 里
+    // （那份是 v1 的 PluginManifest），只列 v1 会让「装了带面板动作的 v2 包」
+    // 在本页完全看不见，详情页也就无从进入。与 v1 不会重 id：
+    // scanV2Dir 见到已加载的 id 会跳过，所以这里不需要去重。
+    for (spec in PluginRegistry.v2Packages()) {
+        var highRisk = 0
+        for (d in spec.permissions) {
+            if (d.tag.risk >= 2) highRisk++
+        }
+        plugins.add(
+            HubPlugin(
+                id = spec.id,
+                name = spec.name.ifBlank { spec.id },
+                version = spec.version,
+                commandCount = spec.commands.size,
+                uiActionCount = spec.uiActions.size,
+                permissions = spec.permissions.size,
+                highRisk = highRisk
+            )
         )
     }
 
@@ -748,6 +784,8 @@ private data class HubPlugin(
     val name: String,
     val version: String,
     val commandCount: Int,
+    /** v2 面板动作数；v1 插件恒为 0 */
+    val uiActionCount: Int,
     /** 清单里声明的权限条目数（原始字符串，未必都认得）。 */
     val permissions: Int,
     /**

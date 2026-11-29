@@ -21,13 +21,14 @@ import java.io.File
  *  - v1 `plugin.json`：这份文件就是 PluginRegistry 扫描的清单，
  *    PluginManifest.runtime 从同一份 JSON 读，PluginRunner 按它选
  *    `/system/bin/sh` 或容器里的 bash。**已生效**。
- *  - v2 `manifest.json`：`commands` 经 PackageCommandBridge 进指令索引，
+ * - v2 `manifest.json`：`commands` 经 PackageCommandBridge 进指令索引，
  *    与 v1 指令共用同一个 PluginRunner，按这一栏选执行环境。**已生效**。
+ *    `ui_actions` 同样经 PluginRunner 执行（[com.ajx.botforge.plugin.PluginRunner.runUiAction]），
+ *    也按这一栏分流。**已生效**。
  *
- * 但 v2 的另外两类能力不在这条线上：`ai_tools` 由 PackageToolBridge 直接
- * 拉 `/system/bin/sh` 执行，`ui_actions` 还没有执行路径。所以一个只写了
- * `ai_tools` 的包即使声明 proot，实际仍跑在系统 sh 上——[runtimeWarnings]
- * 要替这种包把话说清，不能让它以为自己在容器里。
+ * 仍在分流之外的只有 `ai_tools`：由 PackageToolBridge 直接拉 `/system/bin/sh`
+ * 执行，不读 runtime。所以一个只写了 `ai_tools` 的包即使声明 proot，实际仍跑在
+ * 系统 sh 上——[runtimeWarnings] 要替这种包把话说清，不能让它以为自己在容器里。
  */
 enum class Runtime {
     ANDROID_SH,
@@ -46,8 +47,8 @@ enum class Runtime {
          * 是环境没就绪，而不是清单写错了。
          */
         const val WARNING_PROOT_NO_COMMANDS =
-            "该包声明 runtime=proot，但它没有 commands，只有 AI 工具或面板动作；" +
-                "这两类当前不读 runtime，实际仍以 android_sh 方式运行。"
+            "该包声明 runtime=proot，但它没有 commands，也没有 ui_actions，只有 AI 工具；" +
+                "AI 工具当前不读 runtime，实际仍以 android_sh 方式运行。"
 
         /**
          * 宽容解析。
@@ -79,13 +80,17 @@ enum class Runtime {
  * （PluginRunner 按它分流），那边不调用本函数，否则会给用户一句假话。
  *
  * 判断依据是「这个包里有没有走分流路径的入口」，不是「它声明了什么」：
- * 打通之后 v2 的 `commands` 真的按 runtime 跑，这种包再报「尚未实现」就是
- * 硬说假话；而只有 `ai_tools` / `ui_actions` 的包确实还没接上分流，
+ * 打通之后 v2 的 `commands` 与 `ui_actions` 都真的按 runtime 跑，这类包再报
+ * 「尚未实现」就是硬说假话；而只有 `ai_tools` 的包确实还没接上分流，
  * 那句话对它们仍然成立，不能一起删掉。
  */
-fun runtimeWarnings(runtime: Runtime, hasCommands: Boolean = false): List<String> = when {
+fun runtimeWarnings(
+    runtime: Runtime,
+    hasCommands: Boolean = false,
+    hasUiActions: Boolean = false
+): List<String> = when {
     runtime != Runtime.PROOT -> emptyList()
-    hasCommands -> emptyList()
+    hasCommands || hasUiActions -> emptyList()
     else -> listOf(Runtime.WARNING_PROOT_NO_COMMANDS)
 }
 
@@ -307,6 +312,65 @@ data class PermissionDecl(
 )
 
 /**
+ * 包声明的一项配置（KV）字段。
+ *
+ * 字段与 plugin/PluginManifest.kt 的 PluginConfigField 一一对齐
+ * （name/label/type/default/required/hint/options）。它刻意不是「又一个新类型」：
+ * v1 plugin.json 与 v2 manifest.json 共用同一套表单渲染逻辑，迁移时不缺字段，
+ * 详情页也不必按来源分叉。
+ *
+ * 这里只做**声明**。值不进清单：整包会被分发出去，Token 写进去等于公开发布。
+ * 用户的输入存在本机 PackagePrefs 的 `pkg_cfg_<pkgId>__<NAME>`，
+ * 运行时由 PluginRunner 以 `BF_CFG_<NAME>` 环境变量注入脚本。
+ *
+ * [name] 直接决定环境变量名，所以必须是 `[A-Za-z0-9_]+`——见 [isValidConfigKey]。
+ */
+data class PackageConfigField(
+    /** 环境变量名后缀，会被注入成 BF_CFG_<name>。大小写原样保留 */
+    val name: String,
+    /** 表单标签 */
+    val label: String = "",
+    /** text / number / boolean / select */
+    val type: String = TYPE_TEXT,
+    /** 默认值。空串表示无默认 */
+    val default: String = "",
+    val required: Boolean = false,
+    /** 输入框下方的说明 */
+    val hint: String = "",
+    /** type=select 时的候选值 */
+    val options: List<String> = emptyList()
+) {
+    companion object {
+        const val TYPE_TEXT = "text"
+        const val TYPE_NUMBER = "number"
+        const val TYPE_BOOLEAN = "boolean"
+        const val TYPE_SELECT = "select"
+    }
+}
+
+/**
+ * 配置项名字能否安全地拼成环境变量后缀。
+ *
+ * 规则是 `[A-Za-z0-9_]+`，与 PluginRunner 注入时的 `isEnvKey` 逐字一致。
+ *
+ * 这里刻意比 v1 `PluginManifest.parse` 的 `key.all { it.isLetterOrDigit() || it == '_' }`
+ * 更严：`Char.isLetterOrDigit()` 对中文和全角字符返回 true，于是 `"name": "密钥"`
+ * 在 v1 能通过解析、存进 PackagePrefs，然后在注入时被 `isEnvKey` 丢掉——
+ * 用户填了值、脚本读不到，界面上却一切正常。v2 在解析期就拦住并记一条警告，
+ * 让问题在导入时暴露，而不是在脚本里表现为「变量莫名是空的」。
+ *
+ * 收紧的代价只是「少一项可配置」，另一侧是「静默无效」。
+ */
+fun isValidConfigKey(name: String): Boolean {
+    if (name.isEmpty()) return false
+    for (ch in name) {
+        val ok = ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_'
+        if (!ok) return false
+    }
+    return true
+}
+
+/**
  * 统一包规格（.bfpack v2）。
  *
  * 三类能力并存：commands（QQ 斜杠指令）、aiTools（给模型的工具）、
@@ -332,6 +396,20 @@ data class PackageSpec(
     val aiTools: List<PackageAiTool> = emptyList(),
     val uiActions: List<PackageUiAction> = emptyList(),
     val permissions: List<PermissionDecl> = emptyList(),
+    /**
+     * 作者声明的配置项，详情页据此生成表单。
+     *
+     * 空列表 = 这个包没有可配置项（详情页整段不渲染）。给默认值是为了让
+     * 只关心指令的构造点（单测、只读路径）不必多写一个 config = emptyList() 的噪音参数。
+     *
+     * ## 为什么它不进 [capabilities]
+     *
+     * 能力标签回答的是「这个包装上之后能做什么」（响应指令 / 给模型工具 / 有面板动作），
+     * 是包列表页用来区分包类型的三档。配置项不是能力，而是**使用前提**：
+     * 一个只有 config 的包什么都做不了，读取层本来就会以「三类能力全空」拒绝它。
+     * 把它算成第四种能力，会让「装上了但列表里只有一句'配置'」的幽灵条目变合法。
+     */
+    val config: List<PackageConfigField> = emptyList(),
     val dir: File = File(".")
 ) {
     /**

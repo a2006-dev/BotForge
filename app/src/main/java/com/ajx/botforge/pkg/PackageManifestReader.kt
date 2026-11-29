@@ -197,14 +197,24 @@ object PackageManifestReader {
         val aiTools = readAiTools(json.optJSONArray("ai_tools"))
         val uiActions = readUiActions(json.optJSONArray("ui_actions"))
         val permissions = readPermissions(json.optJSONArray("permissions"), warnings)
+        // 配置项栏名沿用 v1 plugin.json 的 `config`：同一份声明的键名不该因为
+        // 换了清单文件名就变，否则作者迁移时必须改一遍、README 也要改两套。
+        val config = readConfig(json.optJSONArray("config"), warnings)
 
         val runtime = Runtime.parse(json.optString("runtime", ""))
 
-        // commands 现在真的按 runtime 分流了（经 PackageCommandBridge 进指令索引，
-        // 与 v1 共用 PluginRunner）。但 ai_tools 仍固定拉 /system/bin/sh、
-        // ui_actions 还没有执行路径，所以「只声明了这两类能力的 proot 包」
-        // 还是得被告知实际跑在哪。判断交给纯函数，读取器只负责追加。
-        warnings.addAll(runtimeWarnings(runtime, hasCommands = commands.isNotEmpty()))
+        // commands 与 ui_actions 现在都真的按 runtime 分流了（commands 经
+        // PackageCommandBridge 进指令索引，ui_actions 经 PluginRunner.runUiAction），
+        // 二者共用同一个执行器。但 ai_tools 仍固定拉 /system/bin/sh，
+        // 所以「只有 AI 工具的 proot 包」还是得被告知实际跑在哪。
+        // 判断交给纯函数，读取器只负责追加。
+        warnings.addAll(
+            runtimeWarnings(
+                runtime,
+                hasCommands = commands.isNotEmpty(),
+                hasUiActions = uiActions.isNotEmpty()
+            )
+        )
 
         val spec = PackageSpec(
             id = id,
@@ -221,6 +231,7 @@ object PackageManifestReader {
             aiTools = aiTools,
             uiActions = uiActions,
             permissions = permissions,
+            config = config,
             dir = dir
         )
         return Parsed(spec, warnings)
@@ -255,6 +266,11 @@ object PackageManifestReader {
         val warnings = mutableListOf<String>()
         warnings.add("这是 v1 指令包，已按兼容模式导入；建议迁移到 $MANIFEST_JSON。")
 
+        // v1 plugin.json 本来就有 config（KV 配置表单），只是旧路径读进
+        // PluginManifest.config 后，v2 模型没有对应字段就丢了。这里补回来：
+        // 用户在详情页填的 BF_CFG_* 不该因为包是 v1 就整段消失。
+        val config = readConfig(json.optJSONArray("config"), warnings)
+
         val spec = PackageSpec(
             id = id,
             name = json.optString("name", id).ifBlank { id },
@@ -270,6 +286,7 @@ object PackageManifestReader {
             runtime = Runtime.parse(json.optString("runtime", "")),
             origin = Origin.V1_PLUGIN,
             commands = commands,
+            config = config,
             dir = dir
         )
         return Parsed(spec, warnings)
@@ -321,11 +338,12 @@ object PackageManifestReader {
         }
         // 这里的 proot 是迁移规则强行给的，不是作者写的，所以不能套用
         // 「该包声明 runtime=proot」那句文案，否则会误导用户去找一行并不存在的声明。
-        // 这句话现在仍然成立：v1 工具包落成的是一条 ui_action，而 ui_actions
-        // 至今没有执行路径，走不到按 runtime 分流的那条线。
+        // 也不能说「面板动作可以在这里直接执行」：tool.json 目录不带 manifest.json，
+        // PluginRegistry 只扫 plugin.json / manifest.json，这类包仍由工具页
+        // （tools/ToolPackage）执行，不会出现在扩展详情页。按实际路径说。
         warnings.add(
-            "v1 工具包已按 proot 迁移，但面板动作还没有执行路径，" +
-                "实际仍以 android_sh 方式运行。"
+            "v1 工具包已按 proot 迁移为一条面板动作，仍由工具页执行；" +
+                "执行前需要先用 设置 → 终端环境 完成初始化。"
         )
 
         val spec = PackageSpec(
@@ -474,6 +492,72 @@ object PackageManifestReader {
                     name = name,
                     label = o.optString("label", name).ifBlank { name },
                     type = o.optString("type", PackageParam.TYPE_TEXT).ifBlank { PackageParam.TYPE_TEXT },
+                    default = o.optString("default", ""),
+                    required = o.optBoolean("required", false),
+                    hint = o.optString("hint", ""),
+                    options = opts
+                )
+            )
+        }
+        return out
+    }
+
+    /**
+     * 配置项声明（v2 `config` 与 v1 `plugin.json` 的 `config` 同一处理）。
+     *
+     * 宽容风格与 [readParams] 一致：单个元素写坏只跳过它自己，不拒绝整包。
+     * 理由和权限那边完全相同——配置项是加法，少一项最多是少渲染一个输入框，
+     * 而整包拒收会让用户连包都装不上。
+     *
+     * 但 [name] 的校验比 readParams 严一档，因为这一栏会拼进环境变量名：
+     *
+     *  - 空 name：跳过，**不给警告**。手写清单里留一个空的 `{}` 占位很常见，
+     *    为它弹警告只会训练用户忽略警告。
+     *  - 非法字符（`-`、`.`、空格、中文、全角符号）：跳过并记一条警告，把原始
+     *    name 原文打出来。这类写法作者是认真写的，只是不知道限制；不告诉他就
+     *    只能靠「脚本里变量是空的」这种间接现象去猜。
+     *
+     * 不在这里做重名去重：同名两项写进 PackagePrefs 是同一个 key，后写的赢，
+     * 最终行为仍然是「一项可配置」。去重会让「清单里写了两行、界面只显示一行」
+     * 变成无声的差异，比直接让它们撞车更难查。
+     */
+    private fun readConfig(
+        arr: JSONArray?,
+        warnings: MutableList<String>
+    ): List<PackageConfigField> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<PackageConfigField>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i)
+            if (o == null) {
+                // 数组里混进字符串之类：同 readParams，静默跳过。
+                continue
+            }
+            val name = o.optString("name").trim()
+            if (name.isEmpty()) continue
+            if (!isValidConfigKey(name)) {
+                warnings.add(
+                    "忽略了配置项 $name：名字会拼进环境变量 BF_CFG_<name>，" +
+                        "只能由字母、数字、下划线组成。"
+                )
+                continue
+            }
+            val opts = ArrayList<String>()
+            val optArr = o.optJSONArray("options")
+            if (optArr != null) {
+                for (k in 0 until optArr.length()) {
+                    val v = optArr.optString(k)
+                    if (v.isNotEmpty()) opts.add(v)
+                }
+            }
+            out.add(
+                PackageConfigField(
+                    name = name,
+                    // label 空串回落 name：表单上没有标签的输入框用户看不懂。
+                    // 与 readParams 的 label 处理一致。
+                    label = o.optString("label", name).ifBlank { name },
+                    type = o.optString("type", PackageConfigField.TYPE_TEXT)
+                        .ifBlank { PackageConfigField.TYPE_TEXT },
                     default = o.optString("default", ""),
                     required = o.optBoolean("required", false),
                     hint = o.optString("hint", ""),

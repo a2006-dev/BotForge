@@ -70,7 +70,7 @@ plugins/
 
 ## 3. manifest.json 完整字段表
 
-顶层字段共 13 个来自 JSON，外加 1 个运行时填充字段。
+顶层字段共 14 个来自 JSON，外加 1 个运行时填充字段。
 
 | JSON 字段 | 模型字段（`PackageSpec`） | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -87,9 +87,10 @@ plugins/
 | `ai_tools` | `aiTools` | array | 否 | `[]` | 暴露给模型的工具列表，元素见 3.2。**JSON 字段名是 `ai_tools`** |
 | `ui_actions` | `uiActions` | array | 否 | `[]` | App 内面板动作列表，元素见 3.3。**JSON 字段名是 `ui_actions`** |
 | `permissions` | `permissions` | array | 否 | `[]` | 权限声明列表，元素见 3.4 与第 6 节 |
+| `config` | `config` | array | 否 | `[]` | 配置项声明，元素见 3.6。与 v1 `plugin.json` 的 `config` 同名同义 |
 | （无） | `dir` | `File` | — | `File(".")` | 运行时填充的包目录，不来自 JSON |
 
-字段名约定：JSON 一律使用 snake_case（`ai_tools`、`ui_actions`），Kotlin 模型使用 camelCase（`aiTools`、`uiActions`）。其余 11 个字段两种写法相同。写成 `aiTools` 不会被识别——解析器只读 `ai_tools`，该字段会被静默忽略。
+字段名约定：JSON 一律使用 snake_case（`ai_tools`、`ui_actions`），Kotlin 模型使用 camelCase（`aiTools`、`uiActions`）。其余 12 个字段两种写法相同。写成 `aiTools` 不会被识别——解析器只读 `ai_tools`，该字段会被静默忽略。
 
 顶层其余字段（`origin`、`capabilities`、`timeoutSec`）均不由清单提供：
 
@@ -170,6 +171,33 @@ plugins/
 | --- | --- | --- | --- | --- | --- |
 | `tag` | `tag` | string | **是** | 无 | 必须是第 6 节的枚举字符串；无法识别时该条被跳过并产生警告 |
 | `reason` | `reason` | string | 否 | `""` | 面向用户的理由文本，原样展示 |
+
+### 3.6 config 元素
+
+`config` 是包的配置项声明，与 v1 `plugin.json` 的 `config` 同一套字段、同一套语义。
+值不进清单：整包会被分发出去，Token 写进去等于公开发布。用户填的值只存在本机
+`PackagePrefs` 的 `pkg_cfg_<pkgId>__<NAME>`，运行时由 `PluginRunner` 注入成
+`BF_CFG_<NAME>` 环境变量交给脚本。
+
+| 字段 | 模型字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `name` | `name` | string | **是** | 无 | 环境变量名后缀，会被拼成 `BF_CFG_<name>`。`trim()` 后为空则跳过该条（无警告）；含 `[A-Za-z0-9_]` 以外的字符则跳过该条**并产生警告** |
+| `label` | `label` | string | 否 | 等于 `name` | 表单标签，空串回落 `name` |
+| `type` | `type` | string | 否 | `"text"` | 常量取值 `text` / `number` / `boolean` / `select`；读取层不做取值校验，空白时回落 `"text"` |
+| `default` | `default` | string | 否 | `""` | 默认值。本机没有存值时表单显示它 |
+| `required` | `required` | bool | 否 | `false` | 是否必填 |
+| `hint` | `hint` | string | 否 | `""` | 输入框下方的说明 |
+| `options` | `options` | array | 否 | `[]` | `type=select` 的候选值；读取时丢弃空字符串项 |
+
+`name` 的字符限制比 `params` 严一档，因为这一栏会拼进环境变量名：`BF_CFG_` 后面
+接一个 `-`、空格或中文字符，脚本里就永远读不到它。v1 解析用的是
+`Char.isLetterOrDigit()`，它对中文返回 true，于是「能存进 PackagePrefs、注入时被
+`PluginRunner.isEnvKey` 丢掉」——界面上一切正常，脚本里变量是空的。所以 v1
+`plugin.json` 与 v2 `manifest.json` 两条读取路径一律走 `isValidConfigKey`
+（`[A-Za-z0-9_]+`，与 `isEnvKey` 逐字一致），非法名字在解析期就跳过并记一条警告，
+让问题在导入时暴露。
+
+同名两项不去重：写进 `PackagePrefs` 是同一个 key，后写的赢，最终行为仍是「一项可配置」。
 
 ---
 
@@ -435,7 +463,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 - `runtime` 按清单读（`Runtime.parse(json.optString("runtime", ""))`），缺省 `ANDROID_SH`。这一栏在 v1 指令包上是真生效的：`PluginRunner` 按它选 `/system/bin/sh` 或容器。读取层不为它追加 `runtimeWarnings`——那句「尚未实现、实际仍按 android_sh 跑」对已生效的 v1 指令包是错的
 - 恒有一条迁移提示：「这是 v1 指令包，已按兼容模式导入；建议迁移到 manifest.json。」
 
-字段映射与 v1 `PluginManifest` 的差异：v1 有 `name` / `version` / `api` / `author` / `description` / `commands` / `dir`，全部有对应字段；`runtime` 也从清单读进对应字段；v1 的 `config`（KV 配置表单）在 `PackageSpec` 上没有对应字段，迁移后不保留；v1 解析时对 `timeout` 直接 `coerceIn(1, 120)`，v2 读取层保存原值并在 `timeoutSec` 计算属性里钳制，因此**经 v2 读取后 `PackageCommand.timeout` 可能是 0 或 999，而生效值仍是 1..120**。
+字段映射与 v1 `PluginManifest` 的差异：v1 有 `name` / `version` / `api` / `author` / `description` / `commands` / `dir`，全部有对应字段；`runtime` 也从清单读进对应字段；v1 的 `config`（KV 配置表单）读进 `PackageSpec.config`，与 v2 同一套字段（见 3.6），迁移后保留；v1 解析时对 `timeout` 直接 `coerceIn(1, 120)`，v2 读取层保存原值并在 `timeoutSec` 计算属性里钳制，因此**经 v2 读取后 `PackageCommand.timeout` 可能是 0 或 999，而生效值仍是 1..120**。
 
 ### 8.2 tool.json → 一条 ui_action
 

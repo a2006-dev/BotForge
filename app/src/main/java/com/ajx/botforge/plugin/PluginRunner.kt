@@ -3,6 +3,8 @@ package com.ajx.botforge.plugin
 import android.content.Context
 import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.pkg.PackageCommand
+import com.ajx.botforge.pkg.PackageUiAction
 import com.ajx.botforge.pkg.Runtime
 import com.ajx.botforge.term.HiddenExec
 import java.io.File
@@ -19,6 +21,10 @@ import java.util.concurrent.TimeUnit
  * 两种清单（v1 plugin.json、v2 manifest.json）的指令都走这里：分流看的是
  * [CommandHost.runtime] 而不是某一种清单对象，避免「v1 能按声明分流、v2 不能」
  * 这种同一字段两种行为的状态。环境变量、路径映射、失败文案也只有这一份。
+ *
+ * v2 `ui_actions`（App 内面板动作）同样走这份代码，见 [runUiAction]：一条面板动作
+ * 与一条指令的差别只有「没有指令名、有表单字段、有 label」，为此另写一个执行器
+ * 意味着分流、超时、路径映射、失败文案都要维护第二遍。
  *
  * ## 为什么不自己拼 proot 命令行
  *
@@ -53,17 +59,70 @@ object PluginRunner {
      */
     fun run(cmd: PluginCommand, args: List<String>, context: Context? = null): Result {
         val host = PluginRegistry.hostOf(cmd) ?: return Result(false, "插件未加载")
-        val script = File(host.dir, cmd.entry)
+        return execute(host, cmd.command, cmd.entry, cmd.timeout, args, emptyList(), context)
+    }
 
-        if (!script.exists()) return Result(false, "入口脚本不存在：${cmd.entry}")
-        if (!script.isFile) return Result(false, "入口不是文件：${cmd.entry}")
+    /**
+     * 执行一条 v2 `ui_actions` 面板动作。
+     *
+     * 与 [run] 的唯一区别是参数形状：指令把参数按空格切成 `$1`、`$2`，面板动作
+     * 拿到的是「字段名 → 值」。其余（分流、超时、工作目录、BF_CFG_* 注入、
+     * 输出截断、失败文案）全部走 [execute]，不复制一份——这条链路上任何一处
+     * 分叉都会变成「指令能跑、面板动作不能」这种只在某个包上复现的差异。
+     *
+     * `host` 由调用方给，而不是在这里按 id 反查 [PluginRegistry]：面板动作不进
+     * 指令索引（它没有指令名，也没有 QQ 触发场景），索引里本来就查不到它。
+     * 构造 host 用的是 [PackageCommandBridge.hostFor]，与 `commands` 同一个来源，
+     * 因此 runtime 不会出现「面板动作一份、指令另一份」。
+     *
+     * 超时在这里钳到 1..120：模型层存的是清单原值（可能是 0 或 9999 这种笔误），
+     * 钳制属于执行层策略，与指令共用 [PackageCommand] 的边界，不再写第二组数字。
+     * 指令那条路径不钳：v1 `plugin.json` 的 timeout 在解析时已经钳过，
+     * 这里再钳一次等于给一条已经生效的链路加了一层看不见的行为变化。
+     */
+    fun runUiAction(
+        host: CommandHost,
+        action: PackageUiAction,
+        values: Map<String, String>,
+        context: Context? = null
+    ): Result = execute(
+        host = host,
+        tag = action.id,
+        entry = action.entry,
+        timeoutSec = action.timeoutSec.coerceIn(
+            PackageCommand.MIN_TIMEOUT_SEC,
+            PackageCommand.MAX_TIMEOUT_SEC
+        ),
+        args = emptyList(),
+        paramValues = paramPairs(values),
+        context = context
+    )
+
+    /**
+     * 走同一条分流。
+     *
+     * @param tag 只用于日志与报错定位（指令名或面板动作 id）
+     * @param paramValues 面板动作的表单字段；指令传空表
+     */
+    private fun execute(
+        host: CommandHost,
+        tag: String,
+        entry: String,
+        timeoutSec: Int,
+        args: List<String>,
+        paramValues: List<Pair<String, String>>,
+        context: Context?
+    ): Result {
+        val script = File(host.dir, entry)
+        if (!script.exists()) return Result(false, "入口脚本不存在：$entry")
+        if (!script.isFile) return Result(false, "入口不是文件：$entry")
 
         // 这里是「声明」与「生效」之间唯一的分叉点：包写 proot 就走容器，
         // 其余（包括没写这一栏的老包）维持原行为。
         if (host.runtime == Runtime.PROOT) {
-            return runInProot(context, host, cmd, script, args)
+            return runInProot(context, host, timeoutSec, script, args, paramValues)
         }
-        return runWithSystemSh(host, cmd, script, args)
+        return runWithSystemSh(host, tag, timeoutSec, script, args, paramValues)
     }
 
     // ------------------------------------------------------------ android_sh
@@ -71,9 +130,11 @@ object PluginRunner {
     /** 原来的执行路径：/system/bin/sh <script> <args>，不经容器。 */
     private fun runWithSystemSh(
         host: CommandHost,
-        cmd: PluginCommand,
+        tag: String,
+        timeoutSec: Int,
         script: File,
-        args: List<String>
+        args: List<String>,
+        paramValues: List<Pair<String, String>>
     ): Result {
         var proc: Process? = null
         return try {
@@ -82,7 +143,7 @@ object PluginRunner {
             pb.redirectErrorStream(true)
             // 工作目录限定在包自己的目录，减少误伤范围。
             // 环境变量与 proot 分支同源，保证两个环境里脚本看到的东西一致。
-            for ((k, v) in envPairs(host, args, host.dir.absolutePath)) {
+            for ((k, v) in envPairs(host, args, paramValues, host.dir.absolutePath)) {
                 pb.environment()[k] = v
             }
 
@@ -109,11 +170,11 @@ object PluginRunner {
             reader.isDaemon = true
             reader.start()
 
-            val finished = proc.waitFor(cmd.timeout.toLong(), TimeUnit.SECONDS)
+            val finished = proc.waitFor(timeoutSec.toLong(), TimeUnit.SECONDS)
             if (!finished) {
                 proc.destroyForcibly()
                 reader.join(500)
-                return Result(false, "执行超时（${cmd.timeout}s），已终止")
+                return Result(false, "执行超时（${timeoutSec}s），已终止")
             }
 
             reader.join(1000)
@@ -122,7 +183,7 @@ object PluginRunner {
 
             if (exit == 0) Result(true, body) else Result(false, "退出码 $exit\n$body")
         } catch (e: Exception) {
-            Logger.w("Plugin", "执行失败 ${cmd.command}: ${e.message}")
+            Logger.w("Plugin", "执行失败 $tag: ${e.message}")
             Result(false, "执行出错：${e.message}")
         } finally {
             try { proc?.destroy() } catch (_: Exception) {}
@@ -145,9 +206,10 @@ object PluginRunner {
     private fun runInProot(
         context: Context?,
         host: CommandHost,
-        cmd: PluginCommand,
+        timeoutSec: Int,
         script: File,
-        args: List<String>
+        args: List<String>,
+        paramValues: List<Pair<String, String>>
     ): Result {
         if (context == null) {
             // 不静默回落到 sh：那会让作者以为 python/curl 可用，然后在
@@ -165,7 +227,7 @@ object PluginRunner {
         val guestScript = containerPath(ctx, script)
 
         val command = buildString {
-            for ((k, v) in envPairs(host, args, guestDir)) {
+            for ((k, v) in envPairs(host, args, paramValues, guestDir)) {
                 append("export ").append(k).append('=').append(shellQuote(v)).append('\n')
             }
             append("bash ").append(shellQuote(guestScript))
@@ -178,7 +240,7 @@ object PluginRunner {
         val r = HiddenExec.run(
             ctx,
             command,
-            timeoutSec = cmd.timeout.toLong(),
+            timeoutSec = timeoutSec.toLong(),
             // 工作目录也要是容器内路径：HiddenExec 把 workdir 拼成
             // `cd '<workdir>'` 交容器 bash 展开，宿主路径在那儿不存在。
             workdir = guestDir
@@ -201,7 +263,7 @@ object PluginRunner {
         }
         // 不能用 android_sh 分支那句「已终止」：HiddenExec 超时只是放弃等待，
         // 容器里的进程还在跑（它自己的 error 里会说清楚）。照抄会让人以为杀干净了。
-        if (r.timedOut) return Result(false, "执行超时（${cmd.timeout}s）\n$detail")
+        if (r.timedOut) return Result(false, "执行超时（${timeoutSec}s）\n$detail")
         return Result(false, "退出码 ${r.exitCode}\n$detail")
     }
 
@@ -235,12 +297,22 @@ object PluginRunner {
     private fun envPairs(
         host: CommandHost,
         args: List<String>,
+        paramValues: List<Pair<String, String>>,
         pluginDirPath: String
     ): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>(4)
+        val out = ArrayList<Pair<String, String>>(4 + paramValues.size)
         out.add("BF_PLUGIN_DIR" to pluginDirPath)
         out.add("BF_PLUGIN_ID" to host.id)
         out.add("BF_ARGS" to args.joinToString(" "))
+        // 面板动作的表单字段：BF_PARAM_<name>，与 v1 tools/ToolPackage 的注入名
+        // 完全一致。v1 tool.json 迁移过来的那条 ui_action，脚本里写的就是这个名，
+        // 换一套名字等于让老脚本在迁移后全部读不到参数。
+        for ((rawKey, v) in paramValues) {
+            // 与下面 BF_CFG_* 同一个理由：KEY 会被拼进 `export K='v'`，
+            // 带空格或引号就能拼出另一条命令。清单侧校验过，但这里再挡一次。
+            if (!isEnvKey(rawKey)) continue
+            out.add("BF_PARAM_$rawKey" to v)
+        }
         for ((k, v) in PackagePrefs.packageConfig(host.id)) {
             // KEY 会拼进 `export K='v'`：带空格或引号就会拼出另一条命令。
             // 清单侧已经校验过，这里再挡一次，因为 PackagePrefs 的存储
@@ -249,6 +321,12 @@ object PluginRunner {
             out.add("BF_CFG_$k" to v)
         }
         return out
+    }
+
+    /** 表单取值 → 注入序列。只做「按声明顺序排好」，合法性判断在 [envPairs] 里。 */
+    private fun paramPairs(values: Map<String, String>): List<Pair<String, String>> {
+        if (values.isEmpty()) return emptyList()
+        return values.entries.map { it.key to it.value }
     }
 
     /** [A-Za-z0-9_]+ 且非空 */
