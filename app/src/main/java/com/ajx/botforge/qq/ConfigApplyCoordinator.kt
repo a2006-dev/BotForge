@@ -41,11 +41,12 @@ object ConfigApplyCoordinator {
             return ApplyResult(false, false, Txt.APPLY_REASON_SERVICE_IDLE)
         }
         val loaded = Config.loadBotsResult()
-        if (loaded is LoadResult.Failure) {
-            Logger.e("Apply", loaded.error)
+        if (loaded !is LoadResult.Success) {
+            val failure = loaded as LoadResult.Failure
+            Logger.e("Apply", failure.error)
             return ApplyResult(false, BotManager.isRunning(botId), Txt.APPLY_REASON_UNREADABLE)
         }
-        val cfg = loaded.data.firstOrNull { it.id == botId }
+        val cfg = (loaded as LoadResult.Success).data.firstOrNull { it.id == botId }
         if (cfg == null) {
             BotManager.stopOne(botId)
             Logger.i("Apply", Txt.APPLY_REASON_DELETED + " " + botId)

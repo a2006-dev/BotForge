@@ -1028,7 +1028,7 @@ object Txt {
 
     const val GROUP_MEMBERSHIP_LEFT_LABEL = "机器人已离开"
 
-    const val GROUP_MEMBERSHIP_LEFT_WARN = "机器人已被移出该群。群配置与备注保留，但该群的消息不再响应；"
+    const val GROUP_MEMBERSHIP_LEFT_WARN = "机器人已被移出该群。群配置与备注保留，但该群的消息不再响应；" +
         "机器人重新被拉入后自动恢复。"
 
     const val GROUP_SOURCE_ADD_ROBOT = "拉入事件"

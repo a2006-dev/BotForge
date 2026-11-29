@@ -43,11 +43,12 @@ object BotManager {
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
         val loaded = Config.loadBotsResult()
-        if (loaded is LoadResult.Failure) {
-            Logger.e("Manager", loaded.error)
+        if (loaded !is LoadResult.Success) {
+            val failure = loaded as LoadResult.Failure
+            Logger.e("Manager", failure.error)
             return
         }
-        val bots = loaded.data.filter { runnable(it) }
+        val bots = (loaded as LoadResult.Success).data.filter { runnable(it) }
         if (bots.isEmpty()) {
             Logger.w("Manager", "没有可用的 Bot 配置，请先在界面添加")
             return
