@@ -1,5 +1,9 @@
 package com.ajx.botforge.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,24 +20,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.ai.tool.PackageRegistry
+import com.ajx.botforge.plugin.BfpackImporter
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.components.AppCard
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.ListRow
 import com.ajx.botforge.ui.components.LoadingState
+import com.ajx.botforge.ui.components.PackageImportSheet
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.RowDivider
 import com.ajx.botforge.ui.components.RowGroup
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.components.SnackBar
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.text.Txt
@@ -41,12 +54,16 @@ import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 扩展中心（只读总览 + 两个管理页入口）。
+ * 扩展中心（只读总览 + 两个管理页入口 + 本地导入扩展包）。
  *
  * 这一页只回答一件事：「这台机器人身上挂了哪些扩展」。
  *
@@ -56,8 +73,10 @@ import kotlinx.coroutines.withContext
  *  2. 工具包（[PackageRegistry]）—— 交给模型直接调用的函数，按
  *     ALLOW / ASK / DENY 分档管控。模型可以自己决定调用。
  *
- * 本页没有任何开关：改插件在文件系统里，开关包与逐工具改权限在工具包管理页。
- * 只看不动，才能让「看一眼现在挂什么」这个动作零误触风险。
+ * 本页唯一的写入口是顶栏的「导入」：链路与插件页完全一致，
+ * 选 `.bfpack` → 预览清单 → L3 风险确认 → [BfpackImporter.commit] 落盘，
+ * 落盘后重载 [PluginRegistry] 并重新读取本页快照。
+ * 其它开关一律不在这里：改插件在文件系统里，开关包与逐工具改权限在工具包管理页。
  *
  * 数据全部来自只读 API（[BuiltinTools.ensureRegistered]、[PluginRegistry.all]、
  * [PackageRegistry.all]、[PackageRegistry.isEnabled]），背后是插件目录读盘与
@@ -77,15 +96,98 @@ fun ExtensionHubScreen(
     onOpenDetail: (String) -> Unit = {}
 ) {
     val c = botColors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var loading by remember { mutableStateOf(true) }
     var snapshot by remember { mutableStateOf(HubSnapshot.EMPTY) }
 
-    // 进入页面读一次。不监听插件目录、不做跨页同步：
-    // 用户在管理页改完回来时重建本页即可拿到最新事实。
-    LaunchedEffect(Unit) {
-        loading = true
+    // 刷新信号：进页面读一次，导入结束（无论成败）再自增一次。
+    // 用计数而不是布尔，连着导入两次也能各自触发一次重新读盘。
+    var reloadTick by remember { mutableIntStateOf(0) }
+
+    // 预览中的包：预览弹窗打开时非空
+    var previewing by remember { mutableStateOf<BfpackImporter.Preview?>(null) }
+    // 待落盘的临时文件 + 用户在预览页看到的 id
+    var pending by remember { mutableStateOf<HubPendingImport?>(null) }
+    // 非空时显示 L3 确认面板
+    var riskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
+    // 读盘 / 落盘期间禁止再次点导入
+    var busy by remember { mutableStateOf(false) }
+    // 一次性结果提示；成功走 Success，失败走 Danger
+    var notice by remember { mutableStateOf<Pair<String, StatusTone>?>(null) }
+
+    LaunchedEffect(reloadTick) {
+        // 只有首次进页面显示加载态；导入后的刷新保留旧快照直到新数据到手，
+        // 否则每次导入完成都会先闪一下「读取中」再跳回列表。
+        if (reloadTick == 0) loading = true
         snapshot = withContext(Dispatchers.IO) { loadHub() }
         loading = false
+    }
+
+    // MIME 过滤故意放宽：不同文件管理器对 .bfpack 的判定不一致，
+    // 常见是 application/octet-stream，也有报 application/zip 的，
+    // 个别报 application/x-zip-compressed 甚至 text/plain。
+    // 全是压缩包的合法 MIME 却选不了，等于功能不可用，
+    // 所以末尾兜一个通配符，真正的校验放在 preview() 里做完。
+    val pickLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                notice = null
+
+                var copyError: String? = null
+                val pack: File? = try {
+                    withContext(Dispatchers.IO) { copyPackToCache(ctx, uri) }
+                } catch (e: Exception) {
+                    copyError = "读取所选文件失败：" + (e.message ?: e.javaClass.simpleName)
+                    null
+                }
+
+                if (pack == null) {
+                    busy = false
+                    notice = (copyError ?: "读取所选文件失败。") to StatusTone.Danger
+                    return@launch
+                }
+
+                val root = PluginRegistry.rootDir()
+                val rootError = "插件目录不可用，无法导入。"
+
+                // preview() 对非法 zip 是抛异常而不是返回 blockReason
+                // （路径穿越抛 SecurityException、体积超限抛 IllegalStateException），
+                // 这里把异常文案带出来，否则用户只看到一句「解析失败」，
+                // 根本不知道是包坏了还是 App 版本太老。
+                var previewError: String? = null
+                val preview = if (root == null) {
+                    null
+                } else {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            BfpackImporter.preview(pack, root)
+                        } catch (e: Exception) {
+                            previewError = e.message ?: e.javaClass.simpleName
+                            null
+                        }
+                    }
+                }
+
+                busy = false
+                if (root == null || preview == null) {
+                    runCatching { pack.delete() }
+                    val reason = if (root == null) {
+                        rootError
+                    } else {
+                        "解析扩展包失败：" + (previewError ?: "该文件可能不是有效的 .bfpack。")
+                    }
+                    notice = reason to StatusTone.Danger
+                } else {
+                    pending = HubPendingImport(pack, preview.id)
+                    previewing = preview
+                }
+            }
+        }
     }
 
     Column(
@@ -96,8 +198,29 @@ fun ExtensionHubScreen(
         PageTopBar(
             title = Txt.EXT_TITLE,
             subtitle = Txt.EXT_SUBTITLE,
-            onBack = onBack
+            onBack = onBack,
+            actions = {
+                SmallButton(
+                    text = if (busy) "读取中" else Txt.SET_ACTION_IMPORT,
+                    enabled = !busy,
+                    onClick = {
+                        notice = null
+                        pickLauncher.launch(
+                            arrayOf("application/zip", "application/octet-stream", "*/*")
+                        )
+                    }
+                )
+            }
         )
+
+        val shownNotice = notice
+        if (shownNotice != null) {
+            SnackBar(
+                message = shownNotice.first,
+                tone = shownNotice.second,
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -131,6 +254,182 @@ fun ExtensionHubScreen(
             }
         }
     }
+
+    // 预览弹窗。blockReason 非空时只显示原因与关闭，没有安装入口。
+    val shownPreview = previewing
+    if (shownPreview != null) {
+        PackageImportSheet(
+            preview = shownPreview,
+            onInstall = {
+                val ready = pending
+                if (ready == null) {
+                    previewing = null
+                    notice = "临时文件已丢失，请重新选择文件。" to StatusTone.Danger
+                } else {
+                    riskSpec = RiskConfirmSpec(
+                        level = RiskLevel.L3,
+                        action = "安装扩展包 " + shownPreview.id,
+                        consequence = "把 " + shownPreview.id + " v" + shownPreview.version +
+                            " 写入插件目录并立即重新加载。若已存在同 id 的包会被整体替换，" +
+                            "原目录内容不保留。",
+                        confirmWord = shownPreview.id,
+                        facts = previewFacts(shownPreview)
+                    )
+                    // 同一个点击里把预览置空、把确认面板置上：两次状态写入在同一帧合并，
+                    // 重绘后只剩一层弹窗，不会出现两层 Dialog 叠着抢返回键。
+                    previewing = null
+                }
+            },
+            onDismiss = {
+                previewing = null
+                val abandoned = pending
+                pending = null
+                if (abandoned != null) runCatching { abandoned.pack.delete() }
+            }
+        )
+    }
+
+    // L3 风险确认：confirmWord 是包 id，用户必须完整输入一遍才能点确认。
+    val spec = riskSpec
+    if (spec != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                riskSpec = null
+                val ready = pending
+                pending = null
+                if (ready != null) {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val root = PluginRegistry.rootDir()
+                            val reason: String? = if (root == null) {
+                                "插件目录不可用，无法写入。"
+                            } else {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        BfpackImporter.commit(ready.pack, root, ready.expectedId)
+                                    }
+                                } catch (e: Exception) {
+                                    "写入扩展包失败：" + (e.message ?: e.javaClass.simpleName)
+                                }
+                            }
+
+                            if (reason == null) {
+                                // reload() 要读磁盘，不能留在主线程；快照由下面自增的
+                                // reloadTick 触发 LaunchedEffect 重新 loadHub() 拿到。
+                                withContext(Dispatchers.IO) {
+                                    runCatching { PluginRegistry.reload() }
+                                }
+                                notice = ("已安装 " + ready.expectedId + "。") to StatusTone.Success
+                            } else {
+                                notice = reason to StatusTone.Danger
+                            }
+                        } finally {
+                            // 成功失败都要清掉缓存里的临时包，否则每导入一次就多留一份副本
+                            runCatching { ready.pack.delete() }
+                            busy = false
+                            // 成败都重跑一次快照：失败也可能在磁盘上留下了半成品，
+                            // 让用户不离开本页就能看到真实状态。
+                            reloadTick++
+                        }
+                    }
+                }
+            },
+            onDismiss = {
+                riskSpec = null
+                val abandoned = pending
+                pending = null
+                if (abandoned != null) runCatching { abandoned.pack.delete() }
+            }
+        )
+    }
+}
+
+/**
+ * 待落盘的导入任务。
+ *
+ * 预览页看到的 [expectedId] 与临时包 [pack] 必须一起带走：
+ * 分成两个状态变量存，会在「预览 A、确认 B」的时序下错位，
+ * 而错位的后果是 [BfpackImporter.commit] 的防替换校验失去意义。
+ */
+private data class HubPendingImport(val pack: File, val expectedId: String)
+
+/**
+ * 把 SAF 给的 Uri 复制到 cacheDir，返回临时文件。
+ *
+ * 调用方必须放在 IO 线程：这里同步读完整份输入流，
+ * 包可能有几百 KB 到几十 MB，在主线程做就是一次 ANR 抽奖。
+ *
+ * 用 cacheDir 而不是 filesDir：系统能自行回收，
+ * 导入结束立刻删除只是尽快还空间，不是唯一的兜底。
+ */
+private fun copyPackToCache(context: Context, uri: Uri): File {
+    val target = File(context.cacheDir, "import_" + System.currentTimeMillis() + ".bfpack")
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IOException("contentResolver 无法打开所选文件")
+    input.use { ins ->
+        FileOutputStream(target).use { out ->
+            ins.copyTo(out, 8192)
+        }
+    }
+    return target
+}
+
+/**
+ * L3 确认面板里的事实清单。
+ *
+ * 权限排在指令之后、警告之前：它们是「装之前该知道」的核心信息，
+ * 若全塞进 consequence 一句话里会被读成背景噪音。
+ */
+private fun previewFacts(p: BfpackImporter.Preview): List<String> {
+    val facts = ArrayList<String>()
+    facts.add("标识 " + p.id + "，版本 " + p.version + "，协议 v" + p.api)
+    facts.add("解压后 " + formatBytes(p.totalBytes) + "，共 " + p.fileCount + " 个文件")
+    facts.add("运行时 " + p.runtime)
+
+    if (p.commands.isNotEmpty()) {
+        facts.add("覆盖指令 " + p.commands.size + " 条：" + joinAsSlash(p.commands))
+    }
+    if (p.apiTools.isNotEmpty()) {
+        facts.add("暴露 AI 工具 " + p.apiTools.size + " 个：" + p.apiTools.joinToString("、"))
+    }
+    if (p.uiActions.isNotEmpty()) {
+        facts.add("面板动作 " + p.uiActions.size + " 个：" + p.uiActions.joinToString("、"))
+    }
+
+    if (p.permissions.isEmpty()) {
+        facts.add("未声明任何权限")
+    } else {
+        facts.add("声明权限 " + p.permissions.size + " 项：")
+        facts.addAll(p.permissions)
+    }
+
+    if (p.warnings.isNotEmpty()) {
+        facts.add("导入前提示 " + p.warnings.size + " 条：")
+        facts.addAll(p.warnings)
+    }
+    return facts
+}
+
+/** 指令名在 UI 里一律带斜杠前缀，与 /help 的展示保持一致。 */
+private fun joinAsSlash(list: List<String>): String =
+    list.joinToString("、") { "/" + it }
+
+/**
+ * 解压体积给人看：MB 保留一位小数，KB 取整，B 原样。
+ *
+ * 固定 [Locale.US]：某些区域设置会把小数点写成逗号，
+ * 而「3.2 MB」在中文界面里没有歧义。
+ */
+private fun formatBytes(bytes: Long): String {
+    if (bytes >= 1024L * 1024L) {
+        return String.format(Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
+    }
+    if (bytes >= 1024L) {
+        return (bytes / 1024L).toString() + " KB"
+    }
+    return bytes.toString() + " B"
 }
 
 /** 概览卡：一行说清三条渠道各有多少东西。 */
@@ -183,7 +482,7 @@ private fun PluginSection(
         )
     } else {
         RowGroup {
-            // 用 for 而不是 forEach：循环体里直接调 Composable。
+            // 用 for 循环而不是批量迭代：循环体里直接调 Composable。
             for (index in plugins.indices) {
                 if (index > 0) RowDivider()
                 val plugin = plugins[index]

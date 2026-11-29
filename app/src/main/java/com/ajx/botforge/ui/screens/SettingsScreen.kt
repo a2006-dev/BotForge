@@ -79,6 +79,12 @@ fun SettingsScreen(
     onOpenCapabilities: () -> Unit = {},
     onOpenAuditLog: () -> Unit = {},
     onOpenExtensions: () -> Unit = {},
+    // 原本只能从首页 QuickLinks 进入的四个二级页，现由本页能力分组承接。
+    // 默认空 lambda：本页可能被预览或测试直接调用，缺省时点击无反应而不是编译失败。
+    onOpenPersonas: () -> Unit = {},
+    onOpenModels: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
     // 导出/导入的宿主接管钩子。传 null（默认）时本页用自带实现，
     // 因此 AppNavHost 不需要改动也能用；宿主想自己接分享面板时再传。
     onExportConfig: (() -> Unit)? = null,
@@ -261,6 +267,36 @@ fun SettingsScreen(
                     desc = Txt.EXT_ENTRY_DESC,
                     action = Txt.EXT_ENTRY_ACTION,
                     onClick = onOpenExtensions
+                )
+                SettingDivider()
+                // 首页原来的「快捷入口」并到这里：人设 / 模型 / 工具集 / 权限。
+                // 它们不是开关，是纯入口，所以用 ActionRow 而不是 SwitchRow。
+                ActionRow(
+                    title = Txt.LINK_PERSONA,
+                    desc = Txt.LINK_PERSONA_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenPersonas
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.LINK_MODEL,
+                    desc = Txt.LINK_MODEL_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenModels
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.LINK_TOOLS,
+                    desc = Txt.LINK_TOOLS_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenTools
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.LINK_PERMISSIONS,
+                    desc = Txt.LINK_PERMISSIONS_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenPermissions
                 )
                 SettingDivider()
                 SwitchRow(

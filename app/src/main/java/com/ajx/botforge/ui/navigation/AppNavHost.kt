@@ -70,13 +70,9 @@ fun AppNavHost(
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onOpenBots = { navController.navigate(Routes.BOTS) },
-                    onOpenPersonas = { navController.navigate(Routes.PERSONAS) },
                     onOpenModels = { navController.navigate(Routes.MODELS) },
                     onOpenLogs = { navController.navigate(Routes.LOGS) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                    onOpenPlugins = { navController.navigate(Routes.PLUGINS) },
-                    onOpenTerminal = { navController.navigate(Routes.TERMINAL) },
-                    onOpenTools = { navController.navigate(Routes.TOOLS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onToggleService = onToggleService,
@@ -189,6 +185,11 @@ fun AppNavHost(
                     onOpenTestChat = { navController.navigate(Routes.TEST_CHAT) },
                     onOpenMemory = { navController.navigate(Routes.MEMORY) },
                     onOpenExtensions = { navController.navigate(Routes.EXTENSIONS) },
+                    // QuickLinks 移除后，原本只能从首页进入的几个二级页改由设置页承接。
+                    onOpenPersonas = { navController.navigate(Routes.PERSONAS) },
+                    onOpenModels = { navController.navigate(Routes.MODELS) },
+                    onOpenTools = { navController.navigate(Routes.TOOLS) },
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     // 设置页的「终端环境 → 配置/重装」跳这里。
                     // 之前漏传此参数，走的是默认空 lambda，点击毫无反应。
                     onOpenTerminal = { navController.navigate(Routes.TERMINAL) }

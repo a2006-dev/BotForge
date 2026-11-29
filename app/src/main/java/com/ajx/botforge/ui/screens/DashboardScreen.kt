@@ -87,13 +87,9 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     onOpenBots: () -> Unit,
-    onOpenPersonas: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenPlugins: () -> Unit,
-    onOpenTerminal: () -> Unit,
-    onOpenTools: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenPermissions: () -> Unit,
     onToggleService: () -> Unit,
@@ -291,20 +287,9 @@ fun DashboardScreen(
                 }
             }
 
-            // ---------- 快捷入口 ----------
-            item {
-                SectionHeader(Txt.MORE)
-                QuickLinks(
-                    onOpenPersonas = onOpenPersonas,
-                    onOpenModels = onOpenModels,
-                    onOpenPlugins = onOpenPlugins,
-                    onOpenTerminal = onOpenTerminal,
-                    onOpenTools = onOpenTools,
-                    onOpenPermissions = onOpenPermissions,
-                    onOpenAbout = onOpenAbout,
-                    onOpenSettings = onOpenSettings
-                )
-            }
+            // 页尾不再放「快捷入口」长列表：人设 / 模型 / 工具集 / 权限
+            // 已并入设置页的能力分组，其余入口由底部导航与顶栏「更多」承担。
+            // 首页只回答「现在什么状态、下一步做什么」，不再重复一张导航表。
         }
     }
 
@@ -659,80 +644,6 @@ private fun EventRow(line: Logger.Line, onClick: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
     }
-}
-
-@Composable
-private fun QuickLinks(
-    onOpenPersonas: () -> Unit,
-    onOpenModels: () -> Unit,
-    onOpenPlugins: () -> Unit,
-    onOpenTerminal: () -> Unit,
-    onOpenTools: () -> Unit,
-    onOpenPermissions: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val c = botColors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.bg2, RoundedCornerShape(Radius.lg))
-            .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.lg))
-    ) {
-        QuickRow(Txt.LINK_PERSONA, Txt.LINK_PERSONA_DESC, onOpenPersonas)
-        QuickDivider()
-        QuickRow(Txt.LINK_MODEL, Txt.LINK_MODEL_DESC, onOpenModels)
-        QuickDivider()
-        QuickRow(Txt.LINK_PLUGIN, Txt.LINK_PLUGIN_DESC, onOpenPlugins)
-        QuickDivider()
-        // 终端入口从主界面移除。
-        //
-        // 模型执行命令走的是 run_command 工具内部的隐藏执行器（HiddenExec）：
-        // 常驻 bash + 标记信封，全程不需要界面上那个交互式会话。
-        // 把终端摆在这里只会让人误以为「必须先去点启动会话，AI 才能跑命令」，
-        // 而两者其实完全独立，徒增困惑。
-        //
-        // TerminalScreen 与 Routes.TERMINAL 都保留，从设置页仍可进入，
-        // 供人工排查 rootfs / 环境变量问题。
-        QuickRow(Txt.LINK_TOOLS, Txt.LINK_TOOLS_DESC, onOpenTools)
-        QuickDivider()
-        QuickRow(Txt.LINK_PERMISSIONS, Txt.LINK_PERMISSIONS_DESC, onOpenPermissions)
-        QuickDivider()
-        QuickRow(Txt.LINK_ABOUT, Txt.LINK_ABOUT_DESC, onOpenAbout)
-        QuickDivider()
-        QuickRow(Txt.LINK_SETTINGS, Txt.LINK_SETTINGS_DESC, onOpenSettings)
-    }
-}
-
-@Composable
-private fun QuickRow(title: String, subtitle: String, onClick: () -> Unit) {
-    val c = botColors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = c.textHigh, fontSize = FontSize.body)
-            Spacer(Modifier.height(2.dp))
-            Text(text = subtitle, color = c.textLow, fontSize = FontSize.caption)
-        }
-        Text(text = "›", color = c.textLow, fontSize = FontSize.title)
-    }
-}
-
-@Composable
-private fun QuickDivider() {
-    val c = botColors
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = Spacing.lg)
-            .height(Sizes.hairline)
-            .background(c.line)
-    )
 }
 
 // ---------------------------------------------------------------- 文案
