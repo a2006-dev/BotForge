@@ -26,34 +26,17 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 状态语义
- *
- * 任务书 6.1 要求 StatusIndicator / StatusBadge。
- * 把「语义」和「颜色」拆开：枚举只回答「我在说哪种状态」，
- * 具体色值由当前调色板决定。
- *
- * 之前这里是 `Success(Success, SuccessGhost)`，直接吃 Color.kt 的编译期常量，
- * 于是切到浅色主题后徽标仍是深色方案的高亮绿，白底上几乎看不见。
- * 现在改成按 LocalBotColors 取值，亮暗两套各自成立。
- */
 enum class StatusTone {
-    /** 运行中 / 已连接 / 已启用 */
     Success,
 
-    /** 警告 / 待配置 / 部分运行 */
     Warning,
 
-    /** 错误 / 断开 / 危险 */
     Danger,
 
-    /** 空闲 / 未启用 / 未知 */
     Neutral,
 
-    /** 信息 / 处理中 */
     Info;
 
-    /** 主色：文字 / 圆点 / 描边 */
     val fg: Color
         @Composable
         @ReadOnlyComposable
@@ -68,7 +51,6 @@ enum class StatusTone {
             }
         }
 
-    /** 极低透明底：徽标背景 / 选中态 */
     val bg: Color
         @Composable
         @ReadOnlyComposable
@@ -84,11 +66,6 @@ enum class StatusTone {
         }
 }
 
-/**
- * 状态圆点
- *
- * 只表达颜色语义，不承担文字。配合 [StatusBadge] 或相邻文本使用。
- */
 @Composable
 fun StatusDot(
     tone: StatusTone,
@@ -102,12 +79,6 @@ fun StatusDot(
     )
 }
 
-/**
- * 状态胶囊标签
- *
- * 例：在线 / 已启用 / 已禁用
- * 低透明底 + 同色文字，视觉轻，不抢主内容。
- */
 @Composable
 fun StatusBadge(
     text: String,
@@ -128,11 +99,6 @@ fun StatusBadge(
     }
 }
 
-/**
- * 圆点 + 文字的一体化状态指示
- *
- * 用于「服务运行中」这类需要明确语义的地方。
- */
 @Composable
 fun StatusIndicator(
     text: String,
@@ -155,13 +121,6 @@ fun StatusIndicator(
     }
 }
 
-/**
- * 通用卡片容器
- *
- * 任务书 6.2 明确警告「不要把一切都做成 Card」。
- * 所以这里只提供最小能力：表面色 + 圆角 + 可选描边，不做阴影。
- * 深色下阴影不可见，浅色下也用描边区分层次，两套观感才一致。
- */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -183,12 +142,6 @@ fun AppCard(
     )
 }
 
-/**
- * 分区标题
- *
- * 用于 Settings、列表页的区块分隔。
- * 字小、色弱、字间距宽，起「分组」作用而不抢内容。
- */
 @Composable
 fun SectionHeader(
     text: String,

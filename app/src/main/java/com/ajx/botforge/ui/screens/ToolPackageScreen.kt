@@ -43,34 +43,11 @@ import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 工具包管理页。
- *
- * ## 这个页面的职责
- *
- * 它是 [ToolPermission.ASK] 语义能成立的前提。后台机器人没有可以点确认的界面，
- * 所以「需确认」的真实含义是「用户还没表态，先不给模型」。用户在这里把它改成
- * 「允许」，这个动作本身就是一次性、可追溯的确认。
- *
- * ## 为什么按包 + 按工具两层
- *
- * 只按包开关太粗：想用 system_command 的 am start，但不想让它能改系统设置，
- * 就需要单工具粒度。只按工具又太碎：7 个工具还好，搬到一百多个之后没法用。
- * 所以先按包分组，包内再逐工具调权限。
- *
- * ## 状态刷新
- *
- * 所有读写都直接打到 [PackageRegistry] / [PackagePrefs]（SharedPreferences），
- * 没有内存缓存层。改完立刻生效，下次 [BuiltinTools.all] 就是新的结果——
- * 不需要重启机器人，也不需要「保存」按钮。
- */
 @Composable
 fun ToolPackageScreen(onBack: () -> Unit) {
     val c = botColors
     var tick by remember { mutableIntStateOf(0) }
 
-    // 第一次进页面时确保内置包已注册（正常流程 App.onCreate 已经做过，
-    // 这里兜底是为了「清数据后直接进设置页」这种情况）。
     remember { BuiltinTools.ensureRegistered(); tick }
 
     val packages = remember(tick) { PackageRegistry.all() }
@@ -119,7 +96,6 @@ fun ToolPackageScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(Spacing.md))
         }
 
-        // 底部说明：把 ASK 的真实语义讲清楚，避免用户以为是 bug
         Text(
             text = Txt.PKG_ASK_NOTE,
             color = c.textLow,
@@ -145,7 +121,6 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                 .background(c.bg2, RoundedCornerShape(Radius.lg))
                 .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.lg))
         ) {
-            // 包级开关
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -183,7 +158,6 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
             }
 
             if (!enabled) {
-                // 包关闭时把工具列表折叠掉，避免误以为工具还在生效
                 SettingDivider()
                 Text(
                     text = String.format(Txt.PKG_DISABLED_NOTE_FMT, pkg.defs.size),
@@ -194,7 +168,6 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                 return@Column
             }
 
-            // 展开/收起工具级权限
             SettingDivider()
             Row(
                 modifier = Modifier
@@ -230,12 +203,6 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
     }
 }
 
-/**
- * 单个工具的权限行。
- *
- * 点一下在 ALLOW → ASK → DENY 之间循环，而不是弹三选一菜单：
- * 三档循环对这种高频微调更顺手，也少一次点击。
- */
 @Composable
 private fun ToolPermRow(pkg: ToolPackage, def: ToolDef, onChanged: () -> Unit) {
     val c = botColors
@@ -313,7 +280,6 @@ private fun SettingDivider() {
     )
 }
 
-/** 与 SettingsScreen 同款自绘开关，保持视觉一致 */
 @Composable
 private fun TrackSwitch(checked: Boolean) {
     val c = botColors

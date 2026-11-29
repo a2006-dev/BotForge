@@ -4,22 +4,6 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
-/**
- * 最小 tar 解析器（ustar + GNU longname + pax path）。
- *
- * ## 为什么自己写
- *
- * 只为解包 rootfs 引入 commons-compress 会多一个依赖。tar 的结构足够简单：
- * 每 512 字节一个头块，文件名在前 100 字节，大小是 12 字节八进制，
- * 类型标志在第 156 字节，链接名在第 157 字节。这里只覆盖 rootfs 里实际出现
- * 的类型：普通文件、目录、符号链接。
- *
- * ## 状态机
- *
- * 当前条目的状态只有两个量：`bodyLeft`（还没读的正文）与 `currentSize`
- * （声明长度）。[nextEntry] 入口先调 [finishEntry] 把上一条彻底消费干净，
- * 因此调用方无需关心 512 对齐。
- */
 internal class TarReader(private val input: InputStream) {
 
     private companion object {
@@ -83,7 +67,6 @@ internal class TarReader(private val input: InputStream) {
         }
     }
 
-    /** 把当前条目正文写入输出。目录与链接无正文，返回 0。 */
     fun copyBody(out: OutputStream): Long {
         var written = 0L
         val buf = ByteArray(32 * 1024)
@@ -97,19 +80,16 @@ internal class TarReader(private val input: InputStream) {
         return written
     }
 
-    /** 消费当前条目剩余正文与对齐填充。 */
     private fun finishEntry() {
         if (currentSize <= 0 && bodyLeft <= 0) return
         skipFully(bodyLeft)
         bodyLeft = 0
-        // 正文物理占用向上取整到 512，剩余部分为填充
         val consumed = currentSize
         val pad = (BLOCK - (consumed % BLOCK)) % BLOCK
         skipFully(pad)
         currentSize = 0
     }
 
-    /** 读取整段正文（用于扩展头）并立即消费填充。 */
     private fun readAllBody(size: Long): String {
         val out = ByteArrayOutputStream()
         var left = size
@@ -153,7 +133,6 @@ internal class TarReader(private val input: InputStream) {
     }
 
     private fun parseOctal(b: ByteArray, off: Int, len: Int): Long {
-        // GNU 对大文件使用 base-256 编码，首字节最高位为 1
         if (b[off].toInt() and 0x80 != 0) {
             var v = 0L
             for (i in 1 until len) v = (v shl 8) or (b[off + i].toLong() and 0xFF)

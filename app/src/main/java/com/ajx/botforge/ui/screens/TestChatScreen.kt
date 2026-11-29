@@ -63,19 +63,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 一次工具调用的可见记录。
- *
- * ## 为什么需要自己记
- *
- * [AgentLoop.RunResult] 只有 `usedTools: List<String>`，也就是「调过哪些工具名」；
- * [AgentLoop.run] 的 `onToolCall` 回调只带 `(name, args)`，拿不到结果，也拿不到耗时。
- * 而试聊页最需要看到的恰恰是结果和耗时。
- *
- * 因此本文件不改 AgentLoop 的公开签名，改用 [RecordingTool] 装饰 [Tool] 接口：
- * 工具仍由 AgentLoop 正常调度，只是多包一层，在 run() 前后取时间戳、
- * 把 [ToolResult] 抄一份进 [ToolSink]。这样 AgentLoop 的单测完全不受影响。
- */
 private data class ToolTrace(
     val seq: Int,
     val name: String,
@@ -87,7 +74,6 @@ private data class ToolTrace(
     val note: String
 )
 
-/** 试聊页的一条对话。ai 角色带工具轨迹与耗时。 */
 private data class ChatTurn(
     val role: String,
     val text: String,
@@ -97,7 +83,6 @@ private data class ChatTurn(
     val errorDetail: String? = null
 )
 
-/** AgentLoop.run 一次调用的产物，包含异常字符串（便于 UI 直接显示）。 */
 private data class SendOutcome(
     val reply: AgentLoop.RunResult?,
     val elapsedMs: Long,
@@ -105,12 +90,6 @@ private data class SendOutcome(
     val thrown: String?
 )
 
-/**
- * 线程安全的工具调用收集器。
- *
- * AgentLoop.run 全程同步阻塞，工具在调用方线程里执行，所以这里用
- * `@Synchronized` 保护即可，不需要协程同步原语。
- */
 private class ToolSink {
 
     private val items = ArrayList<ToolTrace>()
@@ -133,7 +112,6 @@ private class ToolSink {
         next += 1
     }
 
-    /** 取走并清空，保证每条轨迹只出现在一个气泡里。 */
     @Synchronized
     fun drain(): List<ToolTrace> {
         val out = items.toList()
@@ -142,13 +120,6 @@ private class ToolSink {
     }
 }
 
-/**
- * Tool 装饰器：只做记录，不改变任何执行语义。
- *
- * 注意 ASK 档工具在 [PackageRegistry.activeTools] 里已经被换成
- * ToolExecutor 的守卫对象，这里再包一层仍然拿原名字与原 schema，
- * 模型看到的调用方式不变。
- */
 private class RecordingTool(
     private val delegate: Tool,
     private val sink: ToolSink
@@ -157,6 +128,9 @@ private class RecordingTool(
     override val name: String get() = delegate.name
     override val description: String get() = delegate.description
     override val parameters: JSONObject get() = delegate.parameters
+
+    override val packageId: String? get() = delegate.packageId
+    override val auditsItself: Boolean get() = delegate.auditsItself
 
     override fun run(args: JSONObject): ToolResult {
         val argsJson = redactArgs(args)
@@ -171,7 +145,6 @@ private class RecordingTool(
     }
 }
 
-/** 判断这次到底是「真的执行了」「被 ASK 拦了」还是「执行了但失败」。 */
 private fun noteOf(result: ToolResult): String {
     if (result.success) return Txt.TEST_NOTE_OK
     val content = result.content
@@ -181,7 +154,6 @@ private fun noteOf(result: ToolResult): String {
     return Txt.TEST_NOTE_FAILED
 }
 
-/** 入参里这些关键词对应的值一律打码，避免密钥出现在截图里。 */
 private val SENSITIVE_KEYS = listOf(
     "key", "token", "secret", "password", "passwd", "authorization", "cookie", "credential"
 )
@@ -197,7 +169,6 @@ private fun redactArgs(args: JSONObject): String {
 }
 
 private fun redactObject(obj: JSONObject) {
-    // 先把 key 搬进临时列表再遍历：org.json 的 keys() 迭代器不允许边走边 put。
     val keyIter = obj.keys()
     val keyList = ArrayList<String>()
     while (keyIter.hasNext()) keyList.add(keyIter.next())
@@ -206,7 +177,6 @@ private fun redactObject(obj: JSONObject) {
             is JSONObject -> redactObject(value)
             is JSONArray -> redactArray(value)
             is String -> {
-                // 变量名不用 it，避免与下面 any{} 的隐式 it 混淆。
                 val lowerKey = key.lowercase()
                 val sensitive = SENSITIVE_KEYS.any { word -> lowerKey.contains(word) }
                 if (sensitive) obj.put(key, Txt.TEST_ARGS_REDACTED)
@@ -224,13 +194,6 @@ private fun redactArray(arr: JSONArray) {
     }
 }
 
-/**
- * 从日志环里捞出本次请求的失败线索。
- *
- * AgentLoop 的 HTTP 分支在非 2xx 时会写
- * `HTTP <code>: <响应前 300 字>`，这正是「HTTP 码 + 响应片段」。
- * 不改 AgentLoop 就拿到这条信息的最短路径就是读它自己的日志。
- */
 private fun lastHttpProblem(mark: Int): String? {
     val all = Logger.snapshot()
     val fresh = if (mark in 0..all.size) all.drop(mark) else all
@@ -257,37 +220,11 @@ private fun buildSystemPrompt(persona: Config.Persona?, useTools: Boolean): Stri
     return sb.toString()
 }
 
-/**
- * 应用内试聊页。
- *
- * ## 它解决什么问题
- *
- * 以前调工具出问题只能靠猜：QQ 里发一句、等回复、翻日志，看不到模型到底传了什么参数、
- * 工具返回了什么、慢在哪一步。这一页把整条链路摊开：选人设 + 模型 + 是否带工具，
- * 直接对话，每次回复下方可以展开完整的工具调用详情。
- *
- * ## 关于「会不会真的执行」
- *
- * 会。这是本页存在的意义——测试一个不执行的工具等于没测。所以：
- *  - 顶部常驻红色警示条，说明工具会真实作用于设备；
- *  - 开启工具需要点两次（第一次只是把按钮换成确认态），避免手滑；
- *  - 每条轨迹都标了「真实执行成功 / 失败 / 未执行（ASK 未授权）」。
- *
- * ## 会话与副作用（诚实说明）
- *
- *  - **不写 Memory**：历史只存在本页的内存列表里，不调用 `Memory.append`，
- *    退出页面即丢弃。所以试聊不会污染 QQ 那边的上下文。
- *  - **会写审计**：`AgentLoop.run` 内部在 finally 里调 `AuditStore.record`，
- *    每执行一个工具落一条审计（botId 固定为 `test_chat`，scene 为 `internal`）。
- *    这是 AgentLoop 的内部行为，不改它的签名就无法关闭；按 botId 可筛出试聊记录。
- *  - **会写运行日志**：Logger 的常规行为。
- */
 @Composable
 fun TestChatScreen(onBack: () -> Unit) {
     val c = botColors
     val scope = rememberCoroutineScope()
 
-    // 第一次进页面兜底注册内置包，正常流程 App.onCreate 已做过。
     remember { BuiltinTools.ensureRegistered(); 0 }
 
     val personas = remember { Config.loadPersonas() }
@@ -302,10 +239,8 @@ fun TestChatScreen(onBack: () -> Unit) {
     var turns by remember { mutableStateOf<List<ChatTurn>>(emptyList()) }
     var showPersonaPick by remember { mutableStateOf(false) }
     var showModelPick by remember { mutableStateOf(false) }
-    // 非空时显示风险确认面板：开启工具后模型会真实操作本机。
     var armSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
 
-    // 只存在内存里的临时会话，绝不落到 Memory。
     val history = remember { mutableStateListOf<AiEngine.Msg>() }
     val listState = rememberLazyListState()
 
@@ -438,7 +373,6 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
         )
 
-        // ---------------- 选择器 ----------------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -482,7 +416,6 @@ fun TestChatScreen(onBack: () -> Unit) {
             )
         }
 
-        // ---------------- 危险警示 ----------------
         if (toolsArmed || armPending) {
             Box(
                 modifier = Modifier
@@ -513,8 +446,6 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
         }
 
-        // anthropic 分支在 AgentLoop 里直接退回纯对话，这里必须说清楚，
-        // 否则用户会以为是工具没生效。
         if (toolsArmed && selectedModel?.type == "anthropic") {
             Text(
                 text = Txt.TEST_ANTHROPIC_NOTE,
@@ -524,7 +455,6 @@ fun TestChatScreen(onBack: () -> Unit) {
             )
         }
 
-        // ---------------- 对话流 ----------------
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (turns.isEmpty()) {
                 EmptyState(
@@ -551,7 +481,6 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
         }
 
-        // ---------------- 输入区 ----------------
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -585,8 +514,6 @@ fun TestChatScreen(onBack: () -> Unit) {
         }
     }
 
-    // ---------------- 风险确认 ----------------
-    // 第二次点击「工具：关」不再直接放行，先让用户看清影响面再确认。
     val armSpecNow = armSpec
     if (armSpecNow != null) {
         RiskConfirmSheet(
@@ -596,8 +523,6 @@ fun TestChatScreen(onBack: () -> Unit) {
                 toolsArmed = true
                 armPending = false
             },
-            // 取消后回到「未预备」状态，红色警示条同时撤掉，
-            // 否则会留下「再点一次确认」的提示却已经点过一次。
             onDismiss = {
                 armSpec = null
                 armPending = false
@@ -605,7 +530,6 @@ fun TestChatScreen(onBack: () -> Unit) {
         )
     }
 
-    // ---------------- 选择弹窗 ----------------
     if (showPersonaPick) {
         val options = listOf(Txt.TEST_PERSONA_NONE to Txt.TEST_PERSONA_NONE_DESC) +
             personas.map {

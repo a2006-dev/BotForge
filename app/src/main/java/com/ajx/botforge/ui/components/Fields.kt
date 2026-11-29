@@ -43,12 +43,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import com.ajx.botforge.ui.text.Txt
 
-/**
- * 表单字段：标签 + 输入框 + 可选说明
- *
- * 统一「标签在上、说明在下」的纵向结构，
- * 避免某些页面标签在左、某些在上的混乱。
- */
 @Composable
 fun FormField(
     label: String,
@@ -82,7 +76,6 @@ fun FormField(
             isError = error != null
         )
 
-        // 说明与错误互斥：有错就只显示错误，避免信息堆叠
         val hint = error ?: helper
         if (hint != null) {
             Text(
@@ -98,13 +91,6 @@ fun FormField(
     }
 }
 
-/**
- * 基础输入框
- *
- * 用 BasicTextField 自绘，而不是 Material OutlinedTextField——
- * M3 默认样式在深色下会有多余的容器色和过大的内边距，
- * 自绘能精确控制描边、聚焦态和高度。
- */
 @Composable
 fun AppTextField(
     value: String,
@@ -165,12 +151,6 @@ fun AppTextField(
     )
 }
 
-/**
- * 敏感字段输入框：默认打码，可切换显隐
- *
- * 任务书 4.4 明确要求「API Key 必须默认隐藏，提供显示/隐藏操作」。
- * AppSecret 同样处理。
- */
 @Composable
 fun PasswordField(
     label: String,
@@ -261,12 +241,6 @@ fun PasswordField(
     }
 }
 
-/**
- * 多行文本输入
- *
- * 给「人格 Prompt」这类长文本用：固定最小高度、左上对齐、
- * 内部可滚动，不撑破页面。
- */
 @Composable
 fun MultilineField(
     label: String,
@@ -354,9 +328,6 @@ fun MultilineField(
     }
 }
 
-/**
- * 搜索框
- */
 @Composable
 fun SearchField(
     value: String,

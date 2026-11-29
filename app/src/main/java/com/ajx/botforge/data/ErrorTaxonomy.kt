@@ -1,20 +1,7 @@
 package com.ajx.botforge.data
 
-/**
- * 异常分类与日志脱敏
- *
- * 任务书第四节：
- *   - 禁止把所有网络异常统一记为「读取超时或断开」
- *   - 至少区分 12 类
- *   - 每条日志要能定位到 Bot 名 / 连接代次 / 状态 / 异常类型 / 消息 / 重连次数
- *   - 密钥必须脱敏
- *
- * 分类原则：宁可细一点，也不要让「读超时」和「TLS 失败」在日志里长得一样，
- * 因为这两种故障的排查方向完全相反。
- */
 object ErrorTaxonomy {
 
-    /** 12 类异常标签 */
     enum class Kind(val label: String, val hint: String) {
         DNS("DNS 解析失败", "检查网络 / 代理是否正常"),
         CONNECT("TCP 建连失败", "端口被墙或服务端不可达"),
@@ -32,12 +19,6 @@ object ErrorTaxonomy {
         UNKNOWN("未知异常", "需要看堆栈定位")
     }
 
-    /**
-     * 把任意异常映射为分类
-     *
-     * 注意顺序：SocketTimeoutException 是 IOException 的子类，
-     * ConnectException 也是，所以必须先判具体的再判父类。
-     */
     fun classify(e: Throwable): Kind = when {
         e is java.net.UnknownHostException -> Kind.DNS
         e is java.net.NoRouteToHostException -> Kind.NETWORK
@@ -63,11 +44,6 @@ object ErrorTaxonomy {
         else -> Kind.UNKNOWN
     }
 
-    /**
-     * 生成一条可定位的日志正文
-     *
-     * 格式：[bot名·g代次] 状态=<状态> 类型=<分类> 消息=<msg> 重连=<n> 时间=<ts>
-     */
     fun describe(
         botName: String,
         generation: Long,
@@ -81,23 +57,21 @@ object ErrorTaxonomy {
             "消息=$msg 重连=$reconnectCount 提示=${kind.hint}"
     }
 
-    /** 截断异常消息，避免日志被长堆栈塞满 */
     fun brief(e: Throwable): String {
         val m = e.message ?: e.javaClass.simpleName
         return mask(m).take(160).replace("\n", " ")
     }
 
-    /** 密钥脱敏：任何看起来像 token / secret 的片段都打码 */
     fun mask(s: String): String {
         if (s.isEmpty()) return s
         var out = s
-        // QQBot xxxxxxxx / Bearer xxxxx
+
         out = Regex("(QQBot|Bearer)\\s+[A-Za-z0-9._\\-]{8,}")
             .replace(out) { m -> m.groupValues[1] + " ****" }
-        // access_token / clientSecret / appSecret 的 JSON 形态
+
         out = Regex("(\"(?:access_token|clientSecret|appSecret|token)\"\\s*:\\s*\")[^\"]{6,}")
             .replace(out) { m -> m.groupValues[1] + "****" }
-        // 裸的 32 位以上十六进制/字母数字串（AppSecret 就是这种形态）
+
         out = Regex("(?<![A-Za-z0-9])[A-Za-z0-9]{32,}(?![A-Za-z0-9])")
             .replace(out) { m ->
                 val v = m.value

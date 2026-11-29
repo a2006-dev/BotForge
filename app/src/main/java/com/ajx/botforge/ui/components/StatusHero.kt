@@ -38,23 +38,6 @@ import com.ajx.botforge.ui.theme.NumericStyle
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 首页状态主视觉（提示词 §6.1）
- *
- * 设计意图：首页第一屏必须在一秒内回答「现在正常吗」。
- * 因此这里不套卡片、不加边框，用 40sp 的状态文字直接压在背景上，
- * 让状态成为整页视觉重心；数值类信息降为第二层。
- *
- * 三块信息：
- *  1. 状态文字（大，取语义色）  + 呼吸点
- *  2. 一句话说明（次级色，解释上一条意味着什么）
- *  3. 两列指标：运行时长 / 最近消息 / 今日断线（由调用方决定传几列）
- *
- * @param status      语义状态，决定文字、色相与说明
- * @param subtitle    覆盖默认说明，传 null 用 [BotStatus.hint]
- * @param metrics     指标列表，最多渲染 3 个（多了会挤）
- * @param reduceMotion 系统是否要求减少动画；true 时不做呼吸动画
- */
 @Composable
 fun StatusHero(
     status: BotStatus,
@@ -66,10 +49,7 @@ fun StatusHero(
     val c = botColors
     Column(modifier = modifier.fillMaxWidth()) {
 
-        // ---------- 状态 + 呼吸点 ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 呼吸点：只对「活着」的状态做动画。
-            // 离线和已暂停是静止状态，让它们呼吸反而会误导用户以为在运行。
             val breathing = status == BotStatus.ONLINE ||
                 status == BotStatus.CONNECTING ||
                 status == BotStatus.RECONNECTING
@@ -90,7 +70,6 @@ fun StatusHero(
 
         Spacer(Modifier.height(Spacing.sm))
 
-        // ---------- 说明 ----------
         Text(
             text = subtitle ?: status.hint,
             color = c.textMid,
@@ -98,7 +77,6 @@ fun StatusHero(
             lineHeight = LineHeight.normal
         )
 
-        // ---------- 指标 ----------
         if (metrics.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xl))
             Row(
@@ -120,9 +98,6 @@ fun StatusHero(
                             fontSize = FontSize.bodyLarge,
                             lineHeight = LineHeight.normal,
                             fontWeight = FontWeight.SemiBold,
-                            // 数字等宽：秒数跳动时不会左右抖。
-                            // 注意 Material3 的 Text() 没有 fontFeatureSettings 参数，
-                            // 该属性只能挂在 TextStyle 上，因此这里必须走 style。
                             style = LocalTextStyle.current.copy(
                                 fontFeatureSettings = NumericStyle.tnum
                             ),
@@ -136,18 +111,8 @@ fun StatusHero(
     }
 }
 
-/** StatusHero 的一列指标 */
 data class HeroMetric(val label: String, val value: String)
 
-/**
- * 是否应减少动效（无障碍 / 开发者选项）
- *
- * 判定依据：`Settings.Global.ANIMATOR_DURATION_SCALE == 0` 表示用户关掉了动画。
- * 这是系统级的意图表达，所有自绘动画都应尊重它。
- *
- * 放在本文件而不是 theme 包，是因为只有需要做动画的组件才会用到，
- * 避免 theme 依赖 android.provider 这类平台 API。
- */
 @Composable
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
@@ -162,16 +127,6 @@ fun rememberReducedMotion(): Boolean {
     }
 }
 
-/**
- * 呼吸圆点
- *
- * 用 alpha 动画而不是 size 动画：size 变化会触发重新布局，
- * 每帧布局是列表滚动时的可见卡顿来源。
- *
- * 实现要点：`rememberInfiniteTransition` + 正反向循环，
- * 而不是 animateFloatAsState（后者需要 targetValue 变化才会动，
- * 恒定的 targetValue 会让动画完全静止——这是上一版的实际 bug）。
- */
 @Composable
 private fun BreathingDot(
     color: Color,
@@ -200,7 +155,6 @@ private fun BreathingDot(
     )
 }
 
-// ---------------------------------------------------------------- 预览
 
 @Preview(name = Txt.BOT_STATE_ONLINE, showBackground = true, backgroundColor = 0xFF151A22)
 @Composable

@@ -150,7 +150,6 @@ private fun BotCard(
 ) {
     val c = botColors
     AppCard {
-        // 第一层：名称 + 状态
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -177,7 +176,6 @@ private fun BotCard(
 
         Spacer(Modifier.height(Spacing.sm))
 
-        // 第二层：元信息 + 缺失警示
         val enabledGroups = bot.groups.count { it.enabled }
         Text(
             text = if (bot.groups.isEmpty()) Txt.BOT_NO_GROUP else
@@ -200,7 +198,6 @@ private fun BotCard(
 
         Spacer(Modifier.height(Spacing.md))
 
-        // 第三层：操作
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically

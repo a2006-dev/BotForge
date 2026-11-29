@@ -6,9 +6,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 日志落盘：按天切分，最多保留 7 个文件，单文件超 512KB 轮转。
- */
 object DiskLog {
 
     private val dir: File by lazy { File(App.instance.filesDir, "logs").apply { mkdirs() } }
@@ -19,7 +16,7 @@ object DiskLog {
 
     @Synchronized
     fun write(line: Logger.Line) {
-        // App 未初始化前（例如 Application 构造阶段）直接跳过，避免 lateinit 崩溃
+
         if (!runCatching { App.instance }.isSuccess) return
         runCatching {
             val f = File(dir, nameFmt.format(Date()) + ".log")

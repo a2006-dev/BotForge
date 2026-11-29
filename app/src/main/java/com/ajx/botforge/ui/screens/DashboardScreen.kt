@@ -70,20 +70,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 首页。
- *
- * 结构自上而下：
- *  1. 顶栏（品牌 + 更多入口）
- *  2. 状态 Hero（一句话说清「现在什么状态」+ 三个指标）
- *  3. 需要关注（只有真有问题时才出现，没问题就不占位）
- *  4. 主操作（启动 / 停止服务，一个页面只允许一个主按钮）
- *  5. 机器人卡片列表
- *  6. 最近事件
- *
- * 首次引导：当「没有任何机器人 且 从未完成引导」时，整页换成引导内容。
- * 引导一旦完成就写 onboarded 标记，即使之后删光机器人也不会再弹。
- */
 @Composable
 fun DashboardScreen(
     onOpenBots: () -> Unit,
@@ -99,20 +85,15 @@ fun DashboardScreen(
     val state by DashboardStore.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    // 首页是 DashboardStore 的唯一安装点。
-    // 用 DisposableEffect 而不是 LaunchedEffect：卸载时要摘掉监听器，
-    // 否则后台服务的日志推送会一直往一个已经销毁的 Store 里写。
     DisposableEffect(Unit) {
         DashboardStore.install()
-        onDispose { /* 保留 install 状态：离开首页不代表不要数据，其他 Tab 也在读 */ }
+        onDispose {  }
     }
 
-    // 静态数据（机器人数、模型数、日志条数）每次进入刷新一次。
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
     }
 
-    // 时长需要每秒走字，否则「运行 3 分钟」会一直卡在初始值。
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -121,14 +102,11 @@ fun DashboardScreen(
         }
     }
 
-    // 每 30 个 tick（30 秒）兜底刷一次连接快照，
-    // 防止极端情况下推送丢失导致首页定格。
     LaunchedEffect(tick) {
         if (tick > 0 && tick % 30 == 0) DashboardStore.refreshBots()
     }
 
     val showOnboarding = remember { Onboarding.shouldShow(com.ajx.botforge.App.instance) }
-    // 非空时显示风险确认面板：停服务会断开所有在线机器人。
     var stopSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
@@ -156,7 +134,6 @@ fun DashboardScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg)
         ) {
-            // ---------- 状态 Hero ----------
             item {
                 StatusHero(
                     status = state.status,
@@ -165,7 +142,6 @@ fun DashboardScreen(
                 )
             }
 
-            // ---------- 需要关注 ----------
             val issues = attentionIssues(state)
             if (issues.isNotEmpty()) {
                 item {
@@ -183,7 +159,6 @@ fun DashboardScreen(
                 }
             }
 
-            // ---------- 主操作 ----------
             item {
                 val running = state.serviceRunning
                 PrimaryButton(
@@ -210,7 +185,6 @@ fun DashboardScreen(
                 )
             }
 
-            // ---------- 机器人卡片 ----------
             item {
                 SectionHeader(
                     String.format(Txt.DASH_SECTION_BOTS_FMT, state.bots.size, state.summary.loaded)
@@ -250,7 +224,6 @@ fun DashboardScreen(
                 }
             }
 
-            // ---------- 授权状态 ----------
             item {
                 val hasOwner = remember(tick) { AuthStore.hasOwner }
                 val admins = remember(tick) { AuthStore.admins() }
@@ -262,7 +235,6 @@ fun DashboardScreen(
                 )
             }
 
-            // ---------- 最近事件 ----------
             item {
                 SectionHeader(Txt.DASH_SECTION_EVENTS)
             }
@@ -279,23 +251,14 @@ fun DashboardScreen(
                     )
                 }
             } else {
-                // key 必须唯一。原来用「时间+级别+文本」拼接，同一秒内
-                // 出现两条相同的日志（比如 QQ 鉴权失败每秒重试一次）就会
-                // 撞 key，Compose 直接抛 IllegalArgumentException 让 App 崩溃：
-                //   Key "...请求异常..." was already used.
-                // 这里改用列表下标，天然唯一；events 最多 6 条，下标稳定。
                 itemsIndexed(state.events, key = { index, _ -> index }) { _, line ->
                     EventRow(line = line, onClick = onOpenLogs)
                 }
             }
 
-            // 页尾不再放「快捷入口」长列表：人设 / 模型 / 工具集 / 权限
-            // 已并入设置页的能力分组，其余入口由底部导航与顶栏「更多」承担。
-            // 首页只回答「现在什么状态、下一步做什么」，不再重复一张导航表。
         }
     }
 
-    // 停止服务属于「影响正在跑的服务」，走 L2 轻确认。
     val spec = stopSpec
     if (spec != null) {
         RiskConfirmSheet(
@@ -309,18 +272,7 @@ fun DashboardScreen(
     }
 }
 
-// ---------------------------------------------------------------- 引导
 
-/**
- * 首次引导。
- *
- * 只讲三件事，不写长文：
- *  1. 你得有个 QQ 机器人（去开放平台建一个，拿 AppID/AppSecret）
- *  2. 你得配个模型（AI 才有脑子）
- *  3. 权限得给全（否则后台被杀）
- *
- * 引导不强制：右上角永远有「跳过」，跳过等同完成 —— 反复弹引导是最招人烦的设计。
- */
 @Composable
 private fun OnboardingContent(
     onOpenBots: () -> Unit,
@@ -443,7 +395,6 @@ private fun GuideStep(
     }
 }
 
-// ---------------------------------------------------------------- 卡片
 
 @Composable
 private fun EmptyBotCard(onAdd: () -> Unit, onPermissions: () -> Unit) {
@@ -554,12 +505,6 @@ private fun MiniStat(label: String, value: String) {
     }
 }
 
-/**
- * 授权状态卡片。
- *
- * 放在首页而不是只塞进设置页，是因为「有没有主人」直接决定机器人会不会
- * 被不认识的人用 `/绑定主人` 抢走 —— 这是需要用户第一眼看到的安全状态。
- */
 @Composable
 private fun AuthSummaryCard(
     hasOwner: Boolean,
@@ -648,7 +593,6 @@ private fun EventRow(line: Logger.Line, onClick: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- 文案
 
 private fun summaryLine(state: com.ajx.botforge.ui.data.DashboardState): String {
     val s = state.summary
@@ -725,7 +669,6 @@ private fun heartbeatText(intervalMs: Long, ackLatency: Long): String {
     return if (sb.isEmpty()) "—" else sb.toString()
 }
 
-/** 运行时长，形如「3 小时 12 分」。tick 只用于触发重组。 */
 private fun uptimeText(connectedAt: Long, tick: Int, override: Long = 0L): String {
     val ms = if (override > 0) override else {
         if (connectedAt <= 0L) 0L else System.currentTimeMillis() - connectedAt

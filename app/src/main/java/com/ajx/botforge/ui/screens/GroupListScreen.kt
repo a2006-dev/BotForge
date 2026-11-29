@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
@@ -60,19 +59,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 群配置页
- *
- * 业务事实：群以 groupOpenId 为唯一键（旧版 GroupListActivity 的编辑逻辑就是
- * 按 openId indexOfFirst 后 copy 替换），因此这里沿用同一套规则。
- *
- * 页面顶部额外挂一个「已发现的群」区块，数据来自 GroupRegistry 的被动观察记录：
- * 官方没有「列出全部群」接口，只能靠群消息事件把 group_openid 攒下来。
- */
 @Composable
 fun GroupListScreen(
     botId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenMembers: (String) -> Unit = {}
 ) {
     val c = botColors
     val repo = remember { BotForgeRepository() }
@@ -97,12 +88,10 @@ fun GroupListScreen(
         }
     }
 
-    // 把一个观察到的群写进用户配置：默认启用、需要 @、冷却用 GroupCfg 默认值。
     fun enableSeenGroup(g: GroupRegistry.SeenGroup) {
         scope.launch {
             try {
                 val gs = repo.findBot(botId)?.groups.orEmpty().toMutableList()
-                // 连点保护：写入前再按唯一键查一次
                 if (gs.none { it.groupOpenId == g.groupOpenId }) {
                     gs.add(
                         Config.GroupCfg(
@@ -179,6 +168,7 @@ fun GroupListScreen(
                 items(groups, key = { it.groupOpenId }) { g ->
                     GroupCard(
                         group = g,
+                        onOpenMembers = { onOpenMembers(g.groupOpenId) },
                         onEdit = {
                             editing = g
                             showEditor = true
@@ -279,8 +269,6 @@ fun GroupListScreen(
     }
 }
 
-// 「已发现的群」区块：观察记录 → 一键启用。
-// 只是辅助信息，所以没有大空态图标；列表高度封顶后内部滚动，不挤压下方的群配置列表。
 @Composable
 private fun DiscoveredGroupsBlock(
     seen: List<GroupRegistry.SeenGroup>,
@@ -370,7 +358,6 @@ private fun DiscoveredRow(
     }
 }
 
-// 简陋的相对时间描述：只区分刚刚 / 分钟 / 小时 / 天，够用且不引入日期格式化类。
 private fun relativeTime(at: Long): String {
     val diff = (System.currentTimeMillis() - at) / 1000L
     return when {
@@ -384,6 +371,7 @@ private fun relativeTime(at: Long): String {
 @Composable
 private fun GroupCard(
     group: Config.GroupCfg,
+    onOpenMembers: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onToggle: () -> Unit
@@ -422,15 +410,12 @@ private fun GroupCard(
                 text = if (group.requireAt) Txt.STATE_NEED_AT else Txt.STATE_NO_AT,
                 tone = if (group.requireAt) StatusTone.Info else StatusTone.Neutral
             )
-            StatusBadge(
-                text = String.format(Txt.GROUP_COOLDOWN_FMT, group.cooldownSec),
-                tone = StatusTone.Neutral
-            )
         }
 
         Spacer(Modifier.height(Spacing.sm))
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
             SmallButton(text = Txt.EDIT, onClick = onEdit)
+            SmallButton(text = Txt.MEMBER_ENTER, onClick = onOpenMembers)
             SmallButton(text = if (group.enabled) Txt.DISABLE else Txt.ENABLE, primary = true, onClick = onToggle)
             SmallButton(text = Txt.DELETE, onClick = onDelete)
         }
@@ -453,7 +438,6 @@ private fun GroupEditorDialog(
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var enabled by remember { mutableStateOf(existing?.enabled ?: true) }
     var requireAt by remember { mutableStateOf(existing?.requireAt ?: false) }
-    var cooldown by remember { mutableStateOf((existing?.cooldownSec ?: 5).toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -463,7 +447,6 @@ private fun GroupEditorDialog(
             error = Txt.GROUP_OPENID_REQUIRED
             return
         }
-        val cd = cooldown.trim().toIntOrNull() ?: 5
         saving = true
         scope.launch {
             try {
@@ -473,15 +456,11 @@ private fun GroupEditorDialog(
                     groupOpenId = oid,
                     note = note.trim(),
                     enabled = enabled,
-                    requireAt = requireAt,
-                    cooldownSec = cd.coerceAtLeast(0)
+                    requireAt = requireAt
                 )
-                // 编辑模式按「原始 ID」定位旧记录：用户改了 groupOpenId 也能替换掉原条目，
-                // 新增模式（originalGroupOpenId == null）没有旧记录，index 为 -1。
                 val oldIdx = originalGroupOpenId?.let { orig ->
                     gs.indexOfFirst { it.groupOpenId == orig }
                 } ?: -1
-                // 冲突检查：新 ID 不能落在「其他」条目上，否则会写出两条指向同一群但 ID 不同的配置。
                 val conflictIdx = gs.indexOfFirst { it.groupOpenId == oid }
                 if (conflictIdx >= 0 && conflictIdx != oldIdx) {
                     saving = false
@@ -527,15 +506,6 @@ private fun GroupEditorDialog(
             value = note,
             onValueChange = { note = it },
             placeholder = Txt.GROUP_NOTE_PLACEHOLDER
-        )
-        Spacer(Modifier.height(Spacing.md))
-        FormField(
-            label = Txt.GROUP_COOLDOWN_LABEL,
-            value = cooldown,
-            onValueChange = { cooldown = it.filter { c -> c.isDigit() } },
-            placeholder = Txt.GROUP_COOLDOWN_PLACEHOLDER,
-            keyboardType = KeyboardType.Number,
-            helper = Txt.FIELD_COOLDOWN_HELP
         )
 
         Spacer(Modifier.height(Spacing.md))

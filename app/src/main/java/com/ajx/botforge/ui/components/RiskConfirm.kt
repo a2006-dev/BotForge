@@ -35,28 +35,9 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 危险操作分级。
- *
- * 这是整套「确认闸门」的骨架，对应《01-设计规范》§6 与提示词 §10：
- *
- *  | 级别 | 含义                             | 确认方式                          |
- *  |------|----------------------------------|-----------------------------------|
- *  | L0   | 只读、可逆、无副作用             | 直接执行                          |
- *  | L1   | 改变本地状态，可撤销             | 直接执行 + Snackbar 提示          |
- *  | L2   | 改变运行行为，影响正在跑的服务   | 轻确认（一次点击）                |
- *  | L3   | 删除数据 / 重置配置，不可撤销    | 强确认 + 必须核对名称             |
- *  | L4   | 权限提升 / 执行任意命令          | 强确认 + 核对名称 + 显示影响范围  |
- *
- * 关键设计：L3/L4 不接受「小按钮直接确认」。用户必须先把对象名称
- * 完整输入一遍（[confirmWord]），否则确认按钮保持禁用。
- * 这条规则来自真实事故：误触「删除」把唯一一个人设删掉，
- * 弹窗里只写「确定删除？」时用户根本没读就点了。
- */
 enum class RiskLevel(
     val code: String,
     val label: String,
-    /** 是否需要输入名称核对 */
     val requireTypedName: Boolean
 ) {
     L0("L0", "只读", false),
@@ -66,31 +47,14 @@ enum class RiskLevel(
     L4("L4", "高风险", true)
 }
 
-/**
- * 统一危险操作确认面板的全部入参。
- *
- * 把「文案 + 级别 + 核对词 + 影响数量」打包成一个对象，
- * 避免每个调用点各自拼 6 个参数导致文案风格漂移
- * （旧代码里三处删除弹窗的句式都不一样）。
- */
 data class RiskConfirmSpec(
     val level: RiskLevel,
-    /** 一句话动作名，如「删除人设」 */
     val action: String,
-    /** 一句话说明后果，必须写清「会失去什么」 */
     val consequence: String,
-    /** 需要核对的对象名称原文；L3/L4 必填 */
     val confirmWord: String = "",
-    /** 附带的事实清单（受影响的机器人数量、群数量等） */
     val facts: List<String> = emptyList()
 )
 
-/**
- * L0~L4 统一确认卡。
- *
- * 只负责渲染 + 收集「是否已核对」，真正的执行由调用方在 onConfirm 里做。
- * 这样它能被放进 Dialog、BottomSheet、整页 Sheet，不必为每种容器复制一遍。
- */
 @Composable
 fun RiskConfirmBody(
     spec: RiskConfirmSpec,
@@ -115,7 +79,6 @@ fun RiskConfirmBody(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 级别徽标 + 动作名
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -147,7 +110,6 @@ fun RiskConfirmBody(
             lineHeight = LineHeight.relaxed
         )
 
-        // 事实清单：把「影响多少东西」摆出来，比形容词有说服力
         if (spec.facts.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.md))
             Column(
@@ -178,7 +140,6 @@ fun RiskConfirmBody(
             }
         }
 
-        // 名称核对输入框：只有 L3/L4 才出现
         if (spec.level.requireTypedName && spec.confirmWord.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.md))
             Text(
@@ -207,31 +168,9 @@ fun RiskConfirmBody(
     }
 }
 
-/**
- * 判定「当前是否允许确认」。
- *
- * 单独抽出来，是为了让 Dialog 版和 Sheet 版共用同一判断，
- * 不至于一边允许点、另一边灰着。
- */
 fun RiskConfirmSpec.canConfirm(typed: String): Boolean =
     !level.requireTypedName || typed.trim() == confirmWord.trim()
 
-/**
- * 分级执行闸门：包一层，让调用点用一句话表达「这是 L3」。
- *
- * 用法：
- * ```
- * var show by remember { mutableStateOf(false) }
- * // 点「删除」→ show = true
- * if (show) RiskConfirmSheet(
- *     spec = RiskConfirmSpec(RiskLevel.L3, "删除人设", "该人设的提示词将被永久移除。",
- *                            confirmWord = persona.name,
- *                            facts = listOf("${refCount} 个机器人将失去人设")),
- *     onConfirm = { vm.delete(id); show = false },
- *     onDismiss = { show = false }
- * )
- * ```
- */
 @Composable
 fun RiskConfirmSheet(
     spec: RiskConfirmSpec,
@@ -299,7 +238,6 @@ fun RiskConfirmSheet(
     )
 }
 
-/** 只在 enabled 时挂点击，禁用态连涟漪都不该有。 */
 private fun Modifier.androidClickableIf(
     enabled: Boolean,
     onClick: () -> Unit

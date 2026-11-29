@@ -46,16 +46,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.launch
 
-/**
- * 工具包管理。
- *
- * 页面分三层：说明区（含安全边界声明）、工具列表、结果面板。
- * 点击某个工具展开参数表单，填完执行，输出就地显示。
- *
- * 安全边界刻意写在最上面而不是折叠进帮助页：工具包脚本以应用自身权限运行，
- * 能读写外部存储与私有目录，应用不做沙箱隔离。让用户在执行前就看到这句话，
- * 比事后补一份免责声明更诚实。
- */
 @Composable
 fun ToolScreen(onBack: () -> Unit) {
     val c = botColors
@@ -65,19 +55,14 @@ fun ToolScreen(onBack: () -> Unit) {
     var list by remember { mutableStateOf<List<ToolManifest>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var expanded by remember { mutableStateOf<String?>(null) }
-    // 非空时显示风险确认面板：risky 工具脚本以应用权限执行。
     var riskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     var riskTool by remember { mutableStateOf<ToolManifest?>(null) }
-    // 点击那一刻的参数快照。确认面板停留期间用户仍可改表单，
-    // 取快照才不会「确认的是 A 参数、执行的是 B 参数」。
     var riskArgs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    // 每个工具的参数值与执行结果，按 id 分开存
     val values = remember { mutableStateMapOf<String, MutableMap<String, String>>() }
     val results = remember { mutableStateMapOf<String, ToolResult?>() }
     val busy = remember { mutableStateMapOf<String, Boolean>() }
 
-    /** 真正执行工具。确认面板点过之后与普通工具都走这里。 */
     fun runTool(tool: ToolManifest, args: Map<String, String>) {
         busy[tool.id] = true
         scope.launch {
@@ -127,7 +112,6 @@ fun ToolScreen(onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            // ---------- 说明与安全边界 ----------
             item {
                 AppCard(bordered = true) {
                     Text(
@@ -165,7 +149,6 @@ fun ToolScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ---------- 空态 ----------
             if (!loading && list.isEmpty()) {
                 item {
                     EmptyState(
@@ -176,7 +159,6 @@ fun ToolScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ---------- 工具列表 ----------
             items(list, key = { it.id }) { tool ->
                 val open = expanded == tool.id
                 val toolValues = values.getOrPut(tool.id) {
@@ -242,7 +224,6 @@ fun ToolScreen(onBack: () -> Unit) {
                     }
 
                     if (open) {
-                        // 参数表单
                         if (tool.params.isNotEmpty()) {
                             Column(modifier = Modifier.padding(top = Spacing.sm)) {
                                 tool.params.forEach { p ->
@@ -297,7 +278,6 @@ fun ToolScreen(onBack: () -> Unit) {
                             )
                         }
 
-                        // 结果面板
                         if (result != null) {
                             Column(
                                 modifier = Modifier
@@ -350,7 +330,6 @@ fun ToolScreen(onBack: () -> Unit) {
         }
     }
 
-    // risky 工具执行前过一次 L4 闸门：核对工具 id 后才放行。
     val spec = riskSpec
     val pendingTool = riskTool
     if (spec != null && pendingTool != null) {

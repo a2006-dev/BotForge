@@ -31,12 +31,6 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 主按钮：品牌蓝实心
- *
- * 全项目只允许「每个页面最多一个」主按钮，
- * 任务书 3.2 明确禁止「大面积使用品牌蓝」。
- */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -100,11 +94,6 @@ fun PrimaryButton(
     }
 }
 
-/**
- * 次按钮：深灰底 + 描边
- *
- * 用于「取消」「返回」「群管理」这类并列但不主导的操作。
- */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -153,12 +142,6 @@ fun SecondaryButton(
     }
 }
 
-/**
- * 危险操作按钮：红字 + 极淡红底
- *
- * 用于「删除」「停止服务」这类不可逆操作。
- * 不用纯红实心——太扎眼，也不符合「克制」原则。
- */
 @Composable
 fun DangerButton(
     text: String,
@@ -192,11 +175,6 @@ fun DangerButton(
     }
 }
 
-/**
- * 小尺寸按钮：用于列表行内的并列操作
- *
- * 高度 38dp，自适应宽度，不撑满。
- */
 @Composable
 fun SmallButton(
     text: String,
@@ -240,17 +218,10 @@ fun SmallButton(
     }
 }
 
-/**
- * 纯文字按钮：视觉最轻
- *
- * 用于「删除」这类需要存在感但不应抢焦点的操作。
- */
 @Composable
 fun TextButton(
     text: String,
     modifier: Modifier = Modifier,
-    // 不写死 Color.kt 的 Brand 常量：那是编译期常量，浅色主题下不会变。
-    // null 表示"用当前主题的品牌色"，由函数体在 Composable 作用域里取。
     color: Color? = null,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -272,15 +243,11 @@ fun TextButton(
     }
 }
 
-/**
- * 图标按钮
- */
 @Composable
 fun IconTextButton(
     icon: ImageVector,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    // 同上：null = 跟随主题的正文前景色
     tint: Color? = null,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -301,6 +268,5 @@ fun IconTextButton(
     }
 }
 
-/** 描边辅助，避免每处重复写 border(hairline, color, shape) */
 private fun Modifier.botBorder(color: Color): Modifier =
     this.border(width = Sizes.hairline, color = color, shape = ButtonShape)

@@ -4,19 +4,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 内存日志环 + 可选落盘。界面实时订阅。
- */
 object Logger {
 
     data class Line(val time: String, val level: Int, val text: String)
 
     private const val MAX = 600
-    /** 日志级别：信息。 */
+
     const val LEVEL_INFO = 0
-    /** 日志级别：警告。 */
+
     const val LEVEL_WARN = 1
-    /** 日志级别：错误。 */
+
     const val LEVEL_ERROR = 2
     private val buf = ArrayDeque<Line>()
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.CHINA)

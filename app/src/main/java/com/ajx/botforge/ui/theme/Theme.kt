@@ -21,12 +21,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.ajx.botforge.data.Config
 
-/**
- * Material3 配色：由 [BotColors] 派生
- *
- * 页面几乎不直接用 M3 的 colorScheme 角色，只给 Slider / TextField 等
- * 系统组件兜底。即便如此也要跟着主题走，否则浅色主题下组件仍是深色。
- */
 private fun m3From(c: BotColors) = if (c.isDark) {
     darkColorScheme(
         primary = c.brand,
@@ -101,12 +95,6 @@ private fun m3From(c: BotColors) = if (c.isDark) {
     )
 }
 
-/**
- * 主题模式（用户可选）
- *
- * 为什么不用一个 Boolean：用户需要「跟随系统」这个第三选项，
- * Boolean 表达不了三态，强行用 null 表示跟随会让调用处到处判空。
- */
 enum class ThemeMode(val label: String) {
     SYSTEM("跟随系统"),
     LIGHT("浅色"),
@@ -118,16 +106,6 @@ enum class ThemeMode(val label: String) {
     }
 }
 
-/**
- * 应用主题入口
- *
- * 三件事，缺一不可：
- *  1. 提供 [LocalBotColors]（页面所有颜色都从这里取，这是切主题能生效的前提）
- *  2. 提供 M3 colorScheme（给系统组件兜底）
- *  3. 同步系统栏图标明暗（深底浅图标 / 浅底深图标）
- *
- * @param themeMode 用户在设置里选的主题模式；SYSTEM 时跟随系统
- */
 @Composable
 fun BotForgeTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -145,14 +123,10 @@ fun BotForgeTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            // 边到边：内容延伸到系统栏下方，由各页面自己处理 insets
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.statusBarColor = Color.Transparent.toArgb()
             window.navigationBarColor = Color.Transparent.toArgb()
             val controller = WindowCompat.getInsetsController(window, view)
-            // 系统栏图标颜色必须跟着主题走：
-            // 深色背景配浅色图标，浅色背景配深色图标。写死会在浅色主题下
-            // 出现「白底白字」的状态栏，时间电量完全看不见。
             controller.isAppearanceLightStatusBars = !useDark
             controller.isAppearanceLightNavigationBars = !useDark
         }
@@ -164,15 +138,6 @@ fun BotForgeTheme(
             typography = BotForgeTypography,
             shapes = BotForgeShapes
         ) {
-            // 全站统一处理系统栏 insets。
-            //
-            // setDecorFitsSystemWindows(window, false) 让内容可以延伸到
-            // 状态栏/导航栏下方，但「延伸」必须由内容自己避让，否则大标题会被
-            // 状态栏压住、列表底部会被手势条盖住。
-            //
-            // 这里在最外层统一吃掉 statusBars + navigationBars，
-            // 各页面就不必各自 rememberWindowInsets 一遍——
-            // 页面内部只关心自己的业务布局。
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = colors.bg1
@@ -189,11 +154,6 @@ fun BotForgeTheme(
     }
 }
 
-/**
- * 供宿主 Activity 读取当前主题模式。
- *
- * 失败兜底为 SYSTEM：Config 未初始化（如 Compose Preview）时不能崩。
- */
 fun currentThemeMode(): ThemeMode = runCatching {
     ThemeMode.fromKey(Config.themeMode)
 }.getOrDefault(ThemeMode.SYSTEM)

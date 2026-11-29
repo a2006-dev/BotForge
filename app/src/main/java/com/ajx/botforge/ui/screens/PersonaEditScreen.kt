@@ -40,12 +40,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.launch
 
-/**
- * 人设编辑页
- *
- * 字段与 Config.Persona 一一对应，不新增、不省略：
- * prompt / tone / address / memoryEnabled / memoryDepth / temperature / maxTokens
- */
 @Composable
 fun PersonaEditScreen(
     personaId: String,

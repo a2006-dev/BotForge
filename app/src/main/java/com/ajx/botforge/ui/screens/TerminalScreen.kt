@@ -55,63 +55,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 内置 Linux 终端。
- *
- * ## 分三段状态
- *
- * 一、未解包：展示解包进度与说明，此时不能启动会话；
- * 二、已就绪：显示终端输出区与输入栏；
- * 三、未就绪且解包失败：给出失败原因与重试入口。
- *
- * ## 输出渲染
- *
- * 终端输出含 ANSI 控制序列。这里做的是**逐行文本渲染**而非完整 VT100 模拟：
- * 把 `\r` 处理成回到行首，滤掉光标控制与颜色序列，保留可见字符。完整终端
- * 模拟器（终端缓冲区 + 字符网格 + 属性）体积与复杂度都远超当前阶段所需，
- * 而命令行使用场景中绝大多数输出都是顺序流式的，逐行渲染已够用。
- *
- * 全屏交互程序（vim、top）在这种渲染方式下会显示异常，这一点写在界面说明里，
- * 不做隐藏。
- */
 @Composable
 fun TerminalScreen(onBack: () -> Unit) {
     val c = botColors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // ---------- 环境状态 ----------
     var ready by remember { mutableStateOf(TerminalEnvironment.isReady(context)) }
     var unpacking by remember { mutableStateOf(false) }
     var percent by remember { mutableStateOf(0) }
     var detail by remember { mutableStateOf("") }
     var failure by remember { mutableStateOf<String?>(null) }
-    // 用户没做过选择、且环境也没就绪时，先展示选择页，不擅自解包。
-    // 这是模仿 Operit 的做法：终端是可选能力，先问再装。
     var showChooser by remember {
         mutableStateOf(!com.ajx.botforge.data.Config.termChosen && !ready)
     }
-    // 用户已选过「跳过」却想在原页面继续装时，需要一个能重新打开选择页的入口。
     var rechoose by remember { mutableStateOf(false) }
-    // 「跳过」真正的语义是：不要容器，直接用 Android 本机的 sh。
-    // 以前跳过只是把 termMode 写成 2，页面仍停在「未就绪」分支，
-    // 于是用户点完看不出任何变化——像是按钮坏了。
     var skipped by remember { mutableStateOf(com.ajx.botforge.data.Config.termMode == 2) }
 
-    // ---------- 会话 ----------
     var session by remember { mutableStateOf<TerminalSession?>(null) }
     var running by remember { mutableStateOf(false) }
-    // 非空时显示风险确认面板：重开会话会杀掉正在运行的进程。
     var restartSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     val lines = remember { mutableStateListOf<String>() }
-    // 当前未换行的半行缓冲。终端输出经常在句子中间分块，直接按块入列表会
-    // 把一句话拆成多行，必须等收到换行再落行。
     var pending by remember { mutableStateOf(StringBuilder()) }
     var input by remember { mutableStateOf("") }
 
     val listState = rememberLazyListState()
 
-    /** 把一块输出并入行列表。 */
     fun feed(chunk: String) {
         val sb = pending
         for (ch in chunk) {
@@ -120,26 +89,21 @@ fun TerminalScreen(onBack: () -> Unit) {
                     lines += sb.toString()
                     sb.setLength(0)
                     if (lines.size > 2000) {
-                        // 上限保护：内存里只留最近两千行，避免长会话把堆吃满。
                         repeat(lines.size - 2000) { lines.removeAt(0) }
                     }
                 }
                 '\r' -> {
-                    // 回车回到行首。若后面紧跟换行，两者合并即普通换行；
-                    // 单独出现时代表覆盖当前行，这里按清空处理。
                     sb.setLength(0)
                 }
-                '\u0007' -> Unit // 响铃，忽略
+                '\u0007' -> Unit
                 else -> if (ch.code >= 32 || ch == '\t') sb.append(ch)
             }
         }
-        // 行数变化后滚到底部。
         scope.launch {
             if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
         }
     }
 
-    /** 启动会话。 */
     fun start() {
         if (running) return
         lines.clear()
@@ -163,7 +127,6 @@ fun TerminalScreen(onBack: () -> Unit) {
         }
     }
 
-    /** 关掉旧会话并立刻开新的；确认面板与「未运行直接启动」都走这里。 */
     fun restart() {
         session?.close()
         session = null
@@ -171,11 +134,8 @@ fun TerminalScreen(onBack: () -> Unit) {
         start()
     }
 
-    /** 解包 rootfs。 */
     fun unpack() {
         if (unpacking) return
-        // 关键：上一次留下的 "缺少组件" 必须清掉，否则它会把进度条整块盖住，
-        // 用户点「安装」看起来就是毫无反应。
         failure = null
         unpacking = true
         percent = 0
@@ -190,22 +150,12 @@ fun TerminalScreen(onBack: () -> Unit) {
             unpacking = false
             ready = ok
             if (!ok) {
-                // 用真实的失败原因，而不是笼统的「解包失败」：
-                // 软链接失败、条目数不足、缺哪个关键文件都会写在这里。
                 failure = TerminalEnvironment.lastError() ?: Txt.TERM_UNPACK_FAILED
             }
         }
     }
 
-    // 进入页面时不再无条件解包：
-    //  - 用户已选「内置 Termux」且未就绪 → 开始解包
-    //  - 用户已跳过 → 什么都不做
-    //  - 还没选 → 弹选择页（showChooser）
     LaunchedEffect(Unit) {
-        // 原生组件齐全与否不该变成用户面前的死路：
-        // 缺了就从 assets 兜底恢复，恢复不了再给明确提示。
-        // 以前这里无条件 failure = TERM_NO_BINARY，而 failure 又没有
-        // 任何清除路径，于是哪怕环境早就正常，界面也一直挂在报错上。
         val binariesOk = withContext(Dispatchers.IO) {
             TerminalEnvironment.hasBinaries(context)
         }
@@ -216,7 +166,6 @@ fun TerminalScreen(onBack: () -> Unit) {
         }
     }
 
-    // 离开页面时结束会话，避免残留进程。
     DisposableEffect(Unit) {
         onDispose {
             session?.close()
@@ -236,7 +185,6 @@ fun TerminalScreen(onBack: () -> Unit) {
         )
 
         when {
-            // ---------- 用户还没选过：先问，不擅自安装 ----------
             (showChooser || rechoose) && !ready -> TerminalChooser(
                 onInstall = {
                     com.ajx.botforge.data.Config.termMode = 1
@@ -253,7 +201,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     skipped = true
                 }
             )
-            // ---------- 解包中：进度优先显示 ----------
             unpacking -> Column(
                 modifier = Modifier.fillMaxWidth().padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -287,7 +234,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            // ---------- 已跳过：直接给本机终端，不再纠缠容器 ----------
             skipped -> Column(modifier = Modifier.fillMaxSize()) {
                 AppCard(bordered = true) {
                     Text(
@@ -311,9 +257,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            // ---------- 未就绪：说明原因，并且永远给出可点的下一步 ----------
-            // 以前 failure 是个死胡同：只把文字摆出来，没有任何按钮，
-            // 而它又排在「解包中」前面，于是点「安装」看不出任何反应。
             !ready -> Column(
                 modifier = Modifier.fillMaxWidth().padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -363,9 +306,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ---------- 终端 ----------
             else -> Column(modifier = Modifier.fillMaxSize()) {
-                // 输出区
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -385,7 +326,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                         itemsIndexed(lines) { index, line ->
                             Text(
                                 text = if (index == lines.lastIndex) {
-                                    // 最后一行补上未换行的半行内容
                                     line + pending.toString()
                                 } else {
                                     line
@@ -399,7 +339,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // 快捷键条
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -432,7 +371,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // 输入栏
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -497,7 +435,6 @@ fun TerminalScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // 操作栏
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -551,13 +488,6 @@ fun TerminalScreen(onBack: () -> Unit) {
     }
 }
 
-/**
- * 剔除 ANSI 转义序列。
- *
- * 终端程序会输出 SGR 颜色、光标移动、清屏等控制序列，纯文本渲染时这些字节
- * 会显示成 `[32m` 一类乱码。这里按 CSI / OSC 两类前缀做状态机剔除，
- * 同时丢弃除 `\n \r \t` 之外的控制字符。
- */
 internal fun stripAnsi(raw: String): String {
     val out = StringBuilder(raw.length)
     var i = 0
@@ -566,14 +496,12 @@ internal fun stripAnsi(raw: String): String {
         if (ch == '\u001b' && i + 1 < raw.length) {
             when (raw[i + 1]) {
                 '[' -> {
-                    // CSI: ESC [ 参数 终止字符(0x40..0x7E)
                     var j = i + 2
                     while (j < raw.length && raw[j].code !in 0x40..0x7E) j++
                     i = (j + 1).coerceAtMost(raw.length)
                     continue
                 }
                 ']' -> {
-                    // OSC: ESC ] ... 以 BEL 或 ESC \ 结束
                     var j = i + 2
                     while (j < raw.length) {
                         if (raw[j] == '\u0007') {
@@ -603,12 +531,6 @@ internal fun stripAnsi(raw: String): String {
     return out.toString()
 }
 
-/**
- * 终端环境选择页。
- *
- * 参考 Operit 的设计：终端是「可选能力」，先把选项摆清楚，由用户决定装不装。
- * 直接自动解包会让用户不知道发生了什么，失败了也没处反馈。
- */
 @Composable
 private fun TerminalChooser(
     onInstall: () -> Unit,

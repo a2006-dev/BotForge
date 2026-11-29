@@ -31,10 +31,6 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 自定义对话框外壳。使用 Dialog 只借其窗口层，内部完全自绘，
- * 避免 Material AlertDialog 的默认排版与配色干扰。
- */
 @Composable
 fun BotDialog(
     onDismiss: () -> Unit,
@@ -65,7 +61,6 @@ fun BotDialog(
     }
 }
 
-/** 确认对话框：可选危险操作变体（删除类用 danger = true）。 */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -99,10 +94,6 @@ fun ConfirmDialog(
     }
 }
 
-/**
- * 单选列表对话框，用于从候选集中挑一项（如选择人设/模型）。
- * options 为 (显示名, 副标题) 对。
- */
 @Composable
 fun PickDialog(
     title: String,
@@ -163,7 +154,6 @@ fun PickDialog(
     }
 }
 
-/** 底部提示条，用于替换旧的 Toast 场景（保存成功/失败等）。 */
 @Composable
 fun SnackBar(
     message: String,

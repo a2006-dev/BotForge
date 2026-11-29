@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 人设列表 ViewModel。 */
 class PersonaListViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {
@@ -26,7 +25,6 @@ class PersonaListViewModel(
             _state.update { it.copy(loading = true, error = null) }
             try {
                 val personas = repo.personas()
-                // 引用统计：有多少机器人绑定了该人设
                 val bots = repo.bots()
                 val usage = personas.associate { p -> p.id to bots.count { it.personaId == p.id } }
                 _state.update { it.copy(loading = false, personas = personas, usage = usage) }
@@ -48,7 +46,6 @@ class PersonaListViewModel(
     }
 }
 
-/** 模型列表 ViewModel。 */
 class ModelListViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {

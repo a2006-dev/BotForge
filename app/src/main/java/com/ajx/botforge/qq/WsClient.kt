@@ -13,36 +13,6 @@ import java.util.Base64
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-/**
- * 极简 WebSocket 客户端（RFC 6455）
- *
- * 相对初版的关键修复（对应任务书第二节 1、5）：
- *
- * 1. **帧读取状态机可恢复**
- *    初版 `read()` 在任意位置遇到 SocketTimeoutException 都会向上抛，
- *    调用方拿到 null 后立刻重连；但此时流位置可能停在「已读帧头、未读 payload」
- *    的中间，下一次 read 会把 payload 当成新帧头解析 —— 帧彻底错位。
- *
- *    这里拆成两个阶段：
- *      - `readFrameHeader()` 允许超时（帧边界，超时=空闲，安全可重试）
- *      - `readExact()`       读 payload 时把 soTimeout 抬到 hardTimeoutMs，
- *                            要么整帧读完，要么抛 IOException 判死连接
- *    这样超时只可能发生在帧边界，不会产生半帧状态。
- *
- * 2. **超时语义分离**
- *    connect 拆成 connectTimeoutMs（TCP 建连）、handshakeTimeoutMs（TLS+WS 握手）、
- *    readIdleTimeoutMs（空闲读）。初版用同一个 soTimeout 值覆盖全部阶段。
- *
- * 3. **close 能解除阻塞读取**
- *    直接 `socket.close()`（不先发 close 帧），让阻塞的 read 立刻抛
- *    SocketException，而不是等到 soTimeout 到点。close 帧用 best-effort 方式发。
- *
- * 4. **握手校验 Sec-WebSocket-Accept**
- *    初版只判断 `contains("101")`，代理返回的伪 101 也会被接受。
- *
- * 5. **控制帧长度合法化**
- *    pong 回传 payload 超过 125 字节时初版会写出非法帧（长度字节溢出）。
- */
 class WsClient(
     private val host: String,
     private val port: Int = 443,
@@ -58,17 +28,9 @@ class WsClient(
     @Volatile
     private var closed = false
 
-    /** 读 payload 阶段的兜底超时：远大于正常帧传输时间，仅防真挂死 */
     @Volatile
     private var hardTimeoutMs = 120_000
 
-    /**
-     * 建立连接
-     *
-     * @param connectTimeoutMs   TCP 建连超时
-     * @param handshakeTimeoutMs TLS + WebSocket 握手超时
-     * @param readIdleTimeoutMs  握手后进入空闲读取的默认 soTimeout
-     */
     fun connect(
         connectTimeoutMs: Int = 15_000,
         handshakeTimeoutMs: Int = 20_000,
@@ -78,7 +40,7 @@ class WsClient(
 
         val raw = Socket()
         try {
-            // 阶段一：TCP 建连（带独立的超时，避免 DNS/建连挂死拖到握手超时）
+
             raw.tcpNoDelay = true
             raw.connect(InetSocketAddress(host, port), connectTimeoutMs)
 
@@ -86,19 +48,17 @@ class WsClient(
             val ssl = factory.createSocket(raw, host, port, true) as SSLSocket
             ssl.soTimeout = handshakeTimeoutMs
 
-            // 阶段二：TLS 握手（startHandshake 自身受 soTimeout 约束）
             ssl.startHandshake()
 
             socket = ssl
             doHttpUpgrade(ssl, handshakeTimeoutMs)
 
-            // 阶段三：进入业务读写
             ssl.soTimeout = readIdleTimeoutMs
             output = ssl.outputStream
             closed = false
             onLog("握手成功")
         } catch (e: Exception) {
-            // 任何失败路径都必须关掉 socket，否则 fd 泄漏
+
             runCatching { raw.close() }
             runCatching { socket?.close() }
             socket = null
@@ -142,7 +102,6 @@ class WsClient(
             throw IllegalStateException("握手失败: $status")
         }
 
-        // 校验 Sec-WebSocket-Accept（RFC 6455 §4.1）
         val expected = Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-1")
                 .digest((keyB64 + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray())
@@ -156,7 +115,6 @@ class WsClient(
         input = bin
     }
 
-    /** 发送文本帧（客户端必须掩码） */
     fun send(text: String) {
         val payload = text.toByteArray(Charsets.UTF_8)
         writeFrame(0x1, payload)
@@ -188,8 +146,6 @@ class WsClient(
             masked[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
         }
 
-        // ArrayList<Byte> 直接转数组：不能写扩展函数，会与
-        // java.util.Collection.toByteArray() 产生平台声明冲突
         val head = ByteArray(header.size)
         for (i in header.indices) head[i] = header[i]
 
@@ -200,26 +156,15 @@ class WsClient(
         }
     }
 
-    /** 一次读取的结果 */
     sealed class ReadResult {
-        /** 收到一条完整文本消息 */
+
         data class Message(val text: String) : ReadResult()
 
-        /** 空闲超时：读取停在帧边界，连接仍然可用，可以安全地再次 read */
         object Idle : ReadResult()
 
-        /** 收到 close 帧或流结束，连接不可再用 */
         object Closed : ReadResult()
     }
 
-    /**
-     * 读取一条完整文本消息
-     *
-     * 与初版不同，这里不返回 null：调用方必须能区分
-     * 「空闲」（继续等）和「已断开」（重连），这决定了重连策略是否正确。
-     *
-     * @param idleTimeoutMs 帧边界等待超时；超过则认为这一段是空闲
-     */
     fun readMessage(idleTimeoutMs: Int): ReadResult {
         val ins = input ?: return ReadResult.Closed
         val so = socket ?: return ReadResult.Closed
@@ -227,12 +172,12 @@ class WsClient(
         var fragOpcode = -1
 
         while (!closed) {
-            // 阶段一：帧头。允许空闲超时。
+
             so.soTimeout = idleTimeoutMs
             val b0 = try {
                 ins.read()
             } catch (e: SocketTimeoutException) {
-                // 停在帧边界，状态干净
+
                 return ReadResult.Idle
             } catch (e: java.io.IOException) {
                 return ReadResult.Closed
@@ -247,7 +192,6 @@ class WsClient(
             val masked = (b1 and 0x80) != 0
             var len = (b1 and 0x7F).toLong()
 
-            // 从这里开始已经在帧中间，任何超时都意味着连接不可继续使用。
             so.soTimeout = hardTimeoutMs
 
             try {
@@ -283,7 +227,7 @@ class WsClient(
                         return ReadResult.Closed
                     }
                     0x9 -> {
-                        // 控制帧 payload 上限 125 字节；超出则截断，避免写出非法帧
+
                         val body = if (data.size > 125) data.copyOf(125) else data
                         runCatching { writeFrame(0xA, body) }
                         continue
@@ -309,10 +253,10 @@ class WsClient(
                             if (op == 0x1) return ReadResult.Message(String(all, Charsets.UTF_8))
                         }
                     }
-                    else -> { /* 其它类型跳过 */ }
+                    else -> {  }
                 }
             } catch (e: SocketTimeoutException) {
-                // 帧读到一半超时 —— 帧边界已破坏，不能继续复用这条连接
+
                 onLog("帧读取中途超时，连接判定失效")
                 return ReadResult.Closed
             } catch (e: java.io.IOException) {
@@ -331,20 +275,12 @@ class WsClient(
         }
     }
 
-    /**
-     * 关闭连接
-     *
-     * 顺序很关键：先把 socket 关掉，让阻塞中的 read 立即抛异常返回，
-     * 再 best-effort 地补发 close 帧（发不出去也无所谓，连接已断）。
-     * 初版先发 close 帧再关流，读线程在 sendControl 的 socket 写锁上
-     * 可能和读线程互相等待，且关流后读线程仍阻塞到 soTimeout 到点。
-     */
     fun close() {
         if (closed) return
         closed = true
 
         val s = socket
-        // 先关 socket：唤醒阻塞读
+
         runCatching { s?.close() }
 
         input = null

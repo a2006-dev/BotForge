@@ -13,34 +13,20 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.ajx.botforge.data.Logger
 
-/**
- * 权限引导器。
- *
- * 背景：Manifest 里早就声明了 POST_NOTIFICATIONS / SYSTEM_ALERT_WINDOW，
- * 但代码里从来没有主动申请过。结果是：
- *  - 通知整体 importance=NONE，前台服务通知不可见，进程被降优先级，后台更易被冻结；
- *  - 悬浮窗 addView 直接抛 BadTokenException（permission denied for window type 2038）。
- *
- * 本类的职责就是"缺什么补什么"，并且区分两种权限类型：
- *  - 运行时权限（POST_NOTIFICATIONS，API 33+）：用系统弹窗申请；
- *  - 特殊权限（悬浮窗 / 电池白名单）：无法弹窗授予，只能跳到设置页由用户手动打开。
- */
 object PermissionGuide {
 
     private const val REQ_NOTIFICATION = 1001
 
-    /** 一次权限检查的结果快照。 */
     data class Status(
         val notification: Boolean,
         val notificationSupported: Boolean,
         val overlay: Boolean,
         val battery: Boolean
     ) {
-        /** 是否还有可以自动申请（弹窗）的权限没拿到 */
+
         val needsRuntimeRequest: Boolean
             get() = notificationSupported && !notification
 
-        /** 是否还有需要去设置页手动打开的权限 */
         val needsSettingsJump: Boolean
             get() = !overlay || !battery
 
@@ -48,7 +34,6 @@ object PermissionGuide {
             get() = notification && overlay && battery
     }
 
-    /** 通知权限是否已授予。API < 33 无需该权限，视为已授予。 */
     fun hasNotification(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
@@ -56,14 +41,11 @@ object PermissionGuide {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** 通知权限在当前系统上是否存在（API < 33 不存在，不需要申请） */
     fun notificationSupported(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    /** 悬浮窗权限（特殊权限，只能跳设置页授予） */
     fun hasOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
-    /** 是否已加入电池优化白名单 */
     fun hasBatteryWhitelist(ctx: Context): Boolean {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
         return pm.isIgnoringBatteryOptimizations(ctx.packageName)
@@ -76,10 +58,6 @@ object PermissionGuide {
         battery = hasBatteryWhitelist(ctx)
     )
 
-    /**
-     * 申请运行时权限（目前只有通知）。
-     * 特殊权限无法通过此方式授予，调用方需另外处理 overlay / battery。
-     */
     fun requestRuntime(activity: Activity) {
         if (!notificationSupported()) return
         if (hasNotification(activity)) return
@@ -91,7 +69,6 @@ object PermissionGuide {
         )
     }
 
-    /** 跳到悬浮窗授权页 */
     fun openOverlaySettings(ctx: Context) {
         Logger.i("Permission", "跳转悬浮窗授权页")
         runCatching {
@@ -107,11 +84,6 @@ object PermissionGuide {
         }
     }
 
-    /**
-     * 跳电池优化白名单。
-     * 优先用官方弹窗 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS，
-     * 部分 ROM（含 vivo）禁用了这个弹窗，则退回列表页。
-     */
     fun requestBatteryWhitelist(ctx: Context) {
         if (hasBatteryWhitelist(ctx)) {
             Logger.i("Permission", "已在电池白名单中，跳过")
@@ -133,12 +105,6 @@ object PermissionGuide {
         }
     }
 
-    /**
-     * 一次性补齐所有权限：
-     *  - 能弹窗的（通知）立即弹窗；
-     *  - 悬浮窗、电池白名单只在 [jumpSettings] 为 true 时跳设置页，
-     *    避免每次启动都把用户丢到设置页（首次启动 / 点按钮时才跳）。
-     */
     fun ensureAll(activity: Activity, jumpSettings: Boolean) {
         val st = status(activity)
         Logger.i(
@@ -151,7 +117,6 @@ object PermissionGuide {
         else if (!st.battery) requestBatteryWhitelist(activity)
     }
 
-    /** 供 UI 显示的一行权限摘要 */
     fun summary(ctx: Context): String {
         val st = status(ctx)
         val n = if (st.notification) "通知✓" else "通知✗"
@@ -160,7 +125,6 @@ object PermissionGuide {
         return "$n  $o  $b"
     }
 
-    /** 用中文说清楚"缺了什么、缺了会怎样"，给提示条用 */
     fun missingText(st: Status): String {
         val miss = mutableListOf<String>()
         if (st.notificationSupported && !st.notification) {

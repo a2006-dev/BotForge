@@ -9,31 +9,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 
-/**
- * 单个 Bot 的网关连接
- *
- * 对应任务书第二节 2、3、4 的整改：
- *
- * 1. **连接代次隔离**
- *    每个连接有自己的 `Gen`（代次 + ws + 心跳线程）。旧代次的任何回调
- *    都先校验 `gen.id == currentGenId`，不相等直接丢弃。
- *    初版所有字段（ws / heartbeatThread / lastAckAt）都是实例级，
- *    旧连接的 `ws?.close()` 会误关新连接，旧心跳线程污染的 lastAckAt
- *    又会让新连接被误判假死 —— 这是重连打架的根因之一。
- *
- * 2. **退避只在连接稳定后重置**
- *    初版无论连接活了多久，`connectAndListen()` 一返回就把 backoff 复位成 3s，
- *    于是「连上 2 秒就断」的场景会以 3 秒间隔无限重连。
- *    现在要求连接成功维持 [STABLE_MS] 以上才重置退避，并加随机抖动。
- *
- * 3. **心跳间隔以服务端为准**
- *    初版把 heartbeat_interval 强压到 15000ms。现在按服务端下发值调度，
- *    仅做「不低于 5s」的下限保护（避免服务端异常给 0），不再无依据缩短。
- *
- * 4. **ACK 容错**
- *    连续 [MAX_MISSED_ACK] 次未收到 ACK 才判假死，而不是一次超时。
- *    同时记录 ACK 延迟，供 Dashboard 展示真实链路质量。
- */
 class BotClient(
     private val cfg: Config.Bot,
     private val handler: (Event) -> Unit
@@ -46,11 +21,10 @@ class BotClient(
         val messageId: String,
         val content: String,
         val raw: JSONObject,
-        /** 图片附件 URL 列表（可能为空） */
+
         val images: List<String> = emptyList()
     )
 
-    /** 一次连接的完整上下文，代次隔离的载体 */
     private class Gen(
         val id: Long,
         val ws: WsClient
@@ -62,25 +36,16 @@ class BotClient(
         @Volatile var lastAckAt: Long = 0L
         @Volatile var lastSendAt: Long = 0L
         @Volatile var missedAck: Int = 0
-        /** 本次连接是否已经进入 READY/RESUMED */
+
         @Volatile var ready: Boolean = false
         @Volatile var connectedAt: Long = 0L
-        /** 由外部 stop() 置位，用于区分「主动停止」与「异常断开」 */
+
         val aborted = AtomicBoolean(false)
     }
 
     private val session = QqApi.Session(cfg.appId, cfg.appSecret)
     private val genSeq = AtomicLong(0L)
 
-    /**
-     * 续连状态必须跨代次保留。
-     *
-     * 初版把 sessionId / seq 放在 Gen 里，每次重连 new 一个 Gen 就归零，
-     * 于是 identify() 永远走 op=2 全量鉴权，QQ 网关那边旧会话一直挂着，
-     * 服务端于是频繁回收连接 —— 表现就是"后台一会儿就重连"。
-     * 现在放进 BotClient 实例级，断线重连优先 op=6 续连，仅服务端明确
-     * 判失效（op=9）时才清空。
-     */
     @Volatile private var resumeSessionId: String = ""
     @Volatile private var resumeSeq: Int = 0
 
@@ -88,7 +53,6 @@ class BotClient(
     @Volatile private var runThread: Thread? = null
     @Volatile private var running = false
 
-    /** 连接稳定多久后认为「这次连接是成功的」，从而重置退避 */
     private val stableMs = 60_000L
 
     private val maxBackoffMs = 60_000L
@@ -98,8 +62,6 @@ class BotClient(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
             size > 400
     }
-
-    // ------------------------------------------------------------ 生命周期
 
     fun start() {
         if (running) return
@@ -114,7 +76,7 @@ class BotClient(
         val g = current
         g?.aborted?.set(true)
         g?.heartbeatThread?.interrupt()
-        // 关 socket 会让阻塞中的 readMessage 立刻返回
+
         runCatching { g?.ws?.close() }
         runCatching { runThread?.interrupt() }
         current = null
@@ -122,17 +84,13 @@ class BotClient(
         Logger.i("Bot", "${cfg.name} 已停止")
     }
 
-    /** 仅供 UI 判断「主循环是否在跑」，不代表在线；在线看 BotStatusRegistry */
     fun isRunning() = running
 
-    /** 是否真的在线（收到过 READY/RESUMED 且未断开） */
     fun isOnline(): Boolean = current?.ready == true
 
     fun displayName(): String = current?.let { botNameCache } ?: cfg.name
 
     @Volatile private var botNameCache: String = ""
-
-    // ------------------------------------------------------------ 主循环
 
     private fun loop() {
         var backoff = baseBackoffMs
@@ -143,7 +101,7 @@ class BotClient(
             var cleanExit = false
             try {
                 connectAndListen()
-                // connectAndListen 正常返回 = 连接已结束（收到 close / 流结束）
+
                 cleanExit = true
             } catch (e: InterruptedException) {
                 if (!running) break
@@ -158,8 +116,7 @@ class BotClient(
             if (!running) break
 
             val lived = System.currentTimeMillis() - startedAt
-            // 只有「真正稳定运行过」才重置退避。
-            // 初版无条件重置，导致短连接陷入 3 秒风暴。
+
             if (cleanExit && lived >= stableMs) {
                 backoff = baseBackoffMs
                 reconnectCount = 0
@@ -167,7 +124,6 @@ class BotClient(
                 reconnectCount++
             }
 
-            // 指数退避 + 抖动，避免多机器人同时重连打在同一时刻
             val jitter = (0..(backoff / 4)).random()
             val wait = min(backoff, maxBackoffMs) + jitter
             publishState(BotConnState.RECONNECTING, reconnectCount = reconnectCount)
@@ -184,7 +140,6 @@ class BotClient(
         Logger.i("Bot", "${cfg.name} 循环结束")
     }
 
-    /** 把底层异常翻译成可诊断的分类，避免全部记成「读取超时或断开」 */
     private fun classify(e: Throwable): String {
         val msg = (e.message ?: "").lowercase()
         return when {
@@ -203,11 +158,6 @@ class BotClient(
         }
     }
 
-    /**
-     * 统一异常分类入口（任务书第四节）。
-     * 上面的 classify 只产出中文标签；这里额外带上 Bot 名、代次、状态、
-     * 重连次数与脱敏后的消息，形成一条可定位日志。
-     */
     private fun logError(gen: Long, state: String, e: Throwable, reconnect: Int = 0) {
         val kind = com.ajx.botforge.data.ErrorTaxonomy.classify(e)
         val text = com.ajx.botforge.data.ErrorTaxonomy.describe(
@@ -235,20 +185,19 @@ class BotClient(
         val ws = WsClient(host, port, path) { Logger.i("Bot", "[g$id] $it") }
 
         val g = Gen(id, ws)
-        // 继承上一次会话的续连状态，重连时优先走 op=6 而不是重新全量鉴权
+
         g.sessionId = resumeSessionId
         g.seq = resumeSeq
         current = g
 
         try {
-            // 建连 / 握手 / 空闲读三段超时分开，不再一个值通吃
+
             ws.connect(
                 connectTimeoutMs = 15_000,
                 handshakeTimeoutMs = 20_000,
                 readIdleTimeoutMs = 60_000
             )
 
-            // 1. 读 HELLO
             val hello = when (val r = ws.readMessage(30_000)) {
                 is WsClient.ReadResult.Message -> r.text
                 WsClient.ReadResult.Idle -> throw IllegalStateException("未收到 HELLO")
@@ -258,25 +207,20 @@ class BotClient(
             val op = helloObj.optInt("op", -1)
             if (op != 10) throw IllegalStateException("首个包不是 HELLO: op=$op")
 
-            // 心跳间隔以服务端下发为准，仅做下限保护（不再强压到 15s）
             val raw = helloObj.optJSONObject("d")?.optLong("heartbeat_interval", 41_250L) ?: 41_250L
             g.interval = raw.coerceIn(5_000L, 300_000L)
             Logger.i("Bot", "心跳间隔 ${g.interval}ms（服务端下发 ${raw}ms）")
             publishState(BotConnState.AUTHENTICATING, heartbeatInterval = g.interval)
 
-            // 2. 鉴权（续连时沿用旧 session）
             identify(g)
 
-            // 3. 心跳线程
             startHeartbeat(g)
 
-            // 4. 收包循环
             while (running && !g.aborted.get() && isCurrent(g)) {
                 when (val r = ws.readMessage(idleTimeoutFor(g))) {
                     is WsClient.ReadResult.Message -> dispatch(g, r.text)
                     WsClient.ReadResult.Idle -> {
-                        // 帧边界空闲：连接仍然健康，继续等。
-                        // 初版把超时一律当断开，是重连风暴的另一个来源。
+
                         if (!ws.isAlive()) throw IllegalStateException("连接已关闭")
                     }
                     WsClient.ReadResult.Closed -> {
@@ -295,7 +239,6 @@ class BotClient(
         }
     }
 
-    /** 空闲读超时 = 心跳间隔 * 2，至少 30s。超过这个时间没有任何帧就认为链路可疑 */
     private fun idleTimeoutFor(g: Gen): Int =
         (g.interval * 2).coerceIn(30_000L, 180_000L).toInt()
 
@@ -342,7 +285,6 @@ class BotClient(
                 first = false
                 if (!running || g.aborted.get() || !isCurrent(g) || !g.ws.isAlive()) break
 
-                // 连续未收到 ACK 达到阈值才判假死（初版一次超时就断）
                 if (g.missedAck >= maxMissedAck) {
                     Logger.w(
                         "Bot",
@@ -353,7 +295,6 @@ class BotClient(
                     break
                 }
 
-                // 超过 2 个周期没 ACK，先记一次 miss，不立刻断
                 val sinceAck = System.currentTimeMillis() - g.lastAckAt
                 if (sinceAck > g.interval * 2 + 3_000L) {
                     g.missedAck++
@@ -376,7 +317,7 @@ class BotClient(
     private val maxMissedAck = 2
 
     private fun dispatch(g: Gen, text: String) {
-        // 代次隔离：旧连接的迟到帧不得影响新连接的状态
+
         if (!isCurrent(g)) return
 
         val obj = try {
@@ -387,8 +328,7 @@ class BotClient(
         val op = obj.optInt("op", -1)
         if (obj.has("s")) {
             g.seq = obj.optInt("s", g.seq)
-            // 同步续连序号：重连时 op=6 要带上最新的 seq，
-            // 否则网关要么重推大量历史事件、要么直接判续连失效。
+
             resumeSeq = g.seq
         }
 
@@ -399,7 +339,7 @@ class BotClient(
                     "READY" -> {
                         val d = obj.optJSONObject("d")
                         g.sessionId = d?.optString("session_id") ?: ""
-                        // 新会话建立，写入续连状态，供下次断线使用
+
                         resumeSessionId = g.sessionId
                         resumeSeq = g.seq
                         val user = d?.optJSONObject("user")
@@ -446,7 +386,7 @@ class BotClient(
                 g.sessionId = ""
                 g.seq = 0
                 g.ready = false
-                // 服务端明确判失效，续连状态作废，下次必须全量鉴权
+
                 resumeSessionId = ""
                 resumeSeq = 0
                 QqApi.token(session, force = true)
@@ -455,8 +395,6 @@ class BotClient(
             else -> {}
         }
     }
-
-    // ------------------------------------------------------------ 状态上报
 
     private fun publish(state: BotConnState) {
         val cur = BotStatusRegistry.get(cfg.id)
@@ -514,8 +452,6 @@ class BotClient(
         )
     }
 
-    // ------------------------------------------------------------ 消息处理
-
     private fun parseImages(d: JSONObject): List<String> {
         val arr = d.optJSONArray("attachments") ?: return emptyList()
         val out = mutableListOf<String>()
@@ -549,13 +485,6 @@ class BotClient(
         }
     }
 
-    /**
-     * GROUP_ADD_ROBOT / GROUP_DEL_ROBOT。
-     *
-     * 事件里的 `op_member_openid` 是「执行把机器人拉入/移出操作的那个群成员」的 OpenID，
-     * 不是群标识：按群 openid 登记群目录时若拿它顶替，会把操作者当成群存进去。
-     * 因此两个字段各读各的，group_openid 缺失就是缺失，文案如实说明，不做回退。
-     */
     private fun onGroupAdd(obj: JSONObject, action: String) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid")
@@ -601,7 +530,6 @@ class BotClient(
         }
     }
 
-    /** 统一过滤：去重 + 群开关 + 空内容（有图时不算空） */
     private fun accept(key: String, msgId: String, content: String, hasImage: Boolean = false): Boolean {
         if (msgId.isEmpty()) return false
         synchronized(seen) {

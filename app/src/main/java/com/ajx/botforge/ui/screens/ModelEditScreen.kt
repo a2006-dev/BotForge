@@ -55,19 +55,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 三类接口协议，与 Config.Model.type 注释里的取值一致。 */
 private val MODEL_TYPES = listOf(
     "openai" to Txt.MODELEDIT_TYPE_OPENAI,
     "anthropic" to "Anthropic",
     "llama" to "llama.cpp"
 )
 
-/**
- * 模型编辑页
- *
- * apiKey 走 SecretStore 保险箱：读出来是真的，但界面上永远打码，
- * 只显示「已保存 / 未配置」，避免明文回显。
- */
 @Composable
 fun ModelEditScreen(
     modelId: String,
@@ -90,17 +83,14 @@ fun ModelEditScreen(
     var timeout by remember { mutableStateOf("120") }
     var maxTokens by remember { mutableStateOf("400") }
 
-    // ---- 连通性测试 ----
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
 
-    // ---- 拉取可选模型 ----
     var fetching by remember { mutableStateOf(false) }
     var fetched by remember { mutableStateOf<List<ModelProbe.ModelInfo>>(emptyList()) }
     var fetchMsg by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
 
-    // ---- API 池 ----
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
 
     val isNew = modelId.isEmpty()
@@ -115,7 +105,6 @@ fun ModelEditScreen(
                     name = m.name
                     baseUrl = m.baseUrl
                     hasKey = m.apiKey.isNotEmpty()
-                    // 密钥不在输入框里回显，用户不填就沿用原值。
                     apiKey = ""
                     model = m.model
                     type = m.type
@@ -131,7 +120,6 @@ fun ModelEditScreen(
 
     val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() && !saving
 
-    /** 把当前界面上的编辑值拼成一个临时模型，供测试/拉列表使用。 */
     fun draftModel(): Config.Model = Config.Model(
         id = if (modelId.isNotEmpty()) modelId else "draft",
         name = name.ifBlank { Txt.DASH_UNTITLED },
@@ -144,11 +132,6 @@ fun ModelEditScreen(
         pool = emptyList()
     )
 
-    /**
-     * 连通性测试。
-     *
-     * 刚新建、还没填密钥时用已保存的那把，避免用户改个名字就测不通。
-     */
     fun doTest() {
         if (testing) return
         testing = true
@@ -168,7 +151,6 @@ fun ModelEditScreen(
         }
     }
 
-    /** 向服务端要一份可用模型清单。 */
     fun doFetch() {
         if (fetching) return
         fetching = true
@@ -390,7 +372,6 @@ fun ModelEditScreen(
                 fontSize = FontSize.caption
             )
             Spacer(Modifier.height(Spacing.sm))
-            // 主配置行，固定第一条，只展示不删除
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -539,12 +520,6 @@ private fun TypeChip(
     }
 }
 
-/**
- * API 池内的单个输入框。
- *
- * 与 FormField 的区别：这里不显示 label 上方的整行排版，做成紧凑一行，
- * 因为池条目可能有好几条，纵向空间要省。
- */
 @Composable
 private fun PoolField(
     label: String,

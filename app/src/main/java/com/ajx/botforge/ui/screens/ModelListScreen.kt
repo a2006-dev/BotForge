@@ -187,7 +187,6 @@ private fun ModelCard(
             )
         }
 
-        // 密钥状态：只显示是否已配置，永不明文回显
         Spacer(Modifier.height(Spacing.xs))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -46,25 +46,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import com.ajx.botforge.ui.text.Txt
 
-/**
- * 关于页。
- *
- * ## 为什么是这些内容
- *
- * 参考了主流开源 Android 应用（Termux / Aegis / Material Files / KDE Connect）
- * 的关于页写法，共同点：
- *
- *  1. 顶部是身份：图标 + 应用名 + 一句话定位 + 版本号紧跟其下。
- *     版本号必须一眼可见 —— 用户报问题时第一个要的就是它。
- *  2. 不写长段落自夸。成熟项目的关于页都很短，
- *     说清「这是什么、数据存哪、出问题找谁」就结束。
- *  3. 必须有「隐私与数据」一节。本项目处理 AppSecret、API Key、
- *     聊天内容，用户有权知道这些存在哪、会不会上传。
- *  4. 开源许可不堆一屏到关于页里，但要写明主要组件。
- *  5. 不放假链接。能点的必须真实可达，点了没反应的链接比没链接更糟。
- *
- * 分节：身份 / 简介 / 隐私与数据 / 帮助与反馈 / 第三方组件 / 运行环境 / 法律。
- */
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val c = botColors
@@ -81,7 +62,6 @@ fun AboutScreen(onBack: () -> Unit) {
                 .padding(horizontal = Spacing.lg)
                 .padding(top = Spacing.xl, bottom = Spacing.huge)
         ) {
-            // ---------------------------------------------------------- 身份
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -126,7 +106,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 隐私与数据
             SectionHeader(Txt.ABOUT_PRIVACY_TITLE)
             Spacer(Modifier.height(Spacing.sm))
             InfoGroup {
@@ -139,8 +118,6 @@ fun AboutScreen(onBack: () -> Unit) {
                 InfoLine(Txt.ABOUT_EXPORT, Txt.ABOUT_EXPORT_V)
             }
             Spacer(Modifier.height(Spacing.sm))
-            // 诚实说明局限，不写"绝对安全"。
-            // 这类项目最容易犯的错就是过度承诺，用户拿 root 一提就露馅。
             Text(
                 text = "说明：本地存储无法抵御已 root 设备上的主动提取。" +
                     "若设备可能被他人物理接触，请先解除绑定并清空凭据。",
@@ -151,11 +128,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 社区
-            // 为什么把 QQ 群单独成节而不是塞进「帮助与反馈」：
-            // 这是本项目唯一的实时交流入口，用户找不到人问就会直接卸载。
-            // 群号做成可点击复制，因为 Android 无法可靠地直接跳转 QQ 群链接
-            // （需要 QQ 号 + 群 key，且各版本 scheme 不一致），复制是最稳的。
             SectionHeader("社区")
             Spacer(Modifier.height(Spacing.sm))
             InfoGroup {
@@ -201,7 +173,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 帮助与反馈
             SectionHeader("帮助与反馈")
             Spacer(Modifier.height(Spacing.sm))
             InfoGroup {
@@ -236,7 +207,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 第三方组件
             SectionHeader("第三方组件")
             Spacer(Modifier.height(Spacing.sm))
             InfoGroup {
@@ -259,7 +229,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 运行环境
             SectionHeader("运行环境")
             Spacer(Modifier.height(Spacing.sm))
             InfoGroup {
@@ -274,7 +243,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.xl))
 
-            // ---------------------------------------------------------- 法律
             SectionHeader("法律")
             Spacer(Modifier.height(Spacing.sm))
             Text(
@@ -297,9 +265,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- 小组件
 
-/** 分组卡片容器，与设置页视觉一致（分组卡片 + 行分隔线）。 */
 @Composable
 private fun InfoGroup(content: @Composable () -> Unit) {
     val c = botColors
@@ -325,7 +291,6 @@ private fun InGroupDivider() {
     )
 }
 
-/** 只读信息行：左标签、右值，值允许换行（长路径不截断）。 */
 @Composable
 private fun InfoLine(label: String, value: String, mono: Boolean = false) {
     val c = botColors
@@ -352,13 +317,6 @@ private fun InfoLine(label: String, value: String, mono: Boolean = false) {
     }
 }
 
-/**
- * 可复制行：右侧显示「复制」。
- *
- * 为什么不直接用 LinkRow 跳转：QQ 群链接需要群号 + 群 key，
- * 且各版本 QQ 的 scheme 不一致，跳转失败率高。复制群号让用户自己粘贴，
- * 多一步操作但永远可用 —— 关于页里失效的链接比没有链接更糟。
- */
 @Composable
 private fun CopyRow(label: String, value: String, onCopy: () -> Unit) {
     val c = botColors
@@ -386,7 +344,6 @@ private fun CopyRow(label: String, value: String, onCopy: () -> Unit) {
     }
 }
 
-/** 写入系统剪贴板。API 33 起 ClipboardManager 的 setPrimaryClip 不需要额外权限。 */
 private fun copyToClipboard(ctx: Context, text: String) {
     runCatching {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -394,7 +351,6 @@ private fun copyToClipboard(ctx: Context, text: String) {
     }
 }
 
-/** 可跳转行：右侧带 ›，整行可点。 */
 @Composable
 private fun LinkRow(label: String, value: String, onClick: () -> Unit) {
     val c = botColors
@@ -421,23 +377,6 @@ private fun LinkRow(label: String, value: String, onClick: () -> Unit) {
         Text(text = "›", color = c.textLow, fontSize = FontSize.body)
     }
 }
-/**
- * 关于页顶部的应用标记。
- *
- * 这里刻意**不加载任何图片资源**。原因：
- *
- * res/mipmap-anydpi-v26/ic_launcher.xml 与 ic_launcher_round.xml 都是
- * <adaptive-icon>。在 API 26+ 设备上资源解析会优先选中 anydpi 版本，
- * 于是 R.mipmap.ic_launcher 与 ic_launcher_round 拿到的都是 XML 而不是
- * PNG，而 Compose 的 painterResource 只接受 VectorDrawable 与位图，
- * 会抛 IllegalArgumentException（"Only VectorDrawables and rasterized
- * asset types are supported"）——关于页直接闪退。
- *
- * 试过 B 方案 runCatching 包一层，但那会让组合器节点插入栈错位，
- * 换一个 ComposeRuntimeError 崩掉，更糟。
- *
- * 最终方案：用 Canvas + Text 自己画，不碰资源系统，任何设备都不会崩。
- */
 @Composable
 private fun AppIconBadge() {
     val c = botColors

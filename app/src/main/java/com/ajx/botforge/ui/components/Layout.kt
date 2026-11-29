@@ -39,10 +39,6 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 页面顶部栏。返回按钮仅在 showBack 为真时出现。
- * 不依赖 Material TopAppBar，避免主题色意外介入。
- */
 @Composable
 fun PageTopBar(
     title: String,
@@ -110,9 +106,6 @@ fun PageTopBar(
     }
 }
 
-/**
- * 通用列表行：左侧主标题 + 副标题，右侧尾部内容，可点击。
- */
 @Composable
 fun ListRow(
     title: String,
@@ -122,10 +115,6 @@ fun ListRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
-    // 统一列表行（《01-设计规范》§5）：56dp 最小高度、12dp 横向内边距、
-    // 标题 14sp/中等、副标题 12sp/次要色、尾部内容靠右。
-    // 所有列表页都必须走这个组件，不许各自 Row + Text 拼一遍，
-    // 否则间距漂移一点点，整页看起来就不齐。
     val c = botColors
     Row(
         modifier = modifier
@@ -166,9 +155,6 @@ fun ListRow(
     }
 }
 
-/**
- * 分组容器：卡片内多条 ListRow，行间细分割线。
- */
 @Composable
 fun RowGroup(
     modifier: Modifier = Modifier,
@@ -187,7 +173,6 @@ fun RowGroup(
     }
 }
 
-/** 行间分割线，用于 RowGroup 内部。 */
 @Composable
 fun RowDivider(modifier: Modifier = Modifier, indent: Dp = Spacing.md) {
     val c = botColors
@@ -200,7 +185,6 @@ fun RowDivider(modifier: Modifier = Modifier, indent: Dp = Spacing.md) {
     )
 }
 
-/** 空状态：图标位 + 说明 + 可选操作按钮。 */
 @Composable
 fun EmptyState(
     title: String,
@@ -253,7 +237,6 @@ fun EmptyState(
     }
 }
 
-/** 整页加载态。 */
 @Composable
 fun LoadingState(
     modifier: Modifier = Modifier,
@@ -280,7 +263,6 @@ fun LoadingState(
     }
 }
 
-/** 整页错误态，带重试。 */
 @Composable
 fun ErrorState(
     message: String,
@@ -313,13 +295,11 @@ fun ErrorState(
     }
 }
 
-/** 键值展示行，用于详情页只读信息。 */
 @Composable
 fun InfoRow(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-        // null = 跟随主题正文前景色，避免浅色主题下仍是深色方案的浅灰字
         valueColor: androidx.compose.ui.graphics.Color? = null,
     mono: Boolean = false
 ) {
@@ -347,7 +327,6 @@ fun InfoRow(
     }
 }
 
-/** 页面标准内边距容器。 */
 @Composable
 fun ScreenColumn(
     modifier: Modifier = Modifier,

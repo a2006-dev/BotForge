@@ -1,5 +1,4 @@
 package com.ajx.botforge.ai
-
 import com.ajx.botforge.data.Config
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7,47 +6,23 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-
-/**
- * 模型服务端能力探测：拉取可选模型列表 + 连通性测试。
- *
- * 兼容三种服务端：
- *  - OpenAI 兼容（绝大多数中转、vLLM、Ollama、OneAPI、NewAPI）
- *      GET {base}/models  → {"data":[{"id":"gpt-4o"}, ...]}
- *  - Anthropic
- *      GET {base}/models  → {"data":[{"id":"claude-...","display_name":"..."}]}
- *      需要 x-api-key + anthropic-version
- *  - 纯 OpenAI 官方
- *      同上，Bearer 鉴权
- *
- * 结果全部包成 [ProbeResult]，UI 无需关心异常。
- */
 object ModelProbe {
-
-    /** 单个模型信息 */
     data class ModelInfo(val id: String, val display: String)
-
-    /** 拉列表结果 */
     data class ListResult(
         val ok: Boolean,
         val models: List<ModelInfo>,
         val message: String
     )
-
-    /** 连通性结果 */
     data class PingResult(
         val ok: Boolean,
         val latencyMs: Long,
         val message: String
     )
-
     private fun baseUrlOf(base: String): String {
         var b = base.trim().trimEnd('/')
-        // 用户可能填了完整 chat 地址，剥回到 /v1 这一层
         b = b.removeSuffix("/chat/completions").removeSuffix("/messages")
         return b
     }
-
     private fun open(url: String, key: String, type: String, timeoutSec: Int): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "GET"
@@ -62,19 +37,11 @@ object ModelProbe {
         }
         return c
     }
-
     private fun readAll(c: HttpURLConnection): String {
         val stream = if (c.responseCode in 200..299) c.inputStream else c.errorStream
         if (stream == null) return ""
         return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
     }
-
-    /**
-     * 拉取服务端可选模型。
-     *
-     * 失败时把 HTTP 状态码与响应体前 200 字带回去，便于排查是鉴权错、
-     * 地址错还是服务端没实现 /models。
-     */
     fun listModels(model: Config.Model): ListResult {
         val base = baseUrlOf(model.baseUrl)
         if (base.isBlank()) return ListResult(false, emptyList(), "接口地址为空")
@@ -95,7 +62,6 @@ object ModelProbe {
                     else -> JSONArray()
                 }
             } catch (e: Exception) {
-                // 少数服务端直接返回数组
                 JSONArray(body)
             }
             val out = mutableListOf<ModelInfo>()
@@ -116,13 +82,6 @@ object ModelProbe {
             ListResult(false, emptyList(), "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
         }
     }
-
-    /**
-     * 连通性测试。
-     *
-     * 走一次极小的对话请求而不是只 ping /models：真正决定能不能用的
-     * 是 chat 端点（鉴权、model 名、配额），/models 通了不代表能聊天。
-     */
     fun ping(model: Config.Model): PingResult {
         val t0 = System.currentTimeMillis()
         return try {

@@ -1,34 +1,23 @@
 package com.ajx.botforge.ai
-
 import com.ajx.botforge.data.Logger
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-
-/**
- * 联网搜索：解析 Bing HTML 的 b_algo 结果块
- * 思路来源：Operit various_search（链接清洗/去噪），但重写为纯服务端可解析版本
- */
 object WebSearch {
-
     private const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
-
     data class Item(val title: String, val url: String, val snippet: String)
-
     private val JUNK_HOST = listOf(
         "bing.com", "microsoft.com", "msn.com", "go.microsoft.com", "support.microsoft"
     )
-
     fun search(query: String, limit: Int = 5): List<Item> {
         val r = searchBing(query, limit)
         if (r.isNotEmpty()) return r
         Logger.w("Search", "Bing 无结果，改试搜狗")
         return searchSogou(query, limit)
     }
-
     private fun http(url: String, referer: String? = null): String? {
         var conn: HttpURLConnection? = null
         return try {
@@ -58,14 +47,11 @@ object WebSearch {
             }
         }
     }
-
-    // ------------------------------------------------------------ 清洗
     private val TAG_RE = Regex("<[^>]+>")
     private val CDATA_RE = Regex("//<!\\[CDATA\\[|//\\]\\]>")
     private val JS_OBJ_RE = Regex("window\\[\"[^\"]*\"\\]\\s*=\\s*\\{")
     private val URL_TAIL_RE = Regex("^\\s*[\\w.-]+\\.[a-z]{2,}\\s+https?://\\S+(\\s.*)?$")
     private val SPACE_RE = Regex("\\s+")
-
     private fun scrub(raw: String): String {
         var s = raw.replace(CDATA_RE, " ")
         s = TAG_RE.replace(s, " ")
@@ -78,25 +64,21 @@ object WebSearch {
         if (URL_TAIL_RE.matches(s)) return ""
         return s.trim(' ', '.', '…', '›', '»', '-', '|')
     }
-
     private fun hostOf(url: String): String = try {
         URL(url).host.removePrefix("www.")
     } catch (e: Exception) {
         ""
     }
-
     private val LOW_SCORE = listOf(
         "zhidao.baidu.com", "wenwen.sogou.com", "iask.sina", "docin.com",
         "doc88.com", "taobao.com", "tmall.com", "jd.com", "douyin.com", "kuaishou.com"
     )
     private val HIGH_SCORE = listOf("gov.cn", "edu.cn", "baike.baidu", "wikipedia", "zhihu.com")
-
     private fun rank(items: List<Item>): List<Item> {
         return items.map { it to score(it) }
             .sortedByDescending { it.second }
             .map { it.first }
     }
-
     private fun score(i: Item): Int {
         var s = i.snippet.length.coerceAtMost(200) / 10
         val h = hostOf(i.url)
@@ -106,8 +88,6 @@ object WebSearch {
         if (i.snippet.length < 20) s -= 8
         return s
     }
-
-    // ------------------------------------------------------------ Bing
     private fun searchBing(query: String, limit: Int): List<Item> {
         val url = "https://cn.bing.com/search?q=${enc(query)}&ensearch=0&setlang=zh-CN"
         val html = http(url) ?: return emptyList()
@@ -131,8 +111,6 @@ object WebSearch {
         }
         return rank(out).take(limit)
     }
-
-    // ------------------------------------------------------------ 搜狗兜底
     private fun searchSogou(query: String, limit: Int): List<Item> {
         val url = "https://www.sogou.com/web?query=${enc(query)}"
         val html = http(url, "https://www.sogou.com/") ?: return emptyList()
@@ -155,10 +133,7 @@ object WebSearch {
         }
         return rank(out).take(limit)
     }
-
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
-
-    /** 拼成给模型看的 prompt 片段 */
     fun toPrompt(query: String, items: List<Item>): String {
         if (items.isEmpty()) return ""
         val sb = StringBuilder("【实时搜索结果】关键词：").append(query).append('\n')

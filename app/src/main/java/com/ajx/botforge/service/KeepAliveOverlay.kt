@@ -8,17 +8,6 @@ import android.view.View
 import android.view.WindowManager
 import com.ajx.botforge.data.Logger
 
-/**
- * 保活悬浮窗（参考 GKD 的 KeepAliveOverlayCoordinator）
- *
- * 原理：系统会把「持有可见悬浮窗的应用」视为前台，进程优先级显著高于
- * 仅有前台服务的应用。挂一个 1x1 透明、不可触摸、不抢焦点的 Window 即可。
- *
- * 注意：
- *  - 必须有 SYSTEM_ALERT_WINDOW 权限
- *  - 尺寸不能为 0（0 会被判定不可见，失去意义）
- *  - 不要设 FLAG_NOT_TOUCHABLE 之外的交互 flag，避免影响用户操作
- */
 object KeepAliveOverlay {
 
     private var view: View? = null
@@ -36,7 +25,7 @@ object KeepAliveOverlay {
                 WindowManager.LayoutParams.TYPE_PHONE
             }
             val lp = WindowManager.LayoutParams(
-                1, 1,               // 必须是 1x1，0 会被判定不可见
+                1, 1,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -47,7 +36,7 @@ object KeepAliveOverlay {
                 gravity = Gravity.TOP or Gravity.START
                 x = 0
                 y = 0
-                alpha = 0.01f     // 不完全透明，避免被系统优化掉
+                alpha = 0.01f
             }
             w.addView(v, lp)
             view = v

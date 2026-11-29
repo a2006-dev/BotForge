@@ -5,53 +5,19 @@ import com.ajx.botforge.data.Logger
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * 给模型用的非交互 shell。
- *
- * ## 和 TerminalSession 的分工
- *
- * [TerminalSession] 是「给人看的交互终端」：一条长驻管道，持续吐字，
- * 靠写 stdin 输入下一条命令。
- *
- * 本类相反：每次调用都是独立的一次 exec，命令跑完、进程退出、收全部输出。
- * 大模型调工具就是这个模型——它要的是一问一答，不是流。
- *
- * 每次新起进程还有一个副作用是好事：workingDir / cd 不会跨调用泄漏，
- * 模型看到的永远是干净的初始状态，行为可预测。
- *
- * ## 为什么直接吃 sh -c 而不是自己拆参数
- *
- * 模型给的是整条命令字符串（含管道、重定向、&&），只有 shell 能解释。
- * 拆开 argv 反而会破坏这些语义。
- *
- * ## 环境没就绪时的降级
- *
- * rootfs 没解包完、或运行库缺失时，不能直接把错误甩给模型（它无法自行修复）。
- * 这里退回 Android 自带 sh，让 degraded 为 true，由调用方在输出前面加一句
- * 提示，模型就能知道「现在没有 apt/python3」，而不是以为命令写错了。
- */
 object LinuxShell {
 
-    /** 单次执行默认超时。apt install 之类可能很慢，给到 2 分钟。 */
     private const val DEFAULT_TIMEOUT_SEC = 120L
 
-    /** 输出上限。超了截断，避免把模型上下文撑爆。 */
     private const val MAX_OUTPUT = 6000
 
     data class Result(
         val code: Int,
         val output: String,
         val error: String?,
-        /** 是否退化成了 Android 自带 sh（Linux 环境不可用） */
         val degraded: Boolean
     )
 
-    /**
-     * 执行一条命令。
-     *
-     * @param workingDir 容器内的工作目录（如 /sdcard/Download）。传入时先 cd 过去；
-     *        不传则不切目录，留在执行器给的容器家目录。只有 Linux 环境下才生效。
-     */
     fun run(
         context: Context,
         command: String,
@@ -60,10 +26,6 @@ object LinuxShell {
     ): Result {
         if (command.isBlank()) return Result(-1, "", "命令为空", false)
 
-        // 首次调用时 rootfs 可能还没解包（QQ 后台收到消息不会经过终端页 UI）。
-        // 这里主动补一次，否则模型永远只能拿到降级的 Android sh。
-        // 尊重用户选择：没选「内置 Termux」就不在后台偷偷解包，
-        // 直接走 Android sh，并在结果里说明原因，让模型知道该怎么引导用户。
         if (!TerminalEnvironment.userWantsContainer()) {
             val why = if (TerminalEnvironment.userHasChosen())
                 "用户已跳过 Linux 容器配置"
@@ -99,9 +61,6 @@ object LinuxShell {
             pb.directory(context.filesDir)
             pb.redirectErrorStream(true)
             pb.environment().clear()
-            // 与 TerminalSession 同因：proot 自身 DT_NEEDED 里写的是
-            // libtalloc.so.2，只有补好 soname 的私有目录里才有这个文件，
-            // 库搜索路径必须显式带上，否则 proot 连 exec 都过不去。
             TerminalEnvironment.applyProotEnv(pb.environment(), context)
 
             val proc = pb.start()
@@ -116,8 +75,6 @@ object LinuxShell {
                             val n = br.read(buf)
                             if (n <= 0) break
                             synchronized(sb) {
-                                // 只留前 MAX_OUTPUT*2 字符，后面不再追加，
-                                // 但继续读完，避免管道写满把子进程卡死。
                                 if (sb.length < MAX_OUTPUT * 2) sb.appendRange(buf, 0, n)
                             }
                         }
@@ -152,14 +109,6 @@ object LinuxShell {
         }
     }
 
-    /**
-     * 环境自检。
-     *
-     * proot 启动失败时对外只有一句 "execve failed"，看不出到底是哪一环断了：
-     * 是 proot 本体没解出来、libtalloc.so.2 没补上、rootfs 里的 /usr/bin/env
-     * 缺失，还是 SELinux 拦了 exec。这里逐项检查并把结果拼成可读报告，
-     * 直接给用户和模型看，不用再靠猜。
-     */
     fun diagnose(context: Context): String {
         val sb = StringBuilder()
         val root = TerminalEnvironment.rootfsDir(context)
@@ -187,14 +136,12 @@ object LinuxShell {
         sb.append("  MARKER: ").append(
             runCatching { File(root, ".bf_ready").readText().trim() }.getOrNull() ?: "（无）"
         ).append("\n")
-        // 容器内的绝对路径，拼到 rootfs 下检查；这是启动链第一环
         listOf("usr/bin/env", "bin/sh", "bin/busybox").forEach { p ->
             val f = File(root, p)
             sb.append(if (f.exists()) "  OK  " else "  MISS ")
                 .append("/").append(p)
             if (f.exists()) {
                 sb.append("  ").append(f.length()).append("B")
-                // 链接解析目标也报一下，方便判断是不是断链
                 if (java.nio.file.Files.isSymbolicLink(f.toPath())) {
                     sb.append("  -> ").append(
                         runCatching {
@@ -206,7 +153,6 @@ object LinuxShell {
             sb.append("\n")
         }
 
-        // 真跑一次最小命令，把原始错误原文带出来
         sb.append("\n=== 试跑 ===\n")
         val argv = runCatching { TerminalEnvironment.buildCommand(context, "echo BF_OK") }
             .getOrElse {
@@ -220,7 +166,6 @@ object LinuxShell {
         return sb.toString()
     }
 
-    /** 不带任何降级逻辑地跑一次，专供 diagnose 取原始报错。 */
     private fun runRaw(context: Context, argv: List<String>): Result {
         return try {
             val pb = ProcessBuilder(argv)
@@ -242,12 +187,6 @@ object LinuxShell {
         }
     }
 
-    /**
-     * 退化路径：Android 自带 sh。
-     *
-     * 没有 apt / python3 / git，但 cat / ls / df / getprop 这些还能用，
-     * 至少让模型能查点东西，而不是全线报错。
-     */
     private fun runAndroidSh(
         command: String,
         timeoutSec: Long,
@@ -305,10 +244,8 @@ object LinuxShell {
     private fun clip(s: String): String =
         if (s.length <= MAX_OUTPUT) s else s.take(MAX_OUTPUT) + "\n…（输出过长，已截断）"
 
-    /** 环境是否可用，供状态查询入口使用。 */
     fun available(context: Context): Boolean =
         runCatching { TerminalEnvironment.isReady(context) }.getOrDefault(false)
 
-    /** rootfs 目录，供工具描述里展示给模型（让它知道自己在哪个容器里）。 */
     fun rootPath(context: Context): File = TerminalEnvironment.rootfsDir(context)
 }

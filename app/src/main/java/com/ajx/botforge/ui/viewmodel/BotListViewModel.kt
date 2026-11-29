@@ -9,11 +9,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 机器人列表 ViewModel。
- * 所有写操作完成后会重新拉取列表，保证界面状态与磁盘一致，
- * 不做本地乐观更新，避免与 Config 层归一化（如 intents 修正）产生分歧。
- */
 class BotListViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {

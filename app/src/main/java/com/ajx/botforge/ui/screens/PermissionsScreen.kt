@@ -42,15 +42,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.delay
 
-/**
- * 权限页。
- *
- * 主人绑定与管理员管理都在这里完成。绑定流程本身走 QQ：应用生成 8 位
- * 验证码，用户在手机 QQ 里私聊机器人发送该码，机器人侧校验后写入主人。
- * 因此本页只负责「生成码」与「撤销」，不收集用户的 openid。
- *
- * 验证码有 5 分钟有效期，页面每秒刷新剩余时间，过期后自动提示重新生成。
- */
 @Composable
 fun PermissionsScreen(onBack: () -> Unit) {
     val c = botColors
@@ -65,11 +56,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var remainSec by remember { mutableStateOf(0L) }
     var showUnbind by remember { mutableStateOf(false) }
-    // 非空时显示「移除管理员」确认面板
     var pendingRemove by remember { mutableStateOf<AuthStore.Admin?>(null) }
 
-    // 刷新剩余有效期。用 1 秒轮询而不是在生成时算死：
-    // 用户可能在页面停留很久，也可能切后台再回来。
     LaunchedEffect(code) {
         while (true) {
             val p = AuthStore.pendingCode()
@@ -103,7 +91,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(Spacing.md))
 
-            // ---------- 主人状态 ----------
             SectionHeader(Txt.AUTH_ROLE_OWNER)
             CardBox {
                 Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -141,7 +128,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.lg))
 
-            // ---------- 验证码 ----------
             SectionHeader(Txt.PERM_CODE_TITLE)
             CardBox {
                 Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -172,8 +158,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
                         text = if (code.isEmpty()) Txt.PERM_CODE_GENERATE
                         else Txt.PERM_CODE_REGENERATE,
                         modifier = Modifier.fillMaxWidth(),
-                        // 已绑定主人时仍允许生成：用于换绑前的准备，但语义上
-                        // 需要先解绑，这里给出提示而不是直接禁用。
                         onClick = {
                             code = AuthStore.generateCode().code
                             remainSec = (AuthStore.CODE_TTL_MS + 999) / 1000
@@ -200,7 +184,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.lg))
 
-            // ---------- 管理员 ----------
             SectionHeader(Txt.PERM_ADMIN_TITLE)
             CardBox {
                 Column(modifier = Modifier.padding(vertical = Spacing.sm)) {
@@ -259,7 +242,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.lg))
 
-            // ---------- 说明 ----------
             SectionHeader(Txt.PERM_NOTE_TITLE)
             CardBox {
                 Text(
@@ -274,7 +256,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
         }
     }
 
-    // 解绑会撤掉全部管理权限，且不可撤销：L3 强确认 + 输入核对词。
     if (showUnbind) {
         RiskConfirmSheet(
             spec = RiskConfirmSpec(
@@ -300,7 +281,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
         )
     }
 
-    // 移除管理员同样是撤权，走 L3。
     val removing = pendingRemove
     if (removing != null) {
         RiskConfirmSheet(
@@ -325,7 +305,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 统一的卡片外壳：底色 + 描边 + 圆角，避免各区块样式漂移。 */
 @Composable
 private fun CardBox(content: @Composable () -> Unit) {
     val c = botColors

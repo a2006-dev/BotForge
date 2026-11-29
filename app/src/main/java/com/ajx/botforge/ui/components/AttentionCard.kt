@@ -29,20 +29,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import com.ajx.botforge.ui.text.Txt
 
-/**
- * 异常聚合卡（提示词 §6.1）
- *
- * 核心规则：**没有问题时整块不渲染**。
- * 常见的错误做法是「没问题时显示一个绿色对勾卡片」，
- * 那会在首屏永久占掉 80dp，却只在 99% 的时间里说「一切正常」——
- * 而首屏的空间应该留给状态与操作。
- *
- * 因此调用方必须写 `if (issues.isEmpty()) return` 之类的判断，
- * 本组件自身不做空态。
- *
- * @param issues 问题列表；空列表时调用方不应调用本组件
- * @param onIssueClick 点某条问题时的回调，null 表示该项不可点击（纯信息）
- */
 @Composable
 fun AttentionCard(
     issues: List<AttentionIssue>,
@@ -59,14 +45,12 @@ fun AttentionCard(
         modifier = modifier
             .fillMaxWidth()
             .background(
-                // 严重问题用更实的底色，一般问题用 ghost
                 if (severe) c.danger.copy(alpha = 0.14f) else c.warningGhost,
                 RoundedCornerShape(Radius.lg)
             )
             .padding(Spacing.lg)
     ) {
 
-        // ---------- 标题行 ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Filled.Warning,
@@ -86,7 +70,6 @@ fun AttentionCard(
 
         Spacer(Modifier.height(Spacing.md))
 
-        // ---------- 问题条目 ----------
         issues.forEachIndexed { index, issue ->
             if (index > 0) Spacer(Modifier.height(Spacing.sm))
             Row(
@@ -99,7 +82,6 @@ fun AttentionCard(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 项目符号：用小圆点而不是数字，避免和「问题数」重复计数
                 Box(
                     modifier = Modifier
                         .padding(top = 6.dp)
@@ -127,16 +109,6 @@ fun AttentionCard(
     }
 }
 
-/**
- * 一条待处理问题
- *
- * @param text       问题描述，必须说「后果」而不只是「状态」
- *                   反例：「通知权限未授予」
- *                   正例：「通知权限未授予，后台保活受限」
- * @param actionable 是否可点进详情；false 时右侧不显示箭头
- * @param severe     是否严重（用 danger 色而非 warning 色）
- * @param route      跳转目标，由调用方解释
- */
 data class AttentionIssue(
     val text: String,
     val actionable: Boolean = true,
@@ -144,7 +116,6 @@ data class AttentionIssue(
     val route: String? = null
 )
 
-// ---------------------------------------------------------------- 预览
 
 @Preview(showBackground = true, backgroundColor = 0xFF151A22)
 @Composable

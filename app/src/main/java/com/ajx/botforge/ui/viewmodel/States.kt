@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Bot 列表页状态。 */
 data class BotListState(
     val loading: Boolean = true,
     val bots: List<Config.Bot> = emptyList(),
@@ -14,7 +13,6 @@ data class BotListState(
     val enabledCount: Int get() = bots.count { it.enabled }
 }
 
-/** 群配置编辑页状态。 */
 data class GroupListState(
     val loading: Boolean = true,
     val botName: String = "",
@@ -22,7 +20,6 @@ data class GroupListState(
     val error: String? = null
 )
 
-/** 人设列表状态。 */
 data class PersonaListState(
     val loading: Boolean = true,
     val personas: List<Config.Persona> = emptyList(),
@@ -30,7 +27,6 @@ data class PersonaListState(
     val error: String? = null
 )
 
-/** 模型列表状态。 */
 data class ModelListState(
     val loading: Boolean = true,
     val models: List<Config.Model> = emptyList(),

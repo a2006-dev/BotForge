@@ -13,23 +13,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** 日志页状态。 */
 data class LogState(
     val lines: List<Logger.Line> = emptyList(),
     val tailing: Boolean = true,
-    val filterLevel: Int = -1,   // -1 全部, 0 info, 1 warn, 2 error
+    val filterLevel: Int = -1,
     val error: String? = null
 ) {
     val shown: List<Logger.Line>
         get() = if (filterLevel < 0) lines else lines.filter { it.level == filterLevel }
 }
 
-/**
- * 日志页 ViewModel。
- *
- * 用 StateFlow 承载日志快照，轮询间隔 2s（与旧版 scheduleWithFixedDelay 一致），
- * 跟随开关关闭时停止刷新，避免无意义重组。
- */
 class LogViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {
@@ -82,7 +75,6 @@ class LogViewModel(
                     val list = Logger.snapshot()
                     _state.update { it.copy(lines = list) }
                 } catch (_: Exception) {
-                    // 日志读取失败不打断轮询
                 }
             }
         }

@@ -5,68 +5,25 @@ import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.plugin.PluginGuard
 
-/**
- * 喂给模型的那一半：工具闸门、工具说明、搜索判定。
- *
- * 抽出的原因：这三件事决定的都是「这次要不要多说点、要不要多给点能力」，
- * 与消息怎么进、怎么出无关。它们改动的动机也和主流程不同：
- * 闸门和说明跟着权限模型与工具集走，搜索判定跟着用户抱怨「搜得太频繁」走。
- * 留在主流程里，每次调 prompt 都得在一堆发送逻辑之间找这几行。
- *
- * 语义与原 MessageHandler 内部实现逐字一致，TOOL_GUIDE 一字未改。
- */
 object ContextBuilder {
 
-    /**
-     * 判断本次对话是否允许模型调用工具（L2 安全闸门）。
-     *
-     * 私聊：沿用插件白名单——能被允许跑插件的人，才允许让 AI 调工具。
-     *
-     * 群聊：**两条闸门必须同时通过，缺一不可**。
-     *
-     * 为什么不能只靠 PluginGuard.check：
-     * 它的群聊分支只判「这个群」，完全不判「说话的人是谁」——
-     * groupEnabled 已开 + 本群在白名单，它就返回 null 放行，
-     * 哪怕发消息的是个刚进群的陌生人。若直接拿它当群聊的工具开关，
-     * 等于把主人的手机 shell 敞开给整个群：任何人说一句话，
-     * 模型就能在他那句话上下文中跑 run_command。
-     * 所以群聊必须再叠一层身份校验。
-     *
-     * 为什么用 AuthStore.isPrivileged：
-     * 它把「主人」和「本群管理员」都算作特权（level >= ADMIN），
-     * 管理员支持按群授权（scope = 群 openid），所以想让某个群里的
-     * 某个人临时能用工具，只授权那一个群即可，不用给全局权限。
-     *
-     * 行为结论：群聊工具不是「默认放开」，而是「白名单群 + 特权人」双开才可用。
-     * 没有主人/管理员发言的群里，工具仍然一律不可用；群聊插件未开启、
-     * 本群不在群白名单、发言人只是普通群成员——任一条件不满足即拒绝。
-     */
     fun botAllowedTools(bot: Config.Bot, ev: BotClient.Event): Boolean {
         if (ev.scene == "c2c") {
-            // 主人天然放行，不需要先把自己加进白名单。
-            // 白名单的语义是「授权别人」不是「授权自己」；旧实现混为一谈，
-            // 导致绑定主人后仍要 /allow，否则连自己都用不了。
-            // 这条只留在工具链路，不碰 handlePlugin 的白名单校验。
+
             if (AuthStore.isOwnerOnly(ev.userOpenId)) return true
-            // 非主人：复用插件白名单
+
             return PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId) == null
         }
         if (ev.scene == "group") {
-            // 闸门一：群维度——群聊插件已开启 且 本群在群白名单里（只判群，不判人）
+
             if (PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId) != null) return false
-            // 闸门二：人维度——发言人必须是主人或本群管理员
+
             return AuthStore.isPrivileged(ev.userOpenId, ev.groupOpenId)
         }
-        // 其它未知场景：默认拒绝，不做任何猜测性放行
+
         return false
     }
 
-    /**
-     * 工具使用说明，注入 system prompt。
-     *
-     * 关键在最后两条：模型很容易「说要做什么」但不去调用工具，
-     * 或者调完工具后把原始输出直接甩给用户。这两条把两个坑都堵上。
-     */
     val TOOL_GUIDE = """
 
 【你有一台真的 Linux 手机】
@@ -114,6 +71,6 @@ object ContextBuilder {
         "always" -> true
         "never" -> false
         "keyword" -> Intent.maybeNeedsSearch(text)
-        else -> Intent.maybeNeedsSearch(text)   // model 模式先用关键词做代理，避免每次都搜
+        else -> Intent.maybeNeedsSearch(text)
     }
 }

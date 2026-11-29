@@ -46,13 +46,6 @@ import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.launch
 
-/**
- * 机器人编辑页
- *
- * 任务书要求：不得擅自缩减功能，也不得造假入口。
- * 因此这里完整保留旧 BotEditActivity 的表单字段，
- * 但对 intents 采用「只读展示」——见下方注释。
- */
 @Composable
 fun BotEditScreen(
     botId: String,
@@ -127,7 +120,6 @@ fun BotEditScreen(
                         personaId = personaId,
                         modelId = modelId,
                         enabled = enabled,
-                        // intents 不取表单值，强制使用项目唯一合法值。
                         intents = Config.GROUP_INTENTS,
                         groups = existing?.groups ?: emptyList()
                     )

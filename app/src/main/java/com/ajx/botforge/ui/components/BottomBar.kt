@@ -41,12 +41,6 @@ import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.botColors
 
-/**
- * 底部导航 Tab 定义。
- *
- * 顺序即视觉顺序，也是返回栈的优先级顺序（见 [tabIndexOfRoute]）。
- * 用图标 + 文字而不是纯文字：五个中文词在 360dp 宽屏上靠纯文字区分度低。
- */
 enum class NavTab(
     val route: String,
     val label: String,
@@ -60,7 +54,6 @@ enum class NavTab(
     SETTINGS("settings", Txt.NAV_SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings);
 
     companion object {
-        /** 路由 → Tab 下标；非顶层路由返回 -1。 */
         fun indexOfRoute(route: String?): Int {
             if (route == null) return -1
             return entries.indexOfFirst { it.route == route }
@@ -68,18 +61,6 @@ enum class NavTab(
     }
 }
 
-/**
- * 自绘底部导航栏
- *
- * 不使用 M3 NavigationBar 的原因：
- *  - M3 默认高度 80dp + 指示胶囊 + 内置涟漪，与本站「克制、无多余动效」的
- *    视觉语言冲突；
- *  - 需要精确控制选中态（图标实心 + 品牌色 + 顶部短横），M3 只能靠覆盖
- *    indicatorColor 硬拗，反而更难维护。
- *
- * 无障碍：整行高度 56dp（≥ 48dp touch target），每个 tab 用 weight(1f) 均分，
- * 点击区域覆盖整个格子而不是只有图标本身。
- */
 @Composable
 fun BotBottomBar(
     currentRoute: String?,
@@ -93,7 +74,6 @@ fun BotBottomBar(
             .fillMaxWidth()
             .background(c.bg0)
     ) {
-        // 顶部 1px 分隔：让导航栏与内容区分开，又不制造厚度
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -127,8 +107,6 @@ private fun TabItem(
     modifier: Modifier = Modifier
 ) {
     val c = botColors
-    // 选中色用品牌色，未选中用弱化文字色：
-    // 两者在亮暗两套主题中都满足 4.5:1，小字号也读得清。
     val tint = if (selected) c.brand else c.textLow
     Box(
         modifier = modifier
@@ -138,8 +116,6 @@ private fun TabItem(
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // 选中指示：图标上方 2dp 短横，替代 M3 的胶囊底。
-            // 未选中时用同尺寸透明占位，避免选中时整列下移。
             Box(
                 modifier = Modifier
                     .width(16.dp)
@@ -169,12 +145,6 @@ private fun TabItem(
     }
 }
 
-/**
- * 顶栏右侧的「更多」入口按钮，用于把二级页（人设/模型/插件/关于）挂到 Tab 上。
- *
- * 五个 Tab 已经占满底栏，人设、模型这类入口不适合再上底栏，
- * 用顶栏一个「⋯」按钮收拢，比在页面里散落一排按钮更稳。
- */
 @Composable
 fun TopBarMoreAction(
     onClick: () -> Unit,
@@ -202,9 +172,6 @@ fun TopBarMoreAction(
     }
 }
 
-/**
- * 覆盖层菜单项（配合 [TopBarMoreAction] 弹出的 Sheet 使用）。
- */
 data class MoreMenuItem(
     val title: String,
     val subtitle: String,

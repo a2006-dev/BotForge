@@ -15,10 +15,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.qq.BotManager
 import com.ajx.botforge.ui.MainActivity
 
-/**
- * 常驻前台服务：保活核心
- * 参考 GKD 思路：前台通知 + START_STICKY + 与 GuardService 互拉
- */
 class BotService : Service() {
 
     private var running = false
@@ -46,7 +42,7 @@ class BotService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 Logger.i("Service", "收到停止指令（用户主动停止）")
-                // 先落用户意图，onDestroy 会读它决定要不要拉起
+
                 Config.userStopped = true
                 BotService.cancelScheduledRestart(applicationContext)
                 BotManager.stop()
@@ -58,15 +54,14 @@ class BotService : Service() {
                 BotManager.reload(applicationContext)
             }
             else -> {
-                // 不是停止指令，视为「要它运行」，清掉上一轮的主动停止标记。
-                // 不清的话，用户上次点过停止后，保活链会一直拒绝拉起。
+
                 if (Config.userStopped) {
                     Logger.i("Service", "启动服务，清除主动停止标记")
                     Config.userStopped = false
                 }
             }
         }
-        // 服务被系统杀掉后自动重建
+
         return START_STICKY
     }
 
@@ -86,8 +81,7 @@ class BotService : Service() {
         running = false
         Logger.w("Service", "前台服务销毁")
         KeepAliveOverlay.release()
-        // 只有「允许自动拉起」且「用户没主动停止」时才重启，
-        // 否则点一次停止就会被自己拉回来，停止按钮形同虚设。
+
         if (Config.canAutoRestart()) {
             scheduleRestart(applicationContext, 2000L)
         } else {
@@ -167,7 +161,6 @@ class BotService : Service() {
             ctx.startService(Intent(ctx, BotService::class.java).apply { action = ACTION_STOP })
         }
 
-        /** 取消已排程的重启。用户主动停止时必须调用，否则残留的 Alarm 还是会拉起服务 */
         fun cancelScheduledRestart(ctx: Context) {
             runCatching {
                 val i = Intent(ctx, RestartReceiver::class.java)
@@ -183,8 +176,7 @@ class BotService : Service() {
         }
 
         fun scheduleRestart(ctx: Context, delayMs: Long) {
-            // 统一入口再兜一层：不允许自动拉起时直接不排程，
-            // 避免任何调用方漏判导致违背用户意图。
+
             if (!Config.canAutoRestart()) {
                 Logger.i("Service", "自动拉起已关闭，跳过排程")
                 return

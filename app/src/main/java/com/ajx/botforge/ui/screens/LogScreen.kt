@@ -48,7 +48,6 @@ fun LogScreen(onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    // 跟随模式下自动滚到底部
     LaunchedEffect(state.shown.size, state.tailing) {
         if (state.tailing && state.shown.isNotEmpty()) {
             listState.animateScrollToItem(state.shown.lastIndex)
@@ -66,7 +65,6 @@ fun LogScreen(onBack: () -> Unit) {
             onBack = onBack
         )
 
-        // 工具条
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,7 +81,6 @@ fun LogScreen(onBack: () -> Unit) {
             SmallButton(text = Txt.LOG_CLEAR, onClick = { vm.clear() })
         }
 
-        // 级别过滤
         Row(
             modifier = Modifier
                 .fillMaxWidth()

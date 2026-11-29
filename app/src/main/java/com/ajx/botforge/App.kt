@@ -22,6 +22,9 @@ class App : Application() {
         // 已发现群登记簿：被动收集 group_openid。
         // 官方没有「列出全部群」的接口，只能靠收消息时顺手记一笔。
         com.ajx.botforge.data.GroupRegistry.init(prefs)
+        // 群成员目录：官方只给群内唯一的 member_openid，没有昵称也没有成员列表接口，
+        // 只能靠消息事件被动累积，并允许主人给认识的人设备注名。
+        com.ajx.botforge.data.MemberRegistry.init(prefs)
         // 工具包的启用状态与单工具权限。故意用独立 prefs 文件：
         // 这是「用户对工具的管理决定」，寿命和模型/机器人配置不同，
         // 分开存以后清配置、导出配置都不用牵连。

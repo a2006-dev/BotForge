@@ -5,36 +5,15 @@ import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.service.BotService
 
-/**
- * 管理多个 BotClient 的启停与聚合状态
- *
- * 任务书第三节「状态真实性」的整改点：
- *
- * 1. `count()` 此前返回 `clients.size`（配置数量），被 Dashboard 当成「在线数」显示，
- *    于是即使 QQ 网关早已断开、客户端正在等重连，界面依然显示在线。
- *    现在 `count()` 语义明确为「已加载的客户端数」，另提供 `onlineCount()`
- *    从 [BotStatusRegistry] 取真正 CONNECTED 的数量。
- *
- * 2. `status()` 此前只看 `clients.all { it.isRunning() }`，running 只代表主循环还在跑，
- *    重连等待期同样为 true。现在返回结构化 [Summary]，把
- *    「运行中 / 重连中 / 异常 / 已停止」分别计数，UI 可如实展示。
- */
 object BotManager {
 
     private val clients = mutableMapOf<String, BotClient>()
     private var appCtx: Context? = null
 
-    /**
-     * 消息处理线程池。
-     * 关键：BotClient 的读取线程必须只做「收包 + 分发」，不能同步执行业务逻辑。
-     * 否则调用大模型（最长 120s）、下载图片期间，读取循环完全停摆，
-     * 心跳 ACK 和其它事件都收不到，连接会被判定超时。
-     */
     private val worker = java.util.concurrent.Executors.newFixedThreadPool(4) { r ->
         Thread(r, "msg-worker").also { it.isDaemon = true }
     }
 
-    /** 聚合状态，供 Dashboard 展示 */
     data class Summary(
         val loaded: Int,
         val online: Int,
@@ -45,7 +24,6 @@ object BotManager {
     ) {
         val hasAny: Boolean get() = loaded > 0
 
-        /** 一句话概括，用于首页副标题 */
         val text: String
             get() = when {
                 loaded == 0 -> "未运行"
@@ -70,7 +48,7 @@ object BotManager {
         bots.forEach { cfg ->
             if (clients.containsKey(cfg.id)) return@forEach
             val c = BotClient(cfg) { ev ->
-                // 立即丢进线程池，读取线程不等待业务处理
+
                 val ctx0 = appCtx
                 if (ctx0 == null) {
                     Logger.w("Manager", "appCtx 为空，丢弃消息")
@@ -101,10 +79,8 @@ object BotManager {
         start(ctx)
     }
 
-    /** 已加载的客户端数量（配置层面，不代表在线） */
     fun count(): Int = clients.size
 
-    /** 真正在线（CONNECTED）的数量 */
     fun onlineCount(): Int = clients.keys.count { id ->
         BotStatusRegistry.get(id)?.state?.isOnline == true
     }
@@ -124,11 +100,6 @@ object BotManager {
         )
     }
 
-    /**
-     * 兼容旧调用点的字符串状态
-     *
-     * 注意：这里不再用 running 冒充在线，文案里明确写出在线数量。
-     */
     fun status(): String {
         val s = summary()
         return when {
@@ -142,7 +113,6 @@ object BotManager {
         }
     }
 
-    /** 每个 Bot 的详细状态，Dashboard 列表用 */
     fun states(): List<BotConnectionState> =
         clients.keys.mapNotNull { BotStatusRegistry.get(it) }
 }
