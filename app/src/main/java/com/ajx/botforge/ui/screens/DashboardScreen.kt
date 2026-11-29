@@ -233,12 +233,14 @@ fun DashboardScreen(
                         appId = cfg?.appId.orEmpty(),
                         tone = when {
                             bot.state == BotConnState.CONNECTED -> StatusTone.Success
-                            bot.state.name == "CONNECTING" || bot.state.name == "RECONNECTING" ->
+                            bot.state == BotConnState.CONNECTING ||
+                                bot.state == BotConnState.AUTHENTICATING ||
+                                bot.state == BotConnState.RECONNECTING ->
                                 StatusTone.Warning
                             bot.lastError != null -> StatusTone.Danger
                             else -> StatusTone.Neutral
                         },
-                        statusText = botStateText(bot.state.name),
+                        statusText = botStateText(bot.state),
                         heartbeatText = heartbeatText(bot.heartbeatInterval, bot.ackLatency),
                         uptimeText = uptimeText(bot.connectedAt, tick),
                         reconnectCount = bot.reconnectCount,
@@ -704,13 +706,13 @@ private fun attentionIssues(
     return out
 }
 
-private fun botStateText(name: String): String = when (name) {
-    "ONLINE" -> Txt.BOT_STATE_ONLINE
-    "CONNECTING" -> Txt.BOT_STATE_CONNECTING
-    "RECONNECTING" -> Txt.BOT_STATE_RECONNECTING
-    "STOPPED" -> Txt.BOT_STATE_STOPPED
-    "ERROR" -> Txt.BOT_STATE_ERROR
-    else -> name
+private fun botStateText(state: BotConnState): String = when (state) {
+    BotConnState.CONNECTED -> Txt.BOT_STATE_ONLINE
+    BotConnState.CONNECTING -> Txt.BOT_STATE_CONNECTING
+    BotConnState.AUTHENTICATING -> Txt.BOT_STATE_AUTHENTICATING
+    BotConnState.RECONNECTING -> Txt.BOT_STATE_RECONNECTING
+    BotConnState.STOPPED -> Txt.BOT_STATE_STOPPED
+    BotConnState.ERROR -> Txt.BOT_STATE_ERROR
 }
 
 private fun heartbeatText(intervalMs: Long, ackLatency: Long): String {

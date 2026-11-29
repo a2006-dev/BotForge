@@ -153,6 +153,7 @@ object Txt {
     // ---------------------------------------------------------------- 机器人
     const val BOT_STATE_ONLINE = "在线"
     const val BOT_STATE_CONNECTING = "连接中"
+    const val BOT_STATE_AUTHENTICATING = "鉴权中"
     const val BOT_STATE_RECONNECTING = "重连中"
     const val BOT_STATE_STOPPED = "已停止"
     const val BOT_STATE_ERROR = "异常"
