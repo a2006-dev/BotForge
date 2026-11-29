@@ -21,7 +21,7 @@ v1 时期仓库里同时存在两套互不相识的包：
 
 **问题二：一个包不能同时提供指令和 AI 工具。** v1 的两个解析器各自只认自己那一种能力，指令包解析不出 App 内表单，工具包解析不出斜杠指令。要同时提供两种能力，只能装两个包，并让两者共享目录、重复脚本。
 
-**问题三：v1 解析器硬性要求指令非空。** `PluginManifest.parse()` 里有 `if (cmds.isEmpty()) return null`，`BfpackImporter.preview()` 也依赖这个判据。于是一个「只提供 AI 工具」「只提供 App 内面板」的包在 v1 里根本无法安装——而这两种恰恰是最自然的形态。
+**问题三：v1 解析器硬性要求指令非空。** `PluginManifest.parse()` 里有 `if (cmds.isEmpty()) return null`，v1 时代 `BfpackImporter.preview()` 也依赖这个判据（现已不再依赖：`preview()` 改调 `PackageManifestReader.read()`，三类全空的判断只在 reader 里做一次）。于是一个「只提供 AI 工具」「只提供 App 内面板」的包在 v1 里根本无法安装——而这两种恰恰是最自然的形态。
 
 v2 的做法是把三种清单收敛成同一份模型 `PackageSpec`：
 
@@ -30,7 +30,7 @@ v2 的做法是把三种清单收敛成同一份模型 `PackageSpec`：
 - 权限独立建模为 `permissions`，每项带风险等级，用于设置页排序与展示
 - 包的来源记在 `Origin`（`V1_PLUGIN` / `V1_TOOL` / `V2`），旧包按兼容分支读成同一份模型后仍然如实标记来源
 
-> 现状说明：`pkg/PackageSpec.kt` 与 `pkg/PackageManifestReader.kt` 已实现，但仓库中没有其他代码 `import com.ajx.botforge.pkg`，即 v2 读取器尚未接入导入流程与界面；`.bfpack` 导入器 `BfpackImporter` 目前仍然只认 `plugin.json`（见第 7 节）。本文描述的是 v2 的**目标规范**与**已实现的读取语义**，两者在本文覆盖的范围内一致。
+> 现状说明（已实现）：`pkg/PackageSpec.kt` 与 `pkg/PackageManifestReader.kt` 已落地，并且已经接入实际路径——`plugin/BfpackImporter.kt` 第 4-5 行 `import com.ajx.botforge.pkg.PackageManifestReader` 与 `import com.ajx.botforge.pkg.PackageSpec`，`preview()`（第 152 行）与 `commit()`（第 231 行）都调 `PackageManifestReader.read(staging)`，三种清单 `manifest.json` / `plugin.json` / `tool.json` 均按第 2 节的探测顺序读取；`ai/tool/PackageToolBridge.kt` 已 import `com.ajx.botforge.pkg.*`，把包的 `ai_tools` 注册进 `PackageRegistry`，调用点在 `App.kt:36` 的启动流程；`ui/screens/ExtensionDetailScreen.kt` 第 39 行已 `import com.ajx.botforge.pkg.PermissionTag`。本文描述的是**代码当前行为**，与 `PackageSpec.kt` / `PackageManifestReader.kt` / `BfpackImporter.kt` 的实际实现对齐；尚未接线的部分（如 `runtime: "proot"` 的执行分支，见第 5 节）在对应小节单独标注。
 
 ---
 
@@ -283,7 +283,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 - 只有脚本明确依赖 `apk` 安装的包（`curl`、`python3`、`node` 之类）时才用 `proot`，代价是要先用 proot rootfs，且首次启动明显更慢
 - v1 迁移的取舍与此一致：`plugin.json` 固定 `ANDROID_SH`（当年就是用系统 `sh` 跑 `main.sh`，不能凭空要求用户先装 rootfs），`tool.json` 固定 `PROOT`（入口默认 `run.sh`，当年在 Alpine 里跑，可能调用 `apk` 装出来的二进制）
 
-> 现状说明：`PackageSpec.runtime` 目前只在模型与读取层存在，仓库中没有任何执行路径读取该字段（`grep` 全仓无 `.runtime` 使用点）。也就是说 `runtime: "proot"` 现在只是被正确解析并保存，尚未真正切换到 proot 执行分支。
+> 现状说明：`PackageSpec.runtime` 目前只在模型、读取层与导入预览中存在，全仓唯一的读取点是 `BfpackImporter.preview()` 把它填进 `Preview.runtime` 供确认页展示，没有任何执行路径按它分流。也就是说 `runtime: "proot"` 现在只是被正确解析、保存并显示，尚未真正切换到 proot 执行分支。
 
 ---
 
@@ -373,17 +373,19 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 
 - 解压统计：返回 `(总字节, 文件数)` 供确认页展示
 - id 冲突：「已存在同 id 的包（xxx），继续安装会覆盖它。」
-- 指令入口缺失：「指令 /xxx 声明的入口 yyy 不在包里，运行时会失败。」
+- 入口缺失：三类能力各查一遍——「指令 /xxx 声明的入口 yyy 不在包里，运行时会失败。」「AI 工具 xxx 声明的入口 yyy 不在包里，运行时会失败。」「面板动作 xxx 声明的入口 yyy 不在包里，运行时会失败。」
 
-### 7.5 现阶段的格式限制
+### 7.5 现阶段的格式行为
 
-`BfpackImporter` 目前把清单文件名硬编码为 `plugin.json`，并用 `PluginManifest.parse()` 解析：
+`BfpackImporter` 不自己解析清单：`preview()`（第 152 行）与 `commit()`（第 231 行）都调 `PackageManifestReader.read(staging)`，清单文件名与格式判定全部交给 reader，因此 `manifest.json` / `plugin.json` / `tool.json` 三种包都能导入：
 
-- 包里没有 `plugin.json` → 「包里没有 plugin.json」
-- `MAX_API` 直接取 `PluginManifest.CURRENT_API`，其值为 **1**
-- 因为 v1 解析器要求指令非空，纯 `ai_tools` / 纯 `ui_actions` 的包会被判「manifest 字段不完整」
+- `MAX_API` 取 `PackageSpec.CURRENT_API`（第 81 行），其值为 **2**；`api = 2` 的 `manifest.json` 包正常安装
+- `api = 1` 的 `plugin.json` / `tool.json` 仍然能装，走 reader 的兼容分支，并附带一条「建议迁移到 manifest.json」的警告
+- 「三类能力全空」只在 reader 里判一次，导入器不重复判：纯 `ai_tools` / 纯 `ui_actions` 的包可以安装
+- 三种清单都不存在时，失败原因由 reader 给出：「目录里没有 manifest.json，也没有 plugin.json 或 tool.json，无法判断这是什么格式的包。」
+- `preview()` 把 `spec` 的 `aiTools` / `uiActions` / `permissions` / `runtime` 一并带进 `Preview`，确认页展示的已经是 reader 的解析结果
 
-结论：**v2 的 `manifest.json` 包目前不能通过 `.bfpack` 导入**。打包成 v2 形态的包需要等导入器切到 `PackageManifestReader`（该类的注释已把这条列为后续动作）。在此之前，`.bfpack` 的实际含义仍是「v1 指令包的单文件封装」。
+结论：**v2 的 `manifest.json` 包可以通过 `.bfpack` 导入**（已实现）。导入器与读取器共用同一份解析结果，`.bfpack` 的实际含义是「任一受支持清单的单文件封装」，不再局限于 v1 指令包。
 
 ---
 
@@ -574,9 +576,7 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 | plugin.json 缺少 commands 数组 | v1 指令包没有 `commands` | Reader |
 | plugin.json 里没有一条有效指令。纯 AI 工具包请改用 manifest.json 描述。 | v1 指令包的 `commands` 全部无效 | Reader |
 | tool.json 缺少 id 字段 | v1 工具包没有 `id` | Reader |
-| 包里没有 plugin.json | `.bfpack` 里缺 `plugin.json` | BfpackImporter |
-| manifest 字段不完整：缺少 id 或 commands，或 commands 全为空 | `.bfpack` 走 v1 解析失败 | BfpackImporter |
-| 这个包要求协议 vN，当前 App 只支持到 v1。请更新 BotForge 后再装。 | `.bfpack` 包 `api > 1` | BfpackImporter（`MAX_API = PluginManifest.CURRENT_API = 1`） |
+| 这个包要求协议 vN，当前 App 只支持到 v2。请更新 BotForge 后再装。 | `.bfpack` 包 `api > 2` | BfpackImporter（`MAX_API = PackageSpec.CURRENT_API = 2`，`preview` 与 `commit` 各判一次） |
 | 包 id 非法（xxx）：不能包含路径分隔符或 .. | `.bfpack` 的 id 命中导入器私有校验 | BfpackImporter |
 | 包内容已变化（期望 A，实际 B），请重新选择文件。 | `commit` 时 id 与预览不符 | BfpackImporter |
 | 包内包含非法路径：xxx | zip 条目名越界 | BfpackImporter |
@@ -617,5 +617,4 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 - 读取层不检查入口脚本是否存在（类注释声称会产生警告，代码未实现）
 - `PermissionDecl.reason` 为空时不补默认文案（模型注释声称读取层会补）
 - `PackageUiAction` 没有超时字段，v1 `tool.json` 的 `timeoutSec` 迁移后不可表达，且不产生警告
-- `.bfpack` 导入器仍只认 `plugin.json` 且 `MAX_API = 1`，v2 包无法打包导入
 - `PackageSpec.runtime` 无任何执行层消费者，`proot` 分支尚未接线
