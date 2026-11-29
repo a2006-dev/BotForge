@@ -9,11 +9,11 @@ import com.ajx.botforge.term.TerminalEnvironment
 import com.ajx.botforge.term.WorkspaceGuard
 import com.ajx.botforge.plugin.PluginCommand
 import com.ajx.botforge.plugin.PluginRegistry
+import com.ajx.botforge.plugin.PluginRunner
 import com.ajx.botforge.qq.MediaOutbox
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * 内置工具集。工具本身只做「能做的事」，不做权限判断。
@@ -463,60 +463,16 @@ object BuiltinTools {
             val argList = args.optString("args").trim()
                 .split(Regex("\\s+")).filter { it.isNotEmpty() }
 
-            val manifest = PluginRegistry.manifestOf(cmd)
-                ?: return ToolResult.fail("插件未加载")
-            val script = File(manifest.dir, cmd.entry)
-            if (!script.exists()) return ToolResult.fail("入口脚本不存在：${cmd.entry}")
-
-            var proc: Process? = null
-            return try {
-                val pb = ProcessBuilder(listOf("/system/bin/sh", script.absolutePath) + argList)
-                pb.directory(manifest.dir)
-                pb.redirectErrorStream(true)
-                pb.environment()["BF_PLUGIN_DIR"] = manifest.dir.absolutePath
-                pb.environment()["BF_PLUGIN_ID"] = manifest.id
-                proc = pb.start()
-                proc.outputStream.close()
-
-                val sb = StringBuilder()
-                val reader = Thread {
-                    try {
-                        proc.inputStream.bufferedReader().use { br ->
-                            val buf = CharArray(1024)
-                            while (true) {
-                                val n = br.read(buf)
-                                if (n <= 0) break
-                                if (sb.length < MAX_OUT * 4) {
-                                    synchronized(sb) { sb.appendRange(buf, 0, n) }
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
-                reader.isDaemon = true
-                reader.start()
-
-                if (!proc.waitFor(cmd.timeout.toLong(), TimeUnit.SECONDS)) {
-                    proc.destroyForcibly()
-                    return ToolResult.fail("插件执行超时（${cmd.timeout}s），已终止")
-                }
-                reader.join(800)
-                val out = synchronized(sb) { sb.toString() }.trim()
-                if (proc.exitValue() != 0) {
-                    // 插件脚本的退出码是它自己给出的成败信号，
-                    // 以前被丢掉了，模型看不到失败，就会当作成功继续往下走。
-                    return ToolResult.fail("插件退出码 ${proc.exitValue()}", out.ifEmpty { "（无输出）" })
-                }
-                if (out.isEmpty()) ToolResult.ok("（无输出）")
-                else if (out.length > MAX_OUT) ToolResult.ok(out.take(MAX_OUT) + "\n…（已截断）")
-                else ToolResult.ok(out)
-            } catch (e: Exception) {
-                Logger.w("Tool", "run_plugin 失败: ${e.message}")
-                ToolResult.fail("插件执行出错：${e.message}")
-            } finally {
-                try { proc?.destroy() } catch (_: Exception) {}
-            }
+            // 交给 PluginRunner 而不是在这里再拼一遍 ProcessBuilder：
+            // 那边按包声明的 runtime 分流（proot 包要在容器里跑），并且是
+            // 环境变量、路径映射、失败文案唯一的家。复制一份的后果是
+            // QQ 里触发走容器、模型调用却走系统 sh，同一个脚本两种结果。
+            val r = PluginRunner.run(cmd, argList, App.instance)
+            if (!r.ok) return ToolResult.fail(r.output)
+            if (r.output.isEmpty()) return ToolResult.ok("（无输出）")
+            return ToolResult.ok(
+                if (r.output.length > MAX_OUT) r.output.take(MAX_OUT) + "\n…（已截断）" else r.output
+            )
         }
     }
 }

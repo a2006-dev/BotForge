@@ -240,7 +240,7 @@ object CommandDispatcher {
 
         // /插件 列表
         if (name == "plugins" || name == "插件") {
-            val list = PluginRegistry.all()
+            val list = PluginRegistry.groups()
             if (list.isEmpty()) {
                 ReplySender.reply(bot, ev, "还没有安装任何插件。\n把插件目录放到：\n${PluginRegistry.rootDir()?.absolutePath ?: "-"}")
             } else {
@@ -257,7 +257,7 @@ object CommandDispatcher {
         // /reload-plugins 重新扫描
         if (name == "reload-plugins" || name == "重载插件") {
             PluginRegistry.reload()
-            ReplySender.reply(bot, ev, "已重新扫描，当前 ${PluginRegistry.all().size} 个插件，${PluginRegistry.commandNames().size} 条指令。")
+            ReplySender.reply(bot, ev, "已重新扫描，当前 ${PluginRegistry.groups().size} 个插件，${PluginRegistry.commandNames().size} 条指令。")
             return true
         }
 
@@ -363,7 +363,7 @@ object CommandDispatcher {
             sb.append("/取消授权 [openid] — 主人撤销管理员\n")
             sb.append("/解除主人 — 主人解除绑定\n")
         }
-        val plug = PluginRegistry.all()
+        val plug = PluginRegistry.groups()
         if (plug.isEmpty()) {
             sb.append("\n（未安装插件）")
         } else {
