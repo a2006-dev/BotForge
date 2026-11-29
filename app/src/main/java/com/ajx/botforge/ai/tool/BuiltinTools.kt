@@ -302,7 +302,7 @@ object BuiltinTools {
      * 把手机上的文件发回当前对话。
      *
      * 工具层拿不到 bot / scene / openid，所以这里只做「校验 + 读字节 + 登记」，
-     * 真正发送在消息层回复之后（见 [com.ajx.botforge.qq.MessageHandler.sendMediaIfAny]）。
+     * 真正发送在消息层回复之后（见 [com.ajx.botforge.qq.ReplySender.sendMediaIfAny]）。
      * 也就是说：模型调用本工具时，消息还没发出去，成败它也不可能立刻知道。
      * 因此返回文案只能承诺「已排队」，不能写「已发送」。
      */

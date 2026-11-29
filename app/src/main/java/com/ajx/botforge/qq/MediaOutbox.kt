@@ -18,7 +18,7 @@ import java.io.File
  *
  * 所以采用与 [com.ajx.botforge.ai.tool.AskGate] 相同的做法：工具层只把文件
  * 登记到这里就返回，消息层在 `reply()` 之后反查「本轮新增了什么」再真正发送。
- * 详见 [MessageHandler] 的 sendMediaIfAny。
+ * 详见 [ReplySender] 的 sendMediaIfAny。
  *
  * 注意这个箱子本身不发消息：它不碰 bot、不碰网络，只做「落到磁盘 + 排队」。
  * 因此 ai/tool 依赖它只是依赖一个暂存容器，不会把整条 QQ 发送链路拖进工具层。
