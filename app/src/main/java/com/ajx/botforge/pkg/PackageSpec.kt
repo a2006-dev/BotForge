@@ -21,9 +21,13 @@ import java.io.File
  *  - v1 `plugin.json`：这份文件就是 PluginRegistry 扫描的清单，
  *    PluginManifest.runtime 从同一份 JSON 读，PluginRunner 按它选
  *    `/system/bin/sh` 或容器里的 bash。**已生效**。
- *  - v2 `manifest.json`：commands 还没有执行路径（只有 ai_tools 走了
- *    PackageToolBridge），所以这一栏在 v2 上仍只是声明，
- *    [runtimeWarnings] 那句提示仍适用于它。
+ *  - v2 `manifest.json`：`commands` 经 PackageCommandBridge 进指令索引，
+ *    与 v1 指令共用同一个 PluginRunner，按这一栏选执行环境。**已生效**。
+ *
+ * 但 v2 的另外两类能力不在这条线上：`ai_tools` 由 PackageToolBridge 直接
+ * 拉 `/system/bin/sh` 执行，`ui_actions` 还没有执行路径。所以一个只写了
+ * `ai_tools` 的包即使声明 proot，实际仍跑在系统 sh 上——[runtimeWarnings]
+ * 要替这种包把话说清，不能让它以为自己在容器里。
  */
 enum class Runtime {
     ANDROID_SH,
@@ -31,18 +35,19 @@ enum class Runtime {
 
     companion object {
         /**
-         * 声明 [PROOT] 时要显示给用户的提示（针对 v2 清单）。
+         * 声明 [PROOT] 但没有任何指令可分流时要显示给用户的提示。
          *
          * 措辞刻意点明「实际仍以 android_sh 方式运行」：只说「暂不支持」，
-         * 用户会以为包根本跑不起来；说清真相他才知道该按 android_sh 的
-         * 可用环境去排查 command not found，而不是白等一个永远不来的容器。
+         * 用户会以为包根本跑不起来；说清真相他才按 android_sh 的可用环境去
+         * 排查 command not found，而不是白等一个永远不来的容器。
          *
          * 执行期真正失败的提示不在这里：PluginRunner 在容器起不来时
          * 自己拼一句「容器不可用…请先完成初始化」，因为只有那时才知道
          * 是环境没就绪，而不是清单写错了。
          */
-        const val WARNING_PROOT_NOT_APPLIED =
-            "该包声明 runtime=proot，当前版本尚未实现按包切换运行环境，实际仍以 android_sh 方式运行。"
+        const val WARNING_PROOT_NO_COMMANDS =
+            "该包声明 runtime=proot，但它没有 commands，只有 AI 工具或面板动作；" +
+                "这两类当前不读 runtime，实际仍以 android_sh 方式运行。"
 
         /**
          * 宽容解析。
@@ -72,10 +77,16 @@ enum class Runtime {
  *
  * 只被 v2 清单的读取路径调用。v1 `plugin.json` 的 runtime 是真的生效的
  * （PluginRunner 按它分流），那边不调用本函数，否则会给用户一句假话。
+ *
+ * 判断依据是「这个包里有没有走分流路径的入口」，不是「它声明了什么」：
+ * 打通之后 v2 的 `commands` 真的按 runtime 跑，这种包再报「尚未实现」就是
+ * 硬说假话；而只有 `ai_tools` / `ui_actions` 的包确实还没接上分流，
+ * 那句话对它们仍然成立，不能一起删掉。
  */
-fun runtimeWarnings(runtime: Runtime): List<String> = when (runtime) {
-    Runtime.ANDROID_SH -> emptyList()
-    Runtime.PROOT -> listOf(Runtime.WARNING_PROOT_NOT_APPLIED)
+fun runtimeWarnings(runtime: Runtime, hasCommands: Boolean = false): List<String> = when {
+    runtime != Runtime.PROOT -> emptyList()
+    hasCommands -> emptyList()
+    else -> listOf(Runtime.WARNING_PROOT_NO_COMMANDS)
 }
 
 /**

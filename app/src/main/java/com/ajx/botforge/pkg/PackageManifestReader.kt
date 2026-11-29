@@ -200,11 +200,11 @@ object PackageManifestReader {
 
         val runtime = Runtime.parse(json.optString("runtime", ""))
 
-        // v2 清单的 commands 还没有执行路径（ai_tools 走 PackageToolBridge，
-// ui_actions 也没有消费者），所以这里的 proot 声明仍只是声明，必须说出来。
-// v1 plugin.json 不在这条路径上：它的 runtime 由 PluginRunner 真的分流。
-// 文案与判断都来自 [runtimeWarnings]，那是个可被 JVM 单测覆盖的纯函数。
-        warnings.addAll(runtimeWarnings(runtime))
+        // commands 现在真的按 runtime 分流了（经 PackageCommandBridge 进指令索引，
+        // 与 v1 共用 PluginRunner）。但 ai_tools 仍固定拉 /system/bin/sh、
+        // ui_actions 还没有执行路径，所以「只声明了这两类能力的 proot 包」
+        // 还是得被告知实际跑在哪。判断交给纯函数，读取器只负责追加。
+        warnings.addAll(runtimeWarnings(runtime, hasCommands = commands.isNotEmpty()))
 
         val spec = PackageSpec(
             id = id,
@@ -321,8 +321,10 @@ object PackageManifestReader {
         }
         // 这里的 proot 是迁移规则强行给的，不是作者写的，所以不能套用
         // 「该包声明 runtime=proot」那句文案，否则会误导用户去找一行并不存在的声明。
+        // 这句话现在仍然成立：v1 工具包落成的是一条 ui_action，而 ui_actions
+        // 至今没有执行路径，走不到按 runtime 分流的那条线。
         warnings.add(
-            "v1 工具包已按 proot 迁移，但当前版本尚未实现按包切换运行环境，" +
+            "v1 工具包已按 proot 迁移，但面板动作还没有执行路径，" +
                 "实际仍以 android_sh 方式运行。"
         )
 

@@ -31,7 +31,7 @@ v2 的做法是把三种清单收敛成同一份模型 `PackageSpec`：
 - 包的来源记在 `Origin`（`V1_PLUGIN` / `V1_TOOL` / `V2`），旧包按兼容分支读成同一份模型后仍然如实标记来源
 
 > 现状说明（已实现）：`pkg/PackageSpec.kt` 与 `pkg/PackageManifestReader.kt` 已落地，并且已经接入实际路径——`plugin/BfpackImporter.kt` 已 `import com.ajx.botforge.pkg.PackageManifestReader` 与 `import com.ajx.botforge.pkg.PackageSpec`，`preview()` 与 `commit()` 都调 `PackageManifestReader.read(staging)`，三种清单 `manifest.json` / `plugin.json` / `tool.json` 均按第 2 节的探测顺序读取；`ai/tool/PackageToolBridge.kt` 已 import `com.ajx.botforge.pkg.*`，把包的 `ai_tools` 注册进 `PackageRegistry`，调用点在 `App.kt:36` 的启动流程；`ui/screens/ExtensionDetailScreen.kt` 已 `import com.ajx.botforge.pkg.PermissionTag`。本文描述的是**代码当前行为**，与 `PackageSpec.kt` / `PackageManifestReader.kt` / `BfpackImporter.kt` 的实际实现对齐。
-> `runtime` 这一栏的现状要分开看：v1 `plugin.json` 已由执行器按它分流，v2 `manifest.json` 的 `commands` 还没有执行路径，这一栏对它仍只是声明（见第 5 节）。
+> `runtime` 这一栏现在两种清单都生效：v1 `plugin.json` 由执行器按它分流，v2 `manifest.json` 的 `commands` 经 `PackageCommandBridge` 进同一张指令索引、同一个执行器，同样按它选 `/system/bin/sh` 或容器（见第 5 节）。
 
 ---
 
@@ -288,7 +288,9 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 > 现状说明：同一个字段，两种清单的结论不同，别混为一谈。
 >
 > - v1 `plugin.json`：**已生效**。`PluginManifest.parse()` 从同一份 JSON 读 `runtime`，`PluginRunner.run()` 按它分流——`ANDROID_SH` 走 `/system/bin/sh`，`PROOT` 交给 `term/HiddenExec` 在容器里用 `bash` 跑
-> - v2 `manifest.json`：**仍只是声明**。`PackageSpec.runtime` 会被解析、保存，并由 `BfpackImporter.preview()` 带进确认页；但 v2 的 `commands` 还没有执行路径（`ai_tools` 走 `ai/tool/PackageToolBridge`），没有代码按这一栏选执行环境。因此读取 `manifest.json` 时会追加一条 `Runtime.WARNING_PROOT_NOT_APPLIED`：「该包声明 runtime=proot，当前版本尚未实现按包切换运行环境，实际仍以 android_sh 方式运行。」
+> - v2 `manifest.json`：**`commands` 已生效**。`PackageSpec.runtime` 由 `BfpackImporter.preview()` 带进确认页；`commands` 经 `plugin/PackageCommandBridge.kt` 转成 `PluginCommand` 后进入 `PluginRegistry` 的指令索引，与 v1 指令共用同一个 `PluginRunner`，因此 `runtime=proot` 真的会在容器里执行。
+>
+>   但 `ai_tools` 与 `ui_actions` 不在这条线上：前者由 `ai/tool/PackageToolBridge.kt` 直接拉 `/system/bin/sh`，后者至今没有执行路径。所以一个**没有 `commands`** 的包写了 `proot`，仍然是无效声明，读取时会追加一条 `Runtime.WARNING_PROOT_NO_COMMANDS`：「该包声明 runtime=proot，但它没有 commands，只有 AI 工具或面板动作；这两类当前不读 runtime，实际仍以 android_sh 方式运行。」
 > - v1 `tool.json`：迁移时固定 `PROOT`，并且不套用上面那句话——`proot` 是迁移规则给的，不是作者写的，详情页去找一行不存在的声明只会更糊涂
 
 ### 5.1 声明 `proot` 的包需同时满足的前提
@@ -639,4 +641,4 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 - 读取层不检查入口脚本是否存在（类注释声称会产生警告，代码未实现）
 - `PermissionDecl.reason` 为空时不补默认文案（模型注释声称读取层会补）
 - `PackageUiAction.timeoutSec` 在 v2 `ui_actions` 与 v1 `tool.json` 两条路径上都会读，但都原样保存、不做钳制：清单里写 `0` 就是 0 秒
-- `PackageSpec.runtime` 在 v2 清单上仍无执行层消费者：`plugin.json` 声明的 `runtime` 已由 `PluginRunner` 分流，`manifest.json` 的 `commands` 还没有执行路径，`proot` 声明只产出那条 `Runtime.WARNING_PROOT_NOT_APPLIED` 警告
+- `PackageSpec.runtime` 对两类清单都有执行层消费者：`plugin.json` 的 `runtime` 与 `manifest.json` 的 `commands` 都经 `PluginRunner` 按 `CommandHost.runtime` 分流；`proot` 声明只在「这个包没有 `commands`」时才产出 `Runtime.WARNING_PROOT_NO_COMMANDS`（因为 `ai_tools` / `ui_actions` 还没接分流）

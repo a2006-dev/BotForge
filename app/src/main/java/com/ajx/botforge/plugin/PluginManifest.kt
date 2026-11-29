@@ -214,6 +214,23 @@ data class PluginCommand(
 }
 
 /**
+ * 一组可执行指令及其来源包，只用于展示（/help、/plugins）。
+ *
+ * 为什么要单独一个类型：/help 要列「有哪些指令能用」，来源既可能是 v1 插件
+ * （有 [PluginManifest]）也可能是 v2 包（只有 `manifest.json`，没有那份清单对象）。
+ * 让展示层认一个统一的分组，才不会出现「v2 指令能触发、/help 里却看不到」——
+ * 那种状态下用户没有任何办法自己确认指令是不是装上了。
+ */
+data class CommandGroup(
+    val id: String,
+    val name: String,
+    val version: String,
+    val commands: List<PluginCommand>,
+    /** 包自述，/help 不显示，只给 list_plugins 这类模型工具用 */
+    val description: String = ""
+)
+
+/**
  * 插件声明的一项配置字段。
  *
  * 字段与 pkg/PackageSpec.kt 的 PackageParam 一一对齐（name/label/type/

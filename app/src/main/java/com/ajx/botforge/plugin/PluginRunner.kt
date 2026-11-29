@@ -11,10 +11,14 @@ import java.util.concurrent.TimeUnit
 /**
  * 插件脚本执行器
  *
- * 两种运行环境，由包自己声明（[PluginManifest.runtime]）：
+ * 两种运行环境，由包自己声明（[PluginManifest.runtime] / [com.ajx.botforge.pkg.PackageSpec.runtime]）：
  *  - android_sh：直接交给系统 sh（toybox），不起容器，冷启动几十毫秒；
  *  - proot：交给 Term 层的 [HiddenExec]，在容器里用 bash 跑，能用到
  *    python / node / curl 这类只存在于 rootfs 的工具。
+ *
+ * 两种清单（v1 plugin.json、v2 manifest.json）的指令都走这里：分流看的是
+ * [CommandHost.runtime] 而不是某一种清单对象，避免「v1 能按声明分流、v2 不能」
+ * 这种同一字段两种行为的状态。环境变量、路径映射、失败文案也只有这一份。
  *
  * ## 为什么不自己拼 proot 命令行
  *
@@ -48,25 +52,25 @@ object PluginRunner {
      *        Context；真遇到 proot 包又没传，会明确失败而不是悄悄退回 android_sh。
      */
     fun run(cmd: PluginCommand, args: List<String>, context: Context? = null): Result {
-        val manifest = PluginRegistry.manifestOf(cmd) ?: return Result(false, "插件未加载")
-        val script = File(manifest.dir, cmd.entry)
+        val host = PluginRegistry.hostOf(cmd) ?: return Result(false, "插件未加载")
+        val script = File(host.dir, cmd.entry)
 
         if (!script.exists()) return Result(false, "入口脚本不存在：${cmd.entry}")
         if (!script.isFile) return Result(false, "入口不是文件：${cmd.entry}")
 
         // 这里是「声明」与「生效」之间唯一的分叉点：包写 proot 就走容器，
         // 其余（包括没写这一栏的老包）维持原行为。
-        if (manifest.runtime == Runtime.PROOT) {
-            return runInProot(context, manifest, cmd, script, args)
+        if (host.runtime == Runtime.PROOT) {
+            return runInProot(context, host, cmd, script, args)
         }
-        return runWithSystemSh(manifest, cmd, script, args)
+        return runWithSystemSh(host, cmd, script, args)
     }
 
     // ------------------------------------------------------------ android_sh
 
     /** 原来的执行路径：/system/bin/sh <script> <args>，不经容器。 */
     private fun runWithSystemSh(
-        manifest: PluginManifest,
+        host: CommandHost,
         cmd: PluginCommand,
         script: File,
         args: List<String>
@@ -74,11 +78,11 @@ object PluginRunner {
         var proc: Process? = null
         return try {
             val pb = ProcessBuilder(listOf("/system/bin/sh", script.absolutePath) + args)
-            pb.directory(manifest.dir)
+            pb.directory(host.dir)
             pb.redirectErrorStream(true)
-            // 工作目录限定在插件自己的目录，减少误伤范围。
+            // 工作目录限定在包自己的目录，减少误伤范围。
             // 环境变量与 proot 分支同源，保证两个环境里脚本看到的东西一致。
-            for ((k, v) in envPairs(manifest, args, manifest.dir.absolutePath)) {
+            for ((k, v) in envPairs(host, args, host.dir.absolutePath)) {
                 pb.environment()[k] = v
             }
 
@@ -140,7 +144,7 @@ object PluginRunner {
      */
     private fun runInProot(
         context: Context?,
-        manifest: PluginManifest,
+        host: CommandHost,
         cmd: PluginCommand,
         script: File,
         args: List<String>
@@ -157,11 +161,11 @@ object PluginRunner {
         // 路径都要换成容器内路径：proot 只把外部存储绑到 /sdcard，
         // 宿主的 /storage/emulated/0/Android/data/... 在容器里不存在，
         // 直接传绝对路径会得到「No such file or directory」。
-        val guestDir = containerPath(ctx, manifest.dir)
+        val guestDir = containerPath(ctx, host.dir)
         val guestScript = containerPath(ctx, script)
 
         val command = buildString {
-            for ((k, v) in envPairs(manifest, args, guestDir)) {
+            for ((k, v) in envPairs(host, args, guestDir)) {
                 append("export ").append(k).append('=').append(shellQuote(v)).append('\n')
             }
             append("bash ").append(shellQuote(guestScript))
@@ -229,15 +233,15 @@ object PluginRunner {
      * 不该跟着走；同时避免把值拼进命令行导致注入。
      */
     private fun envPairs(
-        manifest: PluginManifest,
+        host: CommandHost,
         args: List<String>,
         pluginDirPath: String
     ): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>(4)
         out.add("BF_PLUGIN_DIR" to pluginDirPath)
-        out.add("BF_PLUGIN_ID" to manifest.id)
+        out.add("BF_PLUGIN_ID" to host.id)
         out.add("BF_ARGS" to args.joinToString(" "))
-        for ((k, v) in PackagePrefs.packageConfig(manifest.id)) {
+        for ((k, v) in PackagePrefs.packageConfig(host.id)) {
             // KEY 会拼进 `export K='v'`：带空格或引号就会拼出另一条命令。
             // 清单侧已经校验过，这里再挡一次，因为 PackagePrefs 的存储
             // 不保证只由清单写入。

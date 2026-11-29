@@ -2,6 +2,8 @@ package com.ajx.botforge.plugin
 
 import android.content.Context
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.pkg.PackageManifestReader
+import com.ajx.botforge.pkg.ReadResult
 import java.io.File
 import org.json.JSONObject
 
@@ -15,14 +17,19 @@ import org.json.JSONObject
  *
  * 说明：这里解析并持有的是运行时使用的 [PluginManifest]，它与 pkg 包里的
  * PackageSpec 是两套独立的数据结构（PluginRunner / PluginGuard / UI 都依赖
- * PluginManifest），因此这里不引入 PackageSpec 那套类型。唯一的例外是
- * pkg.Runtime ——清单里的 runtime 字段与 v2 共用同一个解析枚举，
- * 执行层按它决定走 sh 还是容器。
+ * PluginManifest）。二者的指令共用下面同一张索引：v2 `manifest.json` 声明的
+ * commands 经 [PackageCommandBridge] 转成 [PluginCommand] 后进来，与 v1 指令
+ * 处在同一个命名空间，冲突规则共用一套（先到先得）。执行归属不塞进
+ * [PluginManifest]——v2 包没有那份清单，硬凑一份会在协议版本号上写假话，
+ * 见 [CommandHost] 的说明。
  *
  * 扫描范围：
  *  - plugins/<插件目录>/
  *  - plugins/packages/<插件目录>/（不存在时静默跳过）
  * 点目录（如 .backup_xxx / .staging_xxx）一律不当作插件加载。
+ * 一个目录里 plugin.json 与 manifest.json 都在时按 plugin.json 读——这与读取层
+ * 「manifest.json 优先」不同，是刻意保留的：v1 的加载结果不能因为多了一个文件
+ * 而变化，否则同一个包在升级 App 后会换一套入口。
  *
  * 插件目录：/sdcard/Android/data/com.ajx.botforge/files/plugins/<插件目录>/
  * 用外部私有目录，用户可以用任意文件管理器直接丢插件进去。
@@ -35,8 +42,28 @@ object PluginRegistry {
     private val plugins = mutableListOf<PluginManifest>()
     /** 指令名(小写) → 指令定义 */
     private val commandIndex = mutableMapOf<String, PluginCommand>()
-    /** 指令 → 所属插件，供执行器反查目录 */
-    private val cmdOwner = mutableMapOf<String, PluginManifest>()
+    /**
+     * 指令 → 执行归属，供执行器反查目录与运行环境。
+     *
+     * 存 [CommandHost] 而不是 [PluginManifest]：v2 包没有这份清单，硬造一份会在
+     * 协议版本号上写假话（见 [CommandHost] 的说明）。
+     */
+    private val cmdOwner = mutableMapOf<String, CommandHost>()
+    /**
+     * v2 包及其已入索引的指令，只用于 /help 与 /plugins 的展示。
+     *
+     * 单独放一份是因为 [plugins] 的类型是 [PluginManifest]，而 v2 包没有、也不该有
+     * 这份对象。展示需要包名与版本号，索引里只有指令本身，所以这里存组合。
+     */
+    private val v2Groups = mutableListOf<CommandGroup>()
+    /**
+     * 已加载的包 id（v1 与 v2 共用）。
+     *
+     * 原来靠 `plugins.any { it.id == ... }` 判重，只覆盖 v1。现在 v2 包不进
+     * [plugins]，那个判据就漏了它们：根目录与 packages/ 各放一份同名 v2 包会
+     * 两个都被注册，指令先到先得看不出来，但 `reload` 之后哪一份生效取决于目录名排序。
+     */
+    private val loadedIds = mutableSetOf<String>()
 
     @Volatile
     private var loaded = false
@@ -65,6 +92,8 @@ object PluginRegistry {
         plugins.clear()
         commandIndex.clear()
         cmdOwner.clear()
+        v2Groups.clear()
+        loadedIds.clear()
         loaded = false
 
         val root = pluginDir ?: return
@@ -77,20 +106,31 @@ object PluginRegistry {
             scanDir(packages)
         }
         loaded = true
-        Logger.i("Plugin", "已加载 ${plugins.size} 个插件，${commandIndex.size} 条指令")
+        Logger.i(
+            "Plugin",
+            "已加载 ${plugins.size} 个插件、${v2Groups.size} 个 v2 包，${commandIndex.size} 条指令"
+        )
     }
 
     /**
      * 扫描 parent 下的插件子目录并注册。
      * 跳过点目录（.backup_xxx / .staging_xxx 之类不能当插件加载），
      * 同一个 id 只加载一次（先到先得）。
+     *
+     * 两种清单的分派：有 plugin.json 就走 v1 路径（一字不改）；没有的话再看
+     * manifest.json，有才走 v2。两份都没有时仍旧打原来那句日志——垃圾目录的
+     * 提示不该因为这次改动换一种说法，否则老用户按旧日志搜不到自己的问题。
      */
     private fun scanDir(parent: File) {
         val dirs = parent.listFiles { f -> f.isDirectory && !f.name.startsWith(".") } ?: return
         for (d in dirs.sortedBy { it.name }) {
             val mf = File(d, "plugin.json")
             if (!mf.isFile) {
-                Logger.w("Plugin", "跳过 ${d.name}：缺少 plugin.json")
+                if (File(d, PackageManifestReader.MANIFEST_JSON).isFile) {
+                    scanV2Dir(d)
+                } else {
+                    Logger.w("Plugin", "跳过 ${d.name}：缺少 plugin.json")
+                }
                 continue
             }
             val manifest = try {
@@ -103,7 +143,7 @@ object PluginRegistry {
                 Logger.w("Plugin", "跳过 ${d.name}：manifest 格式错误")
                 continue
             }
-            if (plugins.any { it.id == manifest.id }) {
+            if (loadedIds.contains(manifest.id)) {
                 Logger.w("Plugin", "跳过 ${d.name}：插件 ${manifest.id} 已加载")
                 continue
             }
@@ -112,6 +152,7 @@ object PluginRegistry {
                 continue
             }
             plugins.add(manifest)
+            loadedIds.add(manifest.id)
             for (c in manifest.commands) {
                 if (commandIndex.containsKey(c.command)) {
                     // 先到先得，冲突的后来者被忽略
@@ -119,15 +160,86 @@ object PluginRegistry {
                     continue
                 }
                 commandIndex[c.command] = c
-                cmdOwner[c.command] = manifest
+                cmdOwner[c.command] = CommandHost(manifest.id, manifest.dir, manifest.runtime, manifest)
             }
         }
     }
 
-    /** 所有已加载插件 */
+    /**
+     * 扫描一个 v2 包目录（只有 `manifest.json` 的目录）。
+     *
+     * 只关心 `commands`：`ai_tools` 由 [com.ajx.botforge.ai.tool.PackageToolBridge] 注册进
+     * 另一张表，`ui_actions` 目前没有执行路径。没有指令的 v2 包（纯 AI 工具包）在这里
+     * 直接返回，否则每个纯工具包都会在日志里留一句毫无意义的「跳过」。
+     *
+     * 读取失败不抛出：坏包只影响它自己。失败原因照读取层给的中文原因记一条，
+     * 这是用户唯一能看到「为什么我的 v2 包没反应」的地方。
+     */
+    private fun scanV2Dir(d: File) {
+        val read = PackageManifestReader.read(d)
+        if (read !is ReadResult.Success) {
+            Logger.w("Plugin", "跳过 ${d.name}：${(read as? ReadResult.Failure)?.reason ?: "清单解析失败"}")
+            return
+        }
+        val spec = read.spec
+        if (spec.commands.isEmpty()) return
+
+        // 与 v1 共用 loadedIds：同一个 id 只能有一份在跑，否则两条路径会各执行一次。
+        if (loadedIds.contains(spec.id)) {
+            Logger.w("Plugin", "跳过 ${d.name}：插件 ${spec.id} 已加载")
+            return
+        }
+
+        val host = PackageCommandBridge.hostFor(spec)
+        val indexed = ArrayList<PluginCommand>(spec.commands.size)
+        for (c in spec.commands) {
+            val cmd = PackageCommandBridge.toPluginCommand(c)
+            if (commandIndex.containsKey(cmd.command)) {
+                // 与 v1 同一套规则、同一套日志措辞：冲突不分来源，先到先得
+                Logger.w("Plugin", "指令冲突 /${cmd.command}：${spec.id} 被忽略")
+                continue
+            }
+            commandIndex[cmd.command] = cmd
+            cmdOwner[cmd.command] = host
+            indexed.add(cmd)
+        }
+        if (indexed.isEmpty()) {
+            // 一条都没进来（全被占了）时不记这个包：/help 里列出来却点不动更糟
+            return
+        }
+        loadedIds.add(spec.id)
+        v2Groups.add(
+            CommandGroup(
+                id = spec.id,
+                name = spec.name.ifBlank { spec.id },
+                version = spec.version,
+                commands = indexed,
+                description = spec.description
+            )
+        )
+    }
+
+    /** 所有已加载插件（只有 v1 清单；v2 包见 [groups]） */
     fun all(): List<PluginManifest> {
         if (!loaded) reload()
         return plugins.toList()
+    }
+
+    /**
+     * 所有可执行指令的分组，v1 插件在前、v2 包在后。
+     *
+     * `/help` 与 `/plugins` 要列的是「有哪些指令能用」，而 v2 包没有
+     * [PluginManifest] 可列。让展示也走一张统一的表，才不会出现
+     * 「v2 指令能触发但 /help 里没有」这种用户没法自查的状态。
+     */
+    fun groups(): List<CommandGroup> {
+        if (!loaded) reload()
+        val out = ArrayList<CommandGroup>(plugins.size + v2Groups.size)
+        for (p in plugins) {
+            out.add(CommandGroup(p.id, p.name, p.version, p.commands, p.description))
+        }
+        out.addAll(v2Groups)
+        return out
     }
 
     /** 按指令名查 */
@@ -136,8 +248,13 @@ object PluginRegistry {
         return commandIndex[command.lowercase().removePrefix("/")]
     }
 
-    /** 执行器反查插件目录 */
-    fun manifestOf(cmd: PluginCommand): PluginManifest? = cmdOwner[cmd.command]
+    /**
+     * 执行器反查指令的归属（目录、运行环境、v1 清单）。
+     *
+     * 不再叫 `manifestOf`：v2 指令没有 [PluginManifest]，叫这个名字会让调用方
+     * 以为「查不到就是没加载」，而实际只是这份包没有 v1 清单。
+     */
+    fun hostOf(cmd: PluginCommand): CommandHost? = cmdOwner[cmd.command]
 
     /** 当前可用指令名列表，用于 /help */
     fun commandNames(): List<String> = commandIndex.keys.toList()

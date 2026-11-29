@@ -464,15 +464,15 @@ class PackageSpecTest {
         )
     }
 
-    // ---------------- 17. 声明 runtime=proot 必须产生警告 ----------------
+    // ---------------- 17. 声明 proot 且无指令可分流时必须警告 ----------------
 
     @Test
-    fun `声明 runtime 为 proot 会产出未生效警告`() {
-        // 本任务不实现按包切换运行环境（那要动执行层），但绝不能让
-        // runtime=proot 静默无效。警告文案由纯函数产出，读取器只负责追加，
-        // 于是「这条警告还在不在」可以在这里钉住。
-        val warnings = runtimeWarnings(Runtime.PROOT)
-        assertEquals("声明 proot 必须且只产出一条警告", 1, warnings.size)
+    fun `声明 proot 但没有 commands 会产出未生效警告`() {
+        // v2 的 commands 已按 runtime 分流，但 ai_tools 仍固定拉 /system/bin/sh、
+        // ui_actions 还没有执行路径。只有这两类能力的包写 proot 就是无效声明，
+        // 必须说出来，否则用户会以为脚本跑在容器里。
+        val warnings = runtimeWarnings(Runtime.PROOT, hasCommands = false)
+        assertEquals("这种包必须且只产出一条警告", 1, warnings.size)
         val text = warnings[0]
         assertTrue("警告必须点名 proot：$text", text.contains("proot"))
         assertTrue(
@@ -484,13 +484,25 @@ class PackageSpecTest {
             text.any { it.code > 127 }
         )
         assertTrue(
-            "警告要说明是「尚未实现」，而不是「不支持这个值」：$text",
-            text.contains("尚未实现")
+            "警告要点明是「没有 commands」这个前提，而不是笼统说不支持：$text",
+            text.contains("commands")
         )
         assertEquals(
             "文案常量与函数输出应同源，避免改一处漏一处",
-            Runtime.WARNING_PROOT_NOT_APPLIED,
+            Runtime.WARNING_PROOT_NO_COMMANDS,
             text
+        )
+    }
+
+    // ---------------- 17b. 有指令的 proot 包不再告警 ----------------
+
+    @Test
+    fun `proot 包有 commands 时不再产出警告`() {
+        // 这是本次打通的核心结果：能分流的包不该再被说成「尚未实现」。
+        // 如果哪天有人把 hasCommands 参数接错，这条会先红。
+        assertTrue(
+            "commands 已按 runtime 分流，声明 proot 是有效的，不该再告警",
+            runtimeWarnings(Runtime.PROOT, hasCommands = true).isEmpty()
         )
     }
 
@@ -499,8 +511,12 @@ class PackageSpecTest {
     @Test
     fun `runtime 为 android_sh 时不产出警告`() {
         assertTrue(
-            "android_sh 就是当前唯一真实生效的运行方式，不该打扰用户",
+            "android_sh 是默认运行方式，不该打扰用户",
             runtimeWarnings(Runtime.ANDROID_SH).isEmpty()
+        )
+        assertTrue(
+            "android_sh 且没有 commands 时同样安静：告警只针对 proot 无效声明",
+            runtimeWarnings(Runtime.ANDROID_SH, hasCommands = false).isEmpty()
         )
         assertTrue(
             "默认构造的 spec 也应安静：默认 runtime 是 android_sh",
