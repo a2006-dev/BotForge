@@ -88,7 +88,7 @@ object ToolExecutor {
             },
             argsDigest = AuditStore.digestArgs(args.toString()),
             emit = ::record,
-            block = { AuditCore.guarded(tool.name) { tool.run(ctx, args) } }
+            block = { tool.run(ctx, args) }
         )
     }
 
@@ -179,7 +179,7 @@ object ToolExecutor {
             )
             return pending(label, toolName, note, code, denied)
         }
-        val out = block()
+        val out = AuditCore.guarded(toolName) { block() }
         emit(
             AuditCore.build(
                 ctx = ctx,

@@ -253,15 +253,16 @@ object AgentLoop {
         }
 
         Logger.w("Agent", "达到轮数上限 $maxRounds，强制收尾")
-        val failedCalls = toolCalls.filter { !it.success }
+        val lastFailed = toolCalls.filter { !it.success }
         val tail = buildString {
             append("\n\n---\n【系统约束 · 必须遵守】\n")
             append("工具调用轮数已达上限（$maxRounds 轮），任务可能还没有完成。\n")
             append("请如实汇报现在的真实进度：已经成功做了什么、还差什么没做。\n")
             append("禁止声称「已完成 / 全部做好 / 任务结束」，除非确实已经全部完成。")
-            if (failedCalls.isNotEmpty()) {
+            if (lastFailed.isNotEmpty()) {
                 append("\n")
-                append(failureBody(toolCalls.size, failedCalls))
+                append("有工具执行失败，必须在回复里逐项说明失败的工具与失败原因，不得把失败描述成成功。\n")
+                append(failureBody(toolCalls.size, lastFailed))
             }
         }
         msgs.put(
@@ -271,15 +272,15 @@ object AgentLoop {
         )
         val finalMsg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
         var text = finalMsg.optString("content").trim()
-        if (failedCalls.isEmpty() && used.isEmpty() && claimsExecution(text)) {
+        if (lastFailed.isEmpty() && used.isEmpty() && claimsExecution(text)) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
         }
         val body = text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }
-        val finalText = if (failedCalls.isEmpty()) {
+        val finalText = if (lastFailed.isEmpty()) {
             body
         } else {
-            body + statusSuffix(failedCalls, toolCalls.size - failedCalls.size)
+            body + statusSuffix(lastFailed, toolCalls.size - lastFailed.size)
         }
         return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
     }
