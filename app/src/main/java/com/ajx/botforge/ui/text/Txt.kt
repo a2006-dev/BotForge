@@ -1134,16 +1134,6 @@ object Txt {
 
     /** 工具包行格式串：工具数 */
     const val EXT_PACKAGE_ROW_FMT = "%d 个工具"
-
-    /** 徽标：内置工具包 */
-    const val EXT_BADGE_BUILTIN = "内置"
-
-    /** 状态：已启用 */
-    const val EXT_ENABLED = "已启用"
-
-    /** 状态：已停用 */
-    const val EXT_DISABLED = "已停用"
-
     /** 按钮：进入工具包管理页 */
     const val EXT_MANAGE_PACKAGE = "管理工具包"
 

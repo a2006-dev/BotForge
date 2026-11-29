@@ -5,7 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.pkg.PermissionTag
@@ -53,6 +60,8 @@ import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.LineHeight
+import com.ajx.botforge.ui.theme.Radius
+import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import java.io.File
@@ -74,10 +83,11 @@ import kotlinx.coroutines.withContext
  *  2. 工具包（[PackageRegistry]）—— 交给模型直接调用的函数，按
  *     ALLOW / ASK / DENY 分档管控。模型可以自己决定调用。
  *
- * 本页唯一的写入口是顶栏的「导入」：链路与插件页完全一致，
- * 选 `.bfpack` → 预览清单 → L3 风险确认 → [BfpackImporter.commit] 落盘，
- * 落盘后重载 [PluginRegistry] 并重新读取本页快照。
- * 其它开关一律不在这里：改插件在文件系统里，开关包与逐工具改权限在工具包管理页。
+ * 本页的写入口有两个：
+ *  1. 顶栏的「导入」链路与插件页完全一致，选 `.bfpack` → 预览清单 → L3 风险确认
+ *     → [BfpackImporter.commit] 落盘，落盘后重载 [PluginRegistry] 并重新读取本页快照。
+ *  2. 工具包行尾的启停开关，只写 [PackageRegistry.setEnabled]，不装不卸。
+ * 插件仍然没有开关（改插件在文件系统里），逐工具改权限仍在工具包管理页。
  *
  * 数据全部来自只读 API（[BuiltinTools.ensureRegistered]、[PluginRegistry.all]、
  * [PackageRegistry.all]、[PackageRegistry.isEnabled]），背后是插件目录读盘与
@@ -103,8 +113,8 @@ fun ExtensionHubScreen(
     var loading by remember { mutableStateOf(true) }
     var snapshot by remember { mutableStateOf(HubSnapshot.EMPTY) }
 
-    // 刷新信号：进页面读一次，导入结束（无论成败）再自增一次。
-    // 用计数而不是布尔，连着导入两次也能各自触发一次重新读盘。
+    // 刷新信号：进页面读一次，导入结束（无论成败）或拨了包开关再自增一次。
+    // 用计数而不是布尔，连续操作也能各自触发一次重新读盘。
     var reloadTick by remember { mutableIntStateOf(0) }
 
     // 预览中的包：预览弹窗打开时非空
@@ -258,7 +268,29 @@ fun ExtensionHubScreen(
                     onOpenDetail = onOpenDetail
                 )
 
-                PackageSection(packages = snapshot.packages, onManage = onOpenToolPackages)
+                PackageSection(
+                    packages = snapshot.packages,
+                    onManage = onOpenToolPackages,
+                    onToggleEnabled = { pkgId, on ->
+                        // 先把快照里这一行改掉：setEnabled 只是写 SharedPreferences，
+                        // 列表要等 loadHub() 在 IO 线程读完才更新，中间这几十毫秒里开关
+                        // 若还显示旧值，用户连点两下会两次都算成同一个目标值，
+                        // 看起来就像「点了没反应」。万一写入没成功，随后重读的快照会纠正回来。
+                        snapshot = snapshot.copy(
+                            packages = snapshot.packages.map {
+                                if (it.id == pkgId) it.copy(enabled = on) else it
+                            }
+                        )
+                        // 写盘放 IO，主线程只负责自增 reloadTick 让上面的 LaunchedEffect
+                        // 重跑 loadHub()——与导入那条链路的刷新方式一致，不另起机制。
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                PackageRegistry.setEnabled(pkgId, on)
+                            }
+                            reloadTick++
+                        }
+                    }
+                )
 
                 Spacer(Modifier.height(Spacing.xxl))
             }
@@ -537,7 +569,11 @@ private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
 
 /** 区块二：工具包。 */
 @Composable
-private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
+private fun PackageSection(
+    packages: List<HubPackage>,
+    onManage: () -> Unit,
+    onToggleEnabled: (String, Boolean) -> Unit
+) {
     val c = botColors
 
     SectionHeader(text = Txt.EXT_SECTION_PACKAGE)
@@ -560,7 +596,10 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
         RowGroup {
             for (index in packages.indices) {
                 if (index > 0) RowDivider()
-                PackageRow(pkg = packages[index])
+                PackageRow(
+                    pkg = packages[index],
+                    onToggleEnabled = onToggleEnabled
+                )
             }
         }
     }
@@ -575,12 +614,16 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
 }
 
 /**
- * 单个工具包一行：名字 + 工具数 + 能力标签 + 来源标签 + 启用状态。
+ * 单个工具包一行：名字 + 工具数 + 能力标签 + 来源标签 + 启停开关。
+ *
+ * 启用状态只由右侧开关表达，不再另挂「已启用 / 已停用」徽标：同一件事说两遍，
+ * 一旦两者刷新不同步就会出现「徽标说启用、开关看着关着」的自相矛盾。
  *
  * 「内置 / 本地导入」用 Info 而非 Success：它是来源标记，不是一种好状态。
  */
 @Composable
-private fun PackageRow(pkg: HubPackage) {
+private fun PackageRow(pkg: HubPackage, onToggleEnabled: (String, Boolean) -> Unit) {
+    val c = botColors
     ListRow(
         title = pkg.displayName,
         subtitle = String.format(Locale.US, Txt.EXT_PACKAGE_ROW_FMT, pkg.toolCount),
@@ -592,14 +635,67 @@ private fun PackageRow(pkg: HubPackage) {
                     text = if (pkg.builtin) Txt.EXT_SOURCE_BUILTIN else Txt.EXT_SOURCE_LOCAL,
                     tone = StatusTone.Info
                 )
-                Spacer(Modifier.width(Spacing.xs))
-                StatusBadge(
-                    text = if (pkg.enabled) Txt.EXT_ENABLED else Txt.EXT_DISABLED,
-                    tone = if (pkg.enabled) StatusTone.Success else StatusTone.Neutral
-                )
+                Spacer(Modifier.width(Spacing.sm))
+                if (pkg.locked) {
+                    // 核心包恒为启用（PackageRegistry.isEnabled 内部不认 false），
+                    // 给一个能拨的开关就是在骗用户，所以这里只留文字。
+                    Text(
+                        text = "锁定",
+                        color = c.textMid,
+                        fontSize = FontSize.caption
+                    )
+                } else {
+                    // 这个开关只是「用户对包的管理决定」：不装、不卸、不改任何权限，
+                    // 只是把它的工具从 PackageRegistry.activeTools 的返回里整包摘掉，
+                    // 下一次组装 schema 时模型就看不到它们。所以拨一下立刻生效，
+                    // 也不需要任何安装/卸载动作为它兜底。
+                    Box(
+                        modifier = Modifier
+                            // 开关自己吃掉点击：PackageRow 目前没有行级 onClick，
+                            // 但 Row 里将来若加了整行动作，这一层也要先拦下来，
+                            // 否则点开关会顺带触发整行。
+                            .clickable { onToggleEnabled(pkg.id, !pkg.enabled) }
+                            .padding(Spacing.xxs)
+                    ) {
+                        TrackSwitch(checked = pkg.enabled)
+                    }
+                }
             }
         }
     )
+}
+
+/**
+ * 自绘开关。与 ToolPackageScreen / SettingsScreen 里那两处同款，
+ * 那边是 private，改可见性只为一个开关不值得，就在本文件复制一份保持视觉一致。
+ */
+@Composable
+private fun TrackSwitch(checked: Boolean) {
+    val c = botColors
+    Box(
+        modifier = Modifier
+            .size(width = 44.dp, height = 26.dp)
+            .background(
+                if (checked) c.brand else c.bg4,
+                RoundedCornerShape(Radius.full)
+            )
+            .border(
+                Sizes.hairline,
+                if (checked) c.brand else c.lineStrong,
+                RoundedCornerShape(Radius.full)
+            ),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 3.dp)
+                .size(20.dp)
+                .background(
+                    if (checked) c.textInverse else c.textMid,
+                    CircleShape
+                )
+        )
+    }
 }
 
 /**
@@ -636,7 +732,10 @@ private fun loadHub(): HubSnapshot {
             toolCount = pkg.defs.size,
             builtin = pkg.builtin,
             // ALWAYS_ON 里的包恒为启用（isEnabled 内部已处理），无需额外判断。
-            enabled = PackageRegistry.isEnabled(pkg)
+            enabled = PackageRegistry.isEnabled(pkg),
+            // 与 ToolPackageScreen 的 locked 判定同源：两个页面必须锁同一批包，
+            // 否则一边能关、一边显示锁定，用户会以为是 bug。
+            locked = pkg.id in PackageRegistry.ALWAYS_ON
         )
     }
 
@@ -667,7 +766,9 @@ private data class HubPackage(
     val displayName: String,
     val toolCount: Int,
     val builtin: Boolean,
-    val enabled: Boolean
+    val enabled: Boolean,
+    /** 属于 [PackageRegistry.ALWAYS_ON]：开关要显示成锁定且不可点。 */
+    val locked: Boolean
 )
 
 /** 整页快照：一次读取，UI 只读消费。 */
