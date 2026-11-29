@@ -30,7 +30,8 @@ v2 的做法是把三种清单收敛成同一份模型 `PackageSpec`：
 - 权限独立建模为 `permissions`，每项带风险等级，用于设置页排序与展示
 - 包的来源记在 `Origin`（`V1_PLUGIN` / `V1_TOOL` / `V2`），旧包按兼容分支读成同一份模型后仍然如实标记来源
 
-> 现状说明（已实现）：`pkg/PackageSpec.kt` 与 `pkg/PackageManifestReader.kt` 已落地，并且已经接入实际路径——`plugin/BfpackImporter.kt` 第 4-5 行 `import com.ajx.botforge.pkg.PackageManifestReader` 与 `import com.ajx.botforge.pkg.PackageSpec`，`preview()`（第 152 行）与 `commit()`（第 231 行）都调 `PackageManifestReader.read(staging)`，三种清单 `manifest.json` / `plugin.json` / `tool.json` 均按第 2 节的探测顺序读取；`ai/tool/PackageToolBridge.kt` 已 import `com.ajx.botforge.pkg.*`，把包的 `ai_tools` 注册进 `PackageRegistry`，调用点在 `App.kt:36` 的启动流程；`ui/screens/ExtensionDetailScreen.kt` 第 39 行已 `import com.ajx.botforge.pkg.PermissionTag`。本文描述的是**代码当前行为**，与 `PackageSpec.kt` / `PackageManifestReader.kt` / `BfpackImporter.kt` 的实际实现对齐；尚未接线的部分（如 `runtime: "proot"` 的执行分支，见第 5 节）在对应小节单独标注。
+> 现状说明（已实现）：`pkg/PackageSpec.kt` 与 `pkg/PackageManifestReader.kt` 已落地，并且已经接入实际路径——`plugin/BfpackImporter.kt` 已 `import com.ajx.botforge.pkg.PackageManifestReader` 与 `import com.ajx.botforge.pkg.PackageSpec`，`preview()` 与 `commit()` 都调 `PackageManifestReader.read(staging)`，三种清单 `manifest.json` / `plugin.json` / `tool.json` 均按第 2 节的探测顺序读取；`ai/tool/PackageToolBridge.kt` 已 import `com.ajx.botforge.pkg.*`，把包的 `ai_tools` 注册进 `PackageRegistry`，调用点在 `App.kt:36` 的启动流程；`ui/screens/ExtensionDetailScreen.kt` 已 `import com.ajx.botforge.pkg.PermissionTag`。本文描述的是**代码当前行为**，与 `PackageSpec.kt` / `PackageManifestReader.kt` / `BfpackImporter.kt` 的实际实现对齐。
+> `runtime` 这一栏的现状要分开看：v1 `plugin.json` 已由执行器按它分流，v2 `manifest.json` 的 `commands` 还没有执行路径，这一栏对它仍只是声明（见第 5 节）。
 
 ---
 
@@ -134,6 +135,7 @@ plugins/
 | `label` | `label` | string | 否 | 等于 `id` | 按钮文案，空串回落 `id` |
 | `description` | `description` | string | 否 | `""` | 说明 |
 | `entry` | `entry` | string | 否 | `"run.sh"` | 入口脚本，空白时回落 `"run.sh"` |
+| `timeoutSec` | `timeoutSec` | int | 否 | `60` | 超时秒数，原样保存，不钳制。与 `commands[].timeout` 不同，这一栏没有 `1..120` 的生效区间 |
 | `params` | `params` | array | 否 | `[]` | 参数声明，元素见 3.4 |
 
 ### 3.4 params 元素
@@ -269,7 +271,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 | 枚举值 | JSON 写法（任一） | 含义 |
 | --- | --- | --- |
 | `ANDROID_SH` | `android_sh`、`android-sh`、`android`、`sh` | 交给系统 `sh` 直接执行，不起容器 |
-| `PROOT` | `proot` | 在 Alpine proot 环境内执行，可调用 `apk` 安装的二进制 |
+| `PROOT` | `proot` | 在 proot 容器内执行：内置 Termux bootstrap 用户空间（前缀 `/data/data/com.termux/files/usr`），可用 `pkg` / `apt` 装包 |
 
 解析规则（`Runtime.parse`）：
 
@@ -280,10 +282,30 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 选择建议：
 
 - **默认用 `android_sh`**。绝大多数指令只是拼一段文本回消息，为它拉起容器不值得——系统 `sh` 冷启动是几十毫秒级
-- 只有脚本明确依赖 `apk` 安装的包（`curl`、`python3`、`node` 之类）时才用 `proot`，代价是要先用 proot rootfs，且首次启动明显更慢
-- v1 迁移的取舍与此一致：`plugin.json` 固定 `ANDROID_SH`（当年就是用系统 `sh` 跑 `main.sh`，不能凭空要求用户先装 rootfs），`tool.json` 固定 `PROOT`（入口默认 `run.sh`，当年在 Alpine 里跑，可能调用 `apk` 装出来的二进制）
+- 只有脚本明确依赖 `pkg` / `apt` 装出来的包（`curl`、`python3`、`node` 之类）时才用 `proot`，代价是要先解包 Termux rootfs，且首次启动明显更慢
+- v1 的两条兼容分支取舍不同：`plugin.json` 的 `runtime` **按清单读**（与 v2 走同一个 `Runtime.parse`），缺省 `ANDROID_SH`——老包没写这一栏，就按当年的行为用系统 `sh` 跑 `main.sh`；`tool.json` 固定 `PROOT`（入口默认 `run.sh`，当年就在容器里跑，可能调用 `pkg` / `apt` 装出来的二进制）
 
-> 现状说明：`PackageSpec.runtime` 目前只在模型、读取层与导入预览中存在，全仓唯一的读取点是 `BfpackImporter.preview()` 把它填进 `Preview.runtime` 供确认页展示，没有任何执行路径按它分流。也就是说 `runtime: "proot"` 现在只是被正确解析、保存并显示，尚未真正切换到 proot 执行分支。
+> 现状说明：同一个字段，两种清单的结论不同，别混为一谈。
+>
+> - v1 `plugin.json`：**已生效**。`PluginManifest.parse()` 从同一份 JSON 读 `runtime`，`PluginRunner.run()` 按它分流——`ANDROID_SH` 走 `/system/bin/sh`，`PROOT` 交给 `term/HiddenExec` 在容器里用 `bash` 跑
+> - v2 `manifest.json`：**仍只是声明**。`PackageSpec.runtime` 会被解析、保存，并由 `BfpackImporter.preview()` 带进确认页；但 v2 的 `commands` 还没有执行路径（`ai_tools` 走 `ai/tool/PackageToolBridge`），没有代码按这一栏选执行环境。因此读取 `manifest.json` 时会追加一条 `Runtime.WARNING_PROOT_NOT_APPLIED`：「该包声明 runtime=proot，当前版本尚未实现按包切换运行环境，实际仍以 android_sh 方式运行。」
+> - v1 `tool.json`：迁移时固定 `PROOT`，并且不套用上面那句话——`proot` 是迁移规则给的，不是作者写的，详情页去找一行不存在的声明只会更糊涂
+
+### 5.1 声明 `proot` 的包需同时满足的前提
+
+执行器按 `runtime` 分流，但容器不是凭空存在的。声明 `proot` 的作者需要知道三件事。
+
+**先完成终端环境初始化。** 在 设置 → 终端环境 里装好用户空间之前，容器起不来。这时拿到的输出不是脚本的报错，而是执行器前置的一句：
+
+> 容器不可用，这个包声明了 runtime=proot。请先到 设置 → 终端环境 完成初始化。
+
+后面才是 `HiddenExec` 给出的真实原因。之所以不静默回落到系统 `sh`：回落之后脚本能起，但依赖容器的命令全是 `command not found`，作者会去翻自己的脚本，而不是先看环境有没有装。
+
+**不要写死宿主路径。** proot 只把外部存储绑到 `/sdcard`，插件目录在容器里的等价路径是 `/sdcard/Android/data/<包名>/files/plugins/<包 id>`。执行器负责换算脚本路径、工作目录与 `BF_PLUGIN_DIR`；换算不出来就原样交出去，让容器自己报 `No such file`（失败信息里带着完整路径，便于排查）。脚本引用同目录的资源用相对路径即可，写死 `/storage/emulated/0/...` 在容器里必然找不到。
+
+**脚本由 `bash` 显式执行，不吃 shebang。** 执行器拼的命令是 `bash '<脚本>' <参数...>`，因此 `#!/system/bin/sh` 这类容器内不存在的 shebang 不会导致失败。反过来也意味着脚本会按 bash 解释，别依赖其他 shell 才有的行为。
+
+环境变量与 `android_sh` 同源（同一个 `envPairs`）：`BF_ARGS`、`BF_PLUGIN_ID`、`BF_PLUGIN_DIR` 照样注入；`BF_CFG_<KEY>` 改为逐条 `export` 注入，每个值单独做 shell 引用，KEY 必须匹配 `[A-Za-z0-9_]+`，否则跳过——容器里没有 `ProcessBuilder.environment()`，只能这么带进去。应用内的调用点必须传 `Context`：声明了 `proot` 却没传，会明确失败并说明原因，同样不回落。
 
 ---
 
@@ -377,9 +399,9 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 
 ### 7.5 现阶段的格式行为
 
-`BfpackImporter` 不自己解析清单：`preview()`（第 152 行）与 `commit()`（第 231 行）都调 `PackageManifestReader.read(staging)`，清单文件名与格式判定全部交给 reader，因此 `manifest.json` / `plugin.json` / `tool.json` 三种包都能导入：
+`BfpackImporter` 不自己解析清单：`preview()` 与 `commit()` 都调 `PackageManifestReader.read(staging)`，清单文件名与格式判定全部交给 reader，因此 `manifest.json` / `plugin.json` / `tool.json` 三种包都能导入：
 
-- `MAX_API` 取 `PackageSpec.CURRENT_API`（第 81 行），其值为 **2**；`api = 2` 的 `manifest.json` 包正常安装
+- `MAX_API` 取 `PackageSpec.CURRENT_API`，其值为 **2**；`api = 2` 的 `manifest.json` 包正常安装
 - `api = 1` 的 `plugin.json` / `tool.json` 仍然能装，走 reader 的兼容分支，并附带一条「建议迁移到 manifest.json」的警告
 - 「三类能力全空」只在 reader 里判一次，导入器不重复判：纯 `ai_tools` / 纯 `ui_actions` 的包可以安装
 - 三种清单都不存在时，失败原因由 reader 给出：「目录里没有 manifest.json，也没有 plugin.json 或 tool.json，无法判断这是什么格式的包。」
@@ -396,7 +418,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 | 清单 | Origin | runtime | 能力落点 | 关键约束 |
 | --- | --- | --- | --- | --- |
 | `manifest.json` | `V2` | 按 `runtime` 字段解析 | commands + ai_tools + ui_actions | 三类全空即失败 |
-| `plugin.json` | `V1_PLUGIN` | 固定 `ANDROID_SH` | commands | 指令为空即失败 |
+| `plugin.json` | `V1_PLUGIN` | 按清单读，缺省 `ANDROID_SH` | commands | 指令为空即失败 |
 | `tool.json` | `V1_TOOL` | 固定 `PROOT` | 折叠成一条 ui_action | — |
 
 ### 8.1 plugin.json → commands
@@ -408,10 +430,10 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 - `commands` 解析后为空 → 失败「plugin.json 里没有一条有效指令。纯 AI 工具包请改用 manifest.json 描述。」
   v1 的 registry 按指令建索引，零指令的 v1 包在旧路径上本来就不存在，放行只会制造「装上了但列表里什么都没有」的幽灵条目
 - `api` 默认 `1`，因此必然触发 `ApiCheck.LEGACY`，产生警告「该包使用旧协议 v1，已按兼容模式读取；建议作者升级到 v2。」
-- `runtime` 固定 `ANDROID_SH`
+- `runtime` 按清单读（`Runtime.parse(json.optString("runtime", ""))`），缺省 `ANDROID_SH`。这一栏在 v1 指令包上是真生效的：`PluginRunner` 按它选 `/system/bin/sh` 或容器。读取层不为它追加 `runtimeWarnings`——那句「尚未实现、实际仍按 android_sh 跑」对已生效的 v1 指令包是错的
 - 恒有一条迁移提示：「这是 v1 指令包，已按兼容模式导入；建议迁移到 manifest.json。」
 
-字段映射与 v1 `PluginManifest` 的差异：v1 有 `name` / `version` / `api` / `author` / `description` / `commands` / `dir`，全部有对应字段；v1 解析时对 `timeout` 直接 `coerceIn(1, 120)`，v2 读取层保存原值并在 `timeoutSec` 计算属性里钳制，因此**经 v2 读取后 `PackageCommand.timeout` 可能是 0 或 999，而生效值仍是 1..120**。
+字段映射与 v1 `PluginManifest` 的差异：v1 有 `name` / `version` / `api` / `author` / `description` / `commands` / `dir`，全部有对应字段；`runtime` 也从清单读进对应字段；v1 的 `config`（KV 配置表单）在 `PackageSpec` 上没有对应字段，迁移后不保留；v1 解析时对 `timeout` 直接 `coerceIn(1, 120)`，v2 读取层保存原值并在 `timeoutSec` 计算属性里钳制，因此**经 v2 读取后 `PackageCommand.timeout` 可能是 0 或 999，而生效值仍是 1..120**。
 
 ### 8.2 tool.json → 一条 ui_action
 
@@ -420,7 +442,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 - `id` 缺失 → 失败「tool.json 缺少 id 字段」
 - 整个包折叠成**一条** `PackageUiAction`，`id` 固定为私有常量 `RUN_ACTION_ID = "run"`
 - `label` 取 `name`（空则取 `id`），`description` 取 `description`，`entry` 取 `entry`（默认 `run.sh`），`params` 取 `params`
-- `runtime` 固定 `PROOT`：入口默认 `run.sh`，当年就在 Alpine 里跑，可能调用 `apk` 装出来的二进制；谎称能用系统 `sh` 跑，装完就是一片 `command not found`
+- `runtime` 固定 `PROOT`：入口默认 `run.sh`，当年就在容器里跑，可能调用 `pkg` / `apt` 装出来的二进制；谎称能用系统 `sh` 跑，装完就是一片 `command not found`
 - `api` 默认 `1` → `LEGACY` 警告
 - 恒有一条迁移提示：「这是 v1 工具包，已按兼容模式导入为一条面板动作；建议迁移到 manifest.json。」
 
@@ -428,17 +450,17 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 
 | v1 字段 | 现状 | 处理 |
 | --- | --- | --- |
-| `timeoutSec`（默认 `60`） | `PackageSpec` 与 `PackageUiAction` 都没有超时字段 | 丢弃，不警告（代码未就此产生提示） |
+| `timeoutSec`（默认 `60`） | `PackageUiAction.timeoutSec` 有对应字段，读取时原样带入 | 保留，不再丢弃 |
 | `risky`（默认 `false`） | 模型里没有对应字段 | 为真时追加警告「该包在原 tool.json 里声明了 risky，启用前请确认它要做什么。」 |
 
 > 之所以不把 `risky` 编码成一条假权限，是因为那会让设置页显示作者从未声明的权限项。
-> 注意 `PackageUiAction` 本身没有 `timeout` 字段，所以 v1 工具包迁移后**超时时间不再可表达**，这不是疏漏而是当前模型的字段缺口。
+> `timeoutSec` 则是真的保留了下来：v1 里这个值直接当进程超时用，丢掉等于把作者调好的数字悄悄改回 60 秒。
 
 ### 8.3 v1 字段对照
 
 `tool.json`（`ToolManifest`）字段：`id`、`name`、`version`、`description`、`entry`、`author`、`homepage`、`license`、`api`、`params`、`timeoutSec`、`risky`。
 
-`plugin.json`（`PluginManifest`）字段：`id`、`name`、`version`、`api`、`author`、`description`、`commands`、`dir`；`commands` 元素字段：`command`、`description`、`usage`、`entry`、`timeout`、`scope`、`confirm`。
+`plugin.json`（`PluginManifest`）字段：`id`、`name`、`version`、`api`、`author`、`description`、`commands`、`runtime`、`dir`；`commands` 元素字段：`command`、`description`、`usage`、`entry`、`timeout`、`scope`、`confirm`。
 
 `tool.json` 的 `params` 元素（`ToolParam`）字段：`name`、`label`、`type`、`default`、`required`、`hint`、`options`——与 v2 `PackageParam` 逐一相同，因此 v1 参数迁移不缺字段。
 
@@ -616,5 +638,5 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 
 - 读取层不检查入口脚本是否存在（类注释声称会产生警告，代码未实现）
 - `PermissionDecl.reason` 为空时不补默认文案（模型注释声称读取层会补）
-- `PackageUiAction` 没有超时字段，v1 `tool.json` 的 `timeoutSec` 迁移后不可表达，且不产生警告
-- `PackageSpec.runtime` 无任何执行层消费者，`proot` 分支尚未接线
+- `PackageUiAction.timeoutSec` 在 v2 `ui_actions` 与 v1 `tool.json` 两条路径上都会读，但都原样保存、不做钳制：清单里写 `0` 就是 0 秒
+- `PackageSpec.runtime` 在 v2 清单上仍无执行层消费者：`plugin.json` 声明的 `runtime` 已由 `PluginRunner` 分流，`manifest.json` 的 `commands` 还没有执行路径，`proot` 声明只产出那条 `Runtime.WARNING_PROOT_NOT_APPLIED` 警告

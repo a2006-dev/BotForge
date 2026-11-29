@@ -72,7 +72,7 @@ Bot   ▸ B站起来了，进程 pid 19902，Starting 返回正常
 - 多机器人并存，各自独立的 AppID / 人格 / 模型
 - 官方 WebSocket 接入，断线按指数退避加抖动重连
 - 主人 / 管理员两级权限，主人用一次性验证码绑定
-- 群白名单、单群开关与冷却
+- 群白名单、单群开关与冷却；被动观察到的群可一键写入配置，不用手抄 `group_openid`
 - 前台服务、守护服务、开机自启，可选 Shizuku 保活
 
 </td>
@@ -94,7 +94,7 @@ Bot   ▸ B站起来了，进程 pid 19902，Starting 返回正常
 - `run_command`：内置 Linux 用户空间（proot）里执行命令，常驻 shell，命令间复用
 - `system_command`：经 Shizuku 以 ADB 身份执行（`am`、`pm`、`settings`、`input`、`screencap`）
 - `read_file` / `write_file`
-- 插件：在 QQ 里用 `/指令` 触发，带白名单与审计
+- 插件：在 QQ 里用 `/指令` 触发，带白名单与审计；清单声明 `runtime: "proot"` 的包在内置容器里执行
 
 </td>
 <td width="50%" valign="top">
@@ -249,7 +249,9 @@ Release 包由 CI 构建：推送 `v*` 标签会触发构建并把 APK 发布到
       `permissions` / `apiTools` / `uiActions`，导入面板逐条列出
 - [ ] 默认权限收紧，高危工具默认需确认（部分：内置包已标 ASK 档，
       但尚无「全局默认收紧」策略）
-- [ ] 记忆升级：本地检索、上下文压缩
+- [x] 上下文压缩 —— `ai/MemoryCompactor` 把超出上限的早期轮次折成一条 `system` 摘要，
+      尾部保留最近 60 条原文，不再静默丢弃最早的轮次
+- [ ] 记忆本地检索
 - [ ] 插件索引与一键安装
 - [ ] v2 包在注册中心真正生效 —— 见 [KNOWN_RISKS.md](docs/KNOWN_RISKS.md) R1
 
@@ -282,7 +284,7 @@ Release 包由 CI 构建：推送 `v*` 标签会触发构建并把 APK 发布到
 | 组件 | 用途 |
 | --- | --- |
 | [proot](https://proot-me.github.io/)（GPL-2.0，以二进制随包分发） | 无 root 环境下模拟 chroot |
-| [Alpine Linux](https://alpinelinux.org/) minirootfs | 内置 Linux 用户空间 |
+| [Termux](https://termux.dev/) bootstrap | 内置 Linux 用户空间（`rootfs/termux-rootfs.tar`） |
 | [Shizuku](https://github.com/RikkaApps/Shizuku) | 以 ADB 身份执行系统命令 |
 | Jetpack Compose / Material 3 | 界面 |
 | OkHttp / kotlinx.serialization | 网络与序列化 |

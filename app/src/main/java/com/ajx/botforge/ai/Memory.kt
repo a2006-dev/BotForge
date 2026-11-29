@@ -8,7 +8,8 @@ import java.io.File
 
 /**
  * 轻量本地记忆：按 (botId, 会话key) 分文件存 JSON 数组
- * 只保留最近 N 条，超过上限截断。可扩展成摘要式长期记忆。
+ * 超过 [MAX_TURNS] 时不丢弃最早的轮次，而是交给 [MemoryCompactor] 压成一条
+ * system 摘要放在最前面，尾部保留最近 [MemoryCompactor.KEEP_TURNS] 条原文。
  */
 object Memory {
 
@@ -59,7 +60,11 @@ object Memory {
         try {
             val list = load(ctx, key)
             list.add(Turn(role, content, System.currentTimeMillis()))
-            while (list.size > MAX_TURNS) list.removeAt(0)
+            if (list.size > MAX_TURNS) {
+                val compacted = MemoryCompactor.compact(list, MemoryCompactor.KEEP_TURNS)
+                list.clear()
+                list.addAll(compacted)
+            }
             val arr = JSONArray()
             list.forEach {
                 arr.put(
