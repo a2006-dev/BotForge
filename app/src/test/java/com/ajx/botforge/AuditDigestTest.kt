@@ -104,10 +104,10 @@ class AuditDigestTest {
     // ---------------- 枚举与常量 ----------------
 
     @Test
-    fun `Decision 四档语义齐全`() {
-        assertEquals(4, AuditStore.Decision.entries.size)
+    fun `Decision 六档语义齐全`() {
+        assertEquals(6, AuditStore.Decision.entries.size)
         assertEquals(
-            setOf("ALLOW", "ASK_OK", "ASK_DENY", "BLOCKED"),
+            setOf("ALLOW", "ALLOW_FAILED", "ASK_OK", "ASK_PENDING", "ASK_DENY", "BLOCKED"),
             AuditStore.Decision.entries.map { it.name }.toSet()
         )
     }

@@ -32,11 +32,11 @@ object SystemCommandTool : Tool {
                 )
         )
         .put("required", org.json.JSONArray().put("cmd"))
-    override fun run(args: JSONObject): ToolResult {
+    override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
         val cmd = args.optString("cmd").trim()
         if (cmd.isEmpty()) return ToolResult.fail("cmd 不能为空")
-        val ctx = App.instance
-        val st = ShizukuKeepAlive.status(ctx)
+        val appCtx = App.instance
+        val st = ShizukuKeepAlive.status(appCtx)
         if (!st.installed) {
             return ToolResult.fail(
                 "Shizuku 未安装",

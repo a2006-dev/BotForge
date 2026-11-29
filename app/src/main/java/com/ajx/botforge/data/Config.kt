@@ -2,19 +2,68 @@ package com.ajx.botforge.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.ajx.botforge.ui.text.Txt
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object Config {
 
     const val GROUP_INTENTS = 1L shl 25
 
+    private val writeLock = Any()
+
+    fun <T> withWriteLock(block: () -> T): T = synchronized(writeLock) { block() }
+
     private lateinit var sp: SharedPreferences
 
+    private lateinit var appCtx: Context
+
+    private const val KEY_BOTS = "bots"
+
+    private const val KEY_PERSONAS = "personas"
+
+    private const val KEY_MODELS = "models"
+
+    private const val BROKEN_DIR = "broken_config"
+
+    @Volatile
+    var lastError: ConfigLoadError? = null
+        private set
+
+    private val pendingErrors = ConcurrentHashMap<String, ConfigLoadError>()
+
+    @Volatile
+    private var lastGoodBots: List<Bot> = emptyList()
+
+    @Volatile
+    private var lastGoodPersonas: List<Persona> = emptyList()
+
+    @Volatile
+    private var lastGoodModels: List<Model> = emptyList()
+
+    fun pendingLoadErrors(): List<ConfigLoadError> = pendingErrors.values.toList()
+
+    fun clearLastError() {
+        pendingErrors.clear()
+        lastError = null
+    }
+
+    fun clearLastError(section: String) {
+        pendingErrors.remove(section)
+        lastError = pendingErrors.values.lastOrNull()
+    }
+
     fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
         sp = ctx.getSharedPreferences("botforge", Context.MODE_PRIVATE)
         SecretStore.init(ctx)
-        seedDefaults()
+        runCatching { seedDefaults() }
+            .onFailure { Logger.w("Config", "初始配置写入失败：${it.message ?: it.javaClass.simpleName}") }
     }
 
     private const val SEED_MODEL_ID = "seed_model_main"
@@ -24,66 +73,131 @@ object Config {
     private const val SEED_BOT_ID = "seed_bot_main"
 
     private fun seedDefaults() {
-        val models = loadModels()
-        if (models.isEmpty()) {
-            models.add(
-                Model(
-                    id = SEED_MODEL_ID,
-                    name = "主力模型",
+        val modelsResult = loadModelsResult()
+        if (modelsResult is LoadResult.Success && modelsResult.data.isEmpty()) {
+            saveModels(
+                listOf(
+                    Model(
+                        id = SEED_MODEL_ID,
+                        name = "主力模型",
 
-                    baseUrl = "",
-                    apiKey = "",
-                    model = "deepseek-v4.1-flash",
-                    type = "openai",
-                    timeout = 120,
-                    maxTokens = 800,
-                    pool = emptyList()
+                        baseUrl = "",
+                        apiKey = "",
+                        model = "deepseek-v4.1-flash",
+                        type = "openai",
+                        timeout = 120,
+                        maxTokens = 800,
+                        pool = emptyList()
+                    )
                 )
             )
-            saveModels(models)
         }
 
-        val personas = loadPersonas()
-        if (personas.isEmpty()) {
-            personas.add(
-                Persona(
-                    id = SEED_PERSONA_ID,
-                    name = "默认人设",
-                    prompt = SEED_PERSONA_PROMPT,
-                    tone = SEED_PERSONA_TONE,
-                    address = "你",
-                    memoryEnabled = true,
-                    memoryDepth = 20,
-                    temperature = 0.8f,
-                    maxTokens = 800
+        val personasResult = loadPersonasResult()
+        if (personasResult is LoadResult.Success && personasResult.data.isEmpty()) {
+            savePersonas(
+                listOf(
+                    Persona(
+                        id = SEED_PERSONA_ID,
+                        name = "默认人设",
+                        prompt = SEED_PERSONA_PROMPT,
+                        tone = SEED_PERSONA_TONE,
+                        address = "你",
+                        memoryEnabled = true,
+                        memoryDepth = 20,
+                        temperature = 0.8f,
+                        maxTokens = 800
+                    )
                 )
             )
-            savePersonas(personas)
         }
 
-        val bots = loadBots()
-        if (bots.isEmpty()) {
-            bots.add(
-                Bot(
-                    id = SEED_BOT_ID,
-                    name = "BotForge",
+        val botsResult = loadBotsResult()
+        if (botsResult is LoadResult.Success && botsResult.data.isEmpty()) {
+            saveBots(
+                listOf(
+                    Bot(
+                        id = SEED_BOT_ID,
+                        name = "BotForge",
 
-                    appId = "",
+                        appId = "",
 
-                    appSecret = "",
-                    personaId = SEED_PERSONA_ID,
-                    modelId = SEED_MODEL_ID,
-                    enabled = true,
-                    intents = GROUP_INTENTS,
-                    groups = mutableListOf()
+                        appSecret = "",
+                        personaId = SEED_PERSONA_ID,
+                        modelId = SEED_MODEL_ID,
+                        enabled = true,
+                        intents = GROUP_INTENTS,
+                        groups = mutableListOf()
+                    )
                 )
             )
-            saveBots(bots)
         }
     }
 
     @Volatile
     private var migratedAny = false
+
+    private fun backupRaw(key: String, raw: String): String? {
+        if (raw.isBlank()) return null
+        val dir = File(appCtx.filesDir, BROKEN_DIR)
+        if (!dir.isDirectory && !dir.mkdirs()) return null
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        val file = File(dir, key + "_" + stamp + ".json")
+        val scrubbed = SECRET_FIELD.replace(raw) { m ->
+            "\"" + m.groupValues[1] + "\":\"" + Txt.TEST_ARGS_REDACTED + "\""
+        }
+        return try {
+            file.writeText(scrubbed)
+            file.absolutePath
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private val SECRET_FIELD = Regex("\"(appSecret|apiKey)\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*\"")
+
+    private fun <T> loadSection(key: String, label: String, parse: (String) -> List<T>): LoadResult<T> =
+        withWriteLock {
+            val raw: String? = try {
+                sp.getString(key, null)
+            } catch (e: Exception) {
+                val reason = Txt.CONFIG_LOAD_READ_FAILED_DETAIL.format(e.javaClass.simpleName, e.message ?: "")
+                recordError(label, reason, null)
+                return@withWriteLock LoadResult.Failure(reason, null)
+            }
+
+            if (raw == null) {
+                clearLastError(label)
+                return@withWriteLock LoadResult.Success(emptyList<T>())
+            }
+
+            clearLastError(label)
+
+            try {
+                val parsed = parse(raw)
+                LoadResult.Success(parsed)
+            } catch (e: Exception) {
+                val path = backupRaw(key, raw)
+                val reason = Txt.CONFIG_LOAD_PARSE_FAILED_DETAIL.format(e.javaClass.simpleName, e.message ?: "")
+                recordError(label, reason, path)
+                LoadResult.Failure(reason, path)
+            }
+        }
+
+    private fun recordError(label: String, reason: String, path: String?) {
+        val err = ConfigLoadError(section = label, reason = reason, rawBackupPath = path)
+        pendingErrors[label] = err
+        lastError = err
+        Logger.e(
+            "Config",
+            label + " 读取失败：" + reason + (path?.let { "，原文件副本 " + it } ?: "")
+        )
+    }
+
+    private fun ensureWritable(label: String) {
+        val err = pendingErrors[label] ?: return
+        throw IllegalStateException(Txt.CONFIG_SAVE_BLOCKED.format(err.section))
+    }
 
     private fun readSecret(obj: JSONObject, jsonField: String, vaultKey: String): String {
         val inVault = SecretStore.get(vaultKey)
@@ -139,58 +253,65 @@ object Config {
         val requireAt: Boolean
     )
 
-    fun loadBots(): MutableList<Bot> {
-        val raw = sp.getString("bots", "[]") ?: "[]"
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<Bot>()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val gs = mutableListOf<GroupCfg>()
-                val ga = o.optJSONArray("groups") ?: JSONArray()
-                for (j in 0 until ga.length()) {
-                    val g = ga.getJSONObject(j)
-                    gs.add(
-                        GroupCfg(
-                            g.optString("groupOpenId"),
-                            g.optString("note"),
-                            g.optBoolean("enabled", true),
-                            g.optBoolean("requireAt", false)
-                        )
-                    )
-                }
+    fun loadBots(): MutableList<Bot> = when (val r = loadBotsResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> lastGoodBots.toMutableList()
+    }
 
-                val rawIntents = o.optLong("intents", GROUP_INTENTS)
-                val fixedIntents =
-                    if (rawIntents and GROUP_INTENTS == 0L) GROUP_INTENTS
-                    else rawIntents and GROUP_INTENTS
-                list.add(
-                    Bot(
-                        o.optString("id"),
-                        o.optString("name"),
-                        o.optString("appId"),
-                        readSecret(o, "appSecret", SecretStore.botKey(o.optString("id"))),
-                        o.optString("personaId"),
-                        o.optString("modelId"),
-                        o.optBoolean("enabled", true),
-                        fixedIntents,
-                        gs
+    fun readBots(): MutableList<Bot> = when (val r = loadBotsResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> throw IllegalStateException(r.error)
+    }
+
+    fun loadBotsResult(): LoadResult<Bot> = loadSection(KEY_BOTS, Txt.TITLE_BOTS) { raw ->
+        val arr = JSONArray(raw)
+        val list = mutableListOf<Bot>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val gs = mutableListOf<GroupCfg>()
+            val ga = o.optJSONArray("groups") ?: JSONArray()
+            for (j in 0 until ga.length()) {
+                val g = ga.getJSONObject(j)
+                gs.add(
+                    GroupCfg(
+                        g.optString("groupOpenId"),
+                        g.optString("note"),
+                        g.optBoolean("enabled", true),
+                        g.optBoolean("requireAt", false)
                     )
                 )
             }
 
-            if (migratedAny) {
-                migratedAny = false
-                saveBots(list)
-                Logger.i("Secret", "已回写 bots 配置，明文密钥已清除")
-            }
-            list
-        } catch (e: Exception) {
-            mutableListOf()
+            val rawIntents = o.optLong("intents", GROUP_INTENTS)
+            val fixedIntents =
+                if (rawIntents and GROUP_INTENTS == 0L) GROUP_INTENTS
+                else rawIntents and GROUP_INTENTS
+            list.add(
+                Bot(
+                    o.optString("id"),
+                    o.optString("name"),
+                    o.optString("appId"),
+                    readSecret(o, "appSecret", SecretStore.botKey(o.optString("id"))),
+                    o.optString("personaId"),
+                    o.optString("modelId"),
+                    o.optBoolean("enabled", true),
+                    fixedIntents,
+                    gs
+                )
+            )
         }
+
+        if (migratedAny) {
+            migratedAny = false
+            runCatching { saveBots(list) }
+                .onFailure { Logger.w("Secret", "回写 bots 配置失败：${it.message ?: it.javaClass.simpleName}") }
+        }
+        lastGoodBots = list
+        list
     }
 
-    fun saveBots(list: List<Bot>) {
+    fun saveBots(list: List<Bot>): Unit = withWriteLock {
+        ensureWritable(Txt.TITLE_BOTS)
         val arr = JSONArray()
         list.forEach { b ->
             val o = JSONObject()
@@ -214,7 +335,9 @@ object Config {
             o.put("groups", ga)
             arr.put(o)
         }
-        sp.edit().putString("bots", arr.toString()).apply()
+        if (!sp.edit().putString("bots", arr.toString()).commit()) {
+            throw IllegalStateException(Txt.SAVE_BOTS_FAILED)
+        }
     }
 
     data class Persona(
@@ -229,34 +352,41 @@ object Config {
         val maxTokens: Int = 400
     )
 
-    fun loadPersonas(): MutableList<Persona> {
-        val raw = sp.getString("personas", "[]") ?: "[]"
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<Persona>()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    Persona(
-                        o.optString("id"),
-                        o.optString("name"),
-                        o.optString("prompt"),
-                        o.optString("tone"),
-                        o.optString("address", "你"),
-                        o.optBoolean("memoryEnabled", true),
-                        o.optInt("memoryDepth", 20),
-                        o.optDouble("temperature", 0.8).toFloat(),
-                        o.optInt("maxTokens", 400)
-                    )
-                )
-            }
-            list
-        } catch (e: Exception) {
-            mutableListOf()
-        }
+    fun loadPersonas(): MutableList<Persona> = when (val r = loadPersonasResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> lastGoodPersonas.toMutableList()
     }
 
-    fun savePersonas(list: List<Persona>) {
+    fun readPersonas(): MutableList<Persona> = when (val r = loadPersonasResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> throw IllegalStateException(r.error)
+    }
+
+    fun loadPersonasResult(): LoadResult<Persona> = loadSection(KEY_PERSONAS, Txt.TITLE_PERSONAS) { raw ->
+        val arr = JSONArray(raw)
+        val list = mutableListOf<Persona>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(
+                Persona(
+                    o.optString("id"),
+                    o.optString("name"),
+                    o.optString("prompt"),
+                    o.optString("tone"),
+                    o.optString("address", "你"),
+                    o.optBoolean("memoryEnabled", true),
+                    o.optInt("memoryDepth", 20),
+                    o.optDouble("temperature", 0.8).toFloat(),
+                    o.optInt("maxTokens", 400)
+                )
+            )
+        }
+        lastGoodPersonas = list
+        list
+    }
+
+    fun savePersonas(list: List<Persona>): Unit = withWriteLock {
+        ensureWritable(Txt.TITLE_PERSONAS)
         val arr = JSONArray()
         list.forEach { p ->
             val o = JSONObject()
@@ -266,7 +396,9 @@ object Config {
             o.put("temperature", p.temperature.toDouble()); o.put("maxTokens", p.maxTokens)
             arr.put(o)
         }
-        sp.edit().putString("personas", arr.toString()).apply()
+        if (!sp.edit().putString("personas", arr.toString()).commit()) {
+            throw IllegalStateException(Txt.SAVE_PERSONAS_FAILED)
+        }
     }
 
     data class PoolEntry(
@@ -290,40 +422,47 @@ object Config {
         val pool: List<PoolEntry> = emptyList()
     )
 
-    fun loadModels(): MutableList<Model> {
-        val raw = sp.getString("models", "[]") ?: "[]"
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<Model>()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    Model(
-                        o.optString("id"),
-                        o.optString("name"),
-                        o.optString("baseUrl"),
-                        readSecret(o, "apiKey", SecretStore.modelKey(o.optString("id"))),
-                        o.optString("model"),
-                        o.optString("type", "openai"),
-                        o.optInt("timeout", 120),
-                        o.optInt("maxTokens", 400),
-                        readPool(o.optJSONArray("pool"), o.optString("id"))
-                    )
-                )
-            }
-
-            if (migratedAny) {
-                migratedAny = false
-                saveModels(list)
-                Logger.i("Secret", "已回写 models 配置，明文密钥已清除")
-            }
-            list
-        } catch (e: Exception) {
-            mutableListOf()
-        }
+    fun loadModels(): MutableList<Model> = when (val r = loadModelsResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> lastGoodModels.toMutableList()
     }
 
-    fun saveModels(list: List<Model>) {
+    fun readModels(): MutableList<Model> = when (val r = loadModelsResult()) {
+        is LoadResult.Success -> r.data.toMutableList()
+        is LoadResult.Failure -> throw IllegalStateException(r.error)
+    }
+
+    fun loadModelsResult(): LoadResult<Model> = loadSection(KEY_MODELS, Txt.TITLE_MODELS) { raw ->
+        val arr = JSONArray(raw)
+        val list = mutableListOf<Model>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(
+                Model(
+                    o.optString("id"),
+                    o.optString("name"),
+                    o.optString("baseUrl"),
+                    readSecret(o, "apiKey", SecretStore.modelKey(o.optString("id"))),
+                    o.optString("model"),
+                    o.optString("type", "openai"),
+                    o.optInt("timeout", 120),
+                    o.optInt("maxTokens", 400),
+                    readPool(o.optJSONArray("pool"), o.optString("id"))
+                )
+            )
+        }
+
+        if (migratedAny) {
+            migratedAny = false
+            runCatching { saveModels(list) }
+                .onFailure { Logger.w("Secret", "回写 models 配置失败：${it.message ?: it.javaClass.simpleName}") }
+        }
+        lastGoodModels = list
+        list
+    }
+
+    fun saveModels(list: List<Model>): Unit = withWriteLock {
+        ensureWritable(Txt.TITLE_MODELS)
         val arr = JSONArray()
         list.forEach { m ->
             val o = JSONObject()
@@ -334,7 +473,9 @@ object Config {
             o.put("pool", writePool(m.pool, m.id))
             arr.put(o)
         }
-        sp.edit().putString("models", arr.toString()).apply()
+        if (!sp.edit().putString("models", arr.toString()).commit()) {
+            throw IllegalStateException(Txt.SAVE_MODELS_FAILED)
+        }
     }
 
     private fun readPool(arr: JSONArray?, modelId: String): List<PoolEntry> {

@@ -13,12 +13,71 @@ object AuditStore {
 
         ALLOW,
 
+        ALLOW_FAILED,
+
         ASK_OK,
+
+        ASK_PENDING,
 
         ASK_DENY,
 
         BLOCKED
     }
+
+    enum class ExecutionState {
+
+        MODEL_REQUESTED,
+
+        AWAITING_OWNER,
+
+        DENIED,
+
+        RUNNING,
+
+        SUCCEEDED,
+
+        FAILED,
+
+        SEND_FAILED
+    }
+
+    fun stateOf(
+        decision: Decision?,
+        exitCode: Int? = null,
+        error: String? = null,
+        running: Boolean = false,
+        sendOk: Boolean = true,
+    ): ExecutionState = when {
+        running -> ExecutionState.RUNNING
+        decision == null -> ExecutionState.MODEL_REQUESTED
+        decision == Decision.BLOCKED -> ExecutionState.DENIED
+        decision == Decision.ASK_PENDING -> ExecutionState.AWAITING_OWNER
+        decision == Decision.ASK_DENY -> ExecutionState.DENIED
+        decision == Decision.ALLOW_FAILED -> ExecutionState.FAILED
+        !error.isNullOrBlank() -> ExecutionState.FAILED
+        exitCode != null && exitCode != 0 -> ExecutionState.FAILED
+        !sendOk -> ExecutionState.SEND_FAILED
+        else -> ExecutionState.SUCCEEDED
+    }
+
+    data class ToolState(
+
+        val toolOrCmd: String,
+
+        val packageId: String?,
+
+        val decision: Decision?,
+
+        val state: ExecutionState,
+
+        val exitCode: Int?,
+
+        val durationMs: Long,
+
+        val error: String?,
+
+        val timestamp: Long
+    )
 
     data class AuditRecord(
 
@@ -182,6 +241,30 @@ object AuditStore {
                 runCatching { out.add(JSONObject(ln)) }
                 if (out.size >= limit) return out
             }
+        }
+        return out
+    }
+
+    fun toolStates(limit: Int = 400): Map<String, ToolState> {
+        val out = LinkedHashMap<String, ToolState>()
+        for (obj in recent(limit)) {
+            val name = obj.optString("tool", "")
+            if (name.isBlank()) continue
+            if (out.containsKey(name)) continue
+            val decision = runCatching { Decision.valueOf(obj.optString("decision", "")) }.getOrNull()
+            val exitCode = if (obj.isNull("exit")) null else obj.optInt("exit", 0)
+            val err = if (obj.isNull("err")) null else obj.optString("err", "").takeIf { it.isNotBlank() }
+            val pkg = if (obj.isNull("pkg")) null else obj.optString("pkg", "").takeIf { it.isNotBlank() }
+            out[name] = ToolState(
+                toolOrCmd = name,
+                packageId = pkg,
+                decision = decision,
+                state = stateOf(decision, exitCode, err),
+                exitCode = exitCode,
+                durationMs = obj.optLong("ms", 0L),
+                error = err,
+                timestamp = obj.optLong("ts", 0L)
+            )
         }
         return out
     }

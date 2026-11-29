@@ -22,8 +22,8 @@ object ConfigBundle {
     fun export(personaIds: List<String>? = null): Result {
         val warnings = mutableListOf<String>()
         return try {
-            val personas = Config.loadPersonas()
-            val models = Config.loadModels()
+            val personas = Config.readPersonas()
+            val models = Config.readModels()
 
             val pArr = JSONArray()
             for (p in personas) {
@@ -147,7 +147,7 @@ object ConfigBundle {
         }
 
         return try {
-            writeInto(root, warnings)
+            Config.withWriteLock { writeInto(root, warnings) }
             Result(true, warnings = warnings)
         } catch (e: Exception) {
 
@@ -159,7 +159,7 @@ object ConfigBundle {
 
         var seq = 0
 
-        val personas = Config.loadPersonas()
+        val personas = Config.readPersonas()
         val personaIds = mutableSetOf<String>()
         for (p in personas) personaIds.add(p.id)
         var addedPersonas = 0
@@ -203,7 +203,7 @@ object ConfigBundle {
         }
         if (addedPersonas > 0) Config.savePersonas(personas)
 
-        val models = Config.loadModels()
+        val models = Config.readModels()
         val modelIds = mutableSetOf<String>()
         for (m in models) modelIds.add(m.id)
         var addedModels = 0

@@ -3,23 +3,25 @@ object BuiltinPackages {
     fun corePackage() = ToolPackage(
         id = "core",
         displayName = "核心",
-        description = "执行命令、读写文件、自检终端环境、把文件发回当前会话。关掉这一包，机器人只剩聊天。",
+        description = "执行命令、读写文件、自检终端环境、把文件发回当前会话。包本身不可关闭，包内每个工具仍可单独设为禁用。",
         category = "基础",
         defs = listOf(
             ToolDef(
                 BuiltinTools.RunCommandTool,
-                ToolPermission.ALLOW,
-                "在 proot 容器里执行 shell 命令"
+                ToolPermission.ASK,
+                "在本机 proot 容器内执行 shell 命令，默认需确认。可读写容器内全部文件，" +
+                    "也可经 /sdcard 等挂载点读写共享存储；命令效果取决于容器权限，无法撤销。"
             ),
             ToolDef(
                 BuiltinTools.ReadFileTool,
                 ToolPermission.ALLOW,
-                "读取手机上任意可访问的文本文件"
+                "只读：读取本应用有权访问的文本文件，不修改磁盘内容"
             ),
             ToolDef(
                 BuiltinTools.WriteFileTool,
-                ToolPermission.ALLOW,
-                "写入或覆盖文件，会改动磁盘内容"
+                ToolPermission.ASK,
+                "写入文件，默认需确认。目标已存在且未指定追加时按覆盖处理，先截断原内容再写入，" +
+                    "原内容不可恢复；路径需由调用方给出绝对路径。"
             ),
             ToolDef(
                 BuiltinTools.DiagnoseTerminalTool,

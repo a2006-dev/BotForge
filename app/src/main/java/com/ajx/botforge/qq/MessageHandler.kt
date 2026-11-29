@@ -9,18 +9,35 @@ import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.WebSearch
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
+import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.ai.tool.AgentLoop
 import com.ajx.botforge.ai.tool.AskGate
+import com.ajx.botforge.ai.tool.AuditContext
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.plugin.PluginGuard
+import com.ajx.botforge.ui.text.Txt
 
 object MessageHandler {
 
-    fun handle(ctx: Context, bot: Config.Bot, ev: BotClient.Event) {
+    data class HandleOutcome(
+        val replySent: Boolean,
+        val degradedFallback: Boolean,
+        val failedTools: List<String> = emptyList()
+    ) {
+        companion object {
+            val SKIPPED = HandleOutcome(false, false)
 
-        if (CooldownGate.isDuplicate(ev.scene, ev.messageId)) return
+            fun sent(failed: List<String>) = HandleOutcome(true, false, failed)
+
+            fun degraded(failed: List<String>) = HandleOutcome(true, true, failed)
+        }
+    }
+
+    fun handle(ctx: Context, bot: Config.Bot, ev: BotClient.Event): HandleOutcome {
+
+        if (CooldownGate.isDuplicate(ev.scene, ev.messageId)) return HandleOutcome.SKIPPED
 
         if (ev.scene == "group") {
 
@@ -35,19 +52,37 @@ object MessageHandler {
                     ev.userOpenId
                 )
             }
+            if (GroupRegistry.membershipOf(bot.id, ev.groupOpenId) ==
+                GroupRegistry.Membership.LEFT
+            ) {
+                Logger.w("Msg", Txt.GROUP_LEFT_IGNORE + " " + ev.groupOpenId)
+                return HandleOutcome.SKIPPED
+            }
             val g = bot.groups.firstOrNull { it.groupOpenId == ev.groupOpenId }
             if (g == null || !g.enabled) {
                 Logger.i("Msg", "群未启用，忽略 ${ev.groupOpenId}")
-                return
+                return HandleOutcome.SKIPPED
             }
         }
 
         val text = ev.content.trim()
-        if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return
-        if (text.isEmpty() && ev.images.isEmpty()) return
+        if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
+        if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
 
-        val personas = Config.loadPersonas()
-        val models = Config.loadModels()
+        val personasResult = Config.loadPersonasResult()
+        val modelsResult = Config.loadModelsResult()
+        if (personasResult is LoadResult.Failure || modelsResult is LoadResult.Failure) {
+            val err = when {
+                personasResult is LoadResult.Failure -> personasResult.error
+                modelsResult is LoadResult.Failure -> modelsResult.error
+                else -> Txt.CONFIG_ERROR_TITLE
+            }
+            Logger.w("Msg", "配置读取失败，跳过本次回复：$err")
+            ReplySender.reply(bot, ev, Txt.CONFIG_ERROR_REPLY_FMT.format(err))
+            return HandleOutcome.SKIPPED
+        }
+        val personas = (personasResult as LoadResult.Success).data
+        val models = (modelsResult as LoadResult.Success).data
         val persona = personas.firstOrNull { it.id == bot.personaId }
             ?: personas.firstOrNull()
         val model = models.firstOrNull { it.id == bot.modelId }
@@ -55,7 +90,7 @@ object MessageHandler {
         if (model == null) {
             Logger.w("Msg", "没有可用模型配置")
             ReplySender.reply(bot, ev, "（未配置模型，请在 BotForge 里添加）")
-            return
+            return HandleOutcome.SKIPPED
         }
 
         val kind = Intent.classify(text)
@@ -112,7 +147,7 @@ object MessageHandler {
                 Logger.w("Img", "图片全部加载失败，按纯文字处理")
                 if (text.isBlank()) {
                     ReplySender.reply(bot, ev, "图没加载出来，再发一次？")
-                    return
+                    return HandleOutcome.SKIPPED
                 }
             } else {
                 imagePayload = loaded.map { it.dataUrl }
@@ -126,6 +161,7 @@ object MessageHandler {
         val useAgent = Config.agentEnabled && imagePayload.isEmpty() && ContextBuilder.botAllowedTools(bot, ev)
         var answer: String? = null
         var usedTools: List<String> = emptyList()
+        var failedTools: List<String> = emptyList()
 
         if (useAgent) {
             val tools = BuiltinTools.all()
@@ -142,7 +178,7 @@ object MessageHandler {
                     onToolCall = { name, args ->
                         PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, "tool:$name", true, args.toString())
                     },
-                    auditCtx = AgentLoop.AuditContext(
+                    auditCtx = AuditContext(
                         botId = bot.id,
                         scene = ev.scene,
                         userOpenId = ev.userOpenId
@@ -151,6 +187,18 @@ object MessageHandler {
             }
             answer = r?.text
             usedTools = r?.usedTools ?: emptyList()
+            failedTools = r?.toolCalls
+                ?.filter { !it.success }
+                ?.map { it.toolName }
+                ?.distinct()
+                ?: emptyList()
+            val toolSkip = r?.toolSkip
+            if (toolSkip != null) {
+                Logger.w("Msg", "本轮未启用工具：$toolSkip")
+            }
+            if (failedTools.isNotEmpty()) {
+                Logger.w("Msg", "本轮存在工具调用失败：${failedTools.joinToString()}")
+            }
         } else {
             answer = ApiPool.chat(
                 model, sb.toString(), history, userContent,
@@ -160,21 +208,38 @@ object MessageHandler {
             )
         }
 
+        var degraded = false
+
         if (answer == null) {
-            Logger.w("Msg", "模型无返回，1 秒后重试一次")
+            degraded = useAgent
+            if (degraded) {
+                Logger.w("Msg", String.format(Txt.AGENT_DEGRADED_LOG_FMT, "AgentLoop 未返回有效结果"))
+            } else {
+                Logger.w("Msg", "模型无返回，1 秒后重试一次")
+            }
             Thread.sleep(1000)
-            answer = ApiPool.chat(
-                model, sb.toString(), history, userContent,
+            val retrySystem = if (degraded) {
+                sb.toString() + "\n\n" + Txt.AGENT_DEGRADED_NOTE
+            } else {
+                sb.toString()
+            }
+            val retried = ApiPool.chat(
+                model, retrySystem, history, userContent,
                 persona?.temperature ?: 0.8f,
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
             )
+            answer = if (degraded && retried != null) {
+                retried + Txt.AGENT_DEGRADED_SUFFIX
+            } else {
+                retried
+            }
         }
 
         if (answer == null) {
             Logger.w("Msg", "模型重试仍失败，回一条提示")
             ReplySender.reply(bot, ev, "（我这边模型没响应，稍后再发一次？）")
-            return
+            return HandleOutcome.SKIPPED
         }
 
         if (usedTools.isNotEmpty()) {
@@ -192,5 +257,11 @@ object MessageHandler {
         ReplySender.sendAskCardIfAny(bot, ev, roundStart, sentCount)
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
+
+        return if (degraded) {
+            HandleOutcome.degraded(failedTools)
+        } else {
+            HandleOutcome.sent(failedTools)
+        }
     }
 }

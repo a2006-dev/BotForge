@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +29,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.ui.components.BotDialog
@@ -63,7 +67,8 @@ import kotlinx.coroutines.withContext
 fun GroupListScreen(
     botId: String,
     onBack: () -> Unit,
-    onOpenMembers: (String) -> Unit = {}
+    onOpenMembers: (String) -> Unit = {},
+    onOpenFriends: () -> Unit = {}
 ) {
     val c = botColors
     val repo = remember { BotForgeRepository() }
@@ -76,6 +81,8 @@ fun GroupListScreen(
     var pendingDelete by remember { mutableStateOf<Config.GroupCfg?>(null) }
     var seen by remember { mutableStateOf<List<GroupRegistry.SeenGroup>>(emptyList()) }
     var showClearSeen by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     fun reload() {
         scope.launch {
@@ -84,6 +91,22 @@ fun GroupListScreen(
                 error = null
             } catch (e: Exception) {
                 error = e.message ?: Txt.READ_FAILED
+            }
+        }
+    }
+
+    fun refreshSeen(silent: Boolean) {
+        if (refreshing) return
+        scope.launch {
+            refreshing = true
+            try {
+                seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+                bot = repo.findBot(botId)
+                error = null
+            } catch (e: Exception) {
+                if (!silent) error = e.message ?: Txt.READ_FAILED
+            } finally {
+                refreshing = false
             }
         }
     }
@@ -111,8 +134,15 @@ fun GroupListScreen(
     }
 
     LaunchedEffect(botId) {
-        reload()
-        seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+        refreshSeen(silent = false)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshSeen(silent = true)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
@@ -131,12 +161,29 @@ fun GroupListScreen(
             )
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = Txt.FRIEND_LIST_TITLE,
+                color = c.textHigh,
+                fontSize = FontSize.small,
+                modifier = Modifier.weight(1f)
+            )
+            SmallButton(text = Txt.FRIEND_LIST_ENTER, onClick = onOpenFriends)
+        }
+
         val groups = bot?.groups.orEmpty()
 
         DiscoveredGroupsBlock(
             seen = seen,
             groups = groups,
+            refreshing = refreshing,
             onEnable = { enableSeenGroup(it) },
+            onRefresh = { refreshSeen(silent = false) },
             onClear = { showClearSeen = true }
         )
 
@@ -168,6 +215,8 @@ fun GroupListScreen(
                 items(groups, key = { it.groupOpenId }) { g ->
                     GroupCard(
                         group = g,
+                        membership = seen.firstOrNull { it.groupOpenId == g.groupOpenId }
+                            ?.membership ?: GroupRegistry.Membership.UNKNOWN,
                         onOpenMembers = { onOpenMembers(g.groupOpenId) },
                         onEdit = {
                             editing = g
@@ -273,12 +322,25 @@ fun GroupListScreen(
 private fun DiscoveredGroupsBlock(
     seen: List<GroupRegistry.SeenGroup>,
     groups: List<Config.GroupCfg>,
+    refreshing: Boolean,
     onEnable: (GroupRegistry.SeenGroup) -> Unit,
+    onRefresh: () -> Unit,
     onClear: () -> Unit
 ) {
     val c = botColors
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md)) {
         SectionHeader(text = Txt.GROUP_DISCOVERED_TITLE)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SmallButton(
+                text = if (refreshing) Txt.LOADING else Txt.GROUP_DISCOVERED_REFRESH,
+                enabled = !refreshing,
+                onClick = onRefresh
+            )
+        }
         Text(
             text = Txt.GROUP_DISCOVERED_DESC,
             color = c.textMid,
@@ -344,18 +406,37 @@ private fun DiscoveredRow(
                     Locale.US,
                     Txt.GROUP_DISCOVERED_ROW_FMT,
                     group.messageCount,
-                    relativeTime(group.lastSeenAt)
+                    relativeTime(group.lastSeenAt),
+                    sourceText(group.source)
                 ),
                 color = c.textLow,
                 fontSize = FontSize.caption
             )
+            if (group.hasLeft()) {
+                Text(
+                    text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
+                    color = c.warning,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+            }
         }
-        if (configured != null) {
+        if (group.hasLeft()) {
+            StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
+        } else if (configured != null) {
             StatusBadge(text = Txt.GROUP_DISCOVERED_ADDED, tone = StatusTone.Neutral)
         } else {
             SmallButton(text = Txt.GROUP_DISCOVERED_ENABLE, primary = true, onClick = onEnable)
         }
     }
+}
+
+private fun sourceText(source: GroupRegistry.Source): String = when (source) {
+    GroupRegistry.Source.GROUP_ADD_ROBOT -> Txt.GROUP_SOURCE_ADD_ROBOT
+    GroupRegistry.Source.GROUP_DEL_ROBOT -> Txt.GROUP_SOURCE_DEL_ROBOT
+    GroupRegistry.Source.GROUP_MESSAGE -> Txt.GROUP_SOURCE_MESSAGE
+    GroupRegistry.Source.MANUAL -> Txt.GROUP_SOURCE_MANUAL
+    GroupRegistry.Source.UNKNOWN -> Txt.GROUP_SOURCE_UNKNOWN
 }
 
 private fun relativeTime(at: Long): String {
@@ -371,6 +452,7 @@ private fun relativeTime(at: Long): String {
 @Composable
 private fun GroupCard(
     group: Config.GroupCfg,
+    membership: GroupRegistry.Membership,
     onOpenMembers: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -409,6 +491,19 @@ private fun GroupCard(
             StatusBadge(
                 text = if (group.requireAt) Txt.STATE_NEED_AT else Txt.STATE_NO_AT,
                 tone = if (group.requireAt) StatusTone.Info else StatusTone.Neutral
+            )
+            if (membership == GroupRegistry.Membership.LEFT) {
+                StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
+            }
+        }
+
+        if (membership == GroupRegistry.Membership.LEFT) {
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
+                color = c.warning,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
             )
         }
 

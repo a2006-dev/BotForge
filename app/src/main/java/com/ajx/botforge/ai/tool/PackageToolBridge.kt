@@ -10,7 +10,6 @@ import java.io.InputStream
 import java.util.concurrent.TimeUnit
 private const val MAX_OUTPUT = 8000
 private const val TIMEOUT_SEC = 30L
-private const val EMPTY_SCHEMA = "{\"type\":\"object\",\"properties\":{}}"
 object PackageToolBridge {
     private val installedIds = LinkedHashSet<String>()
     @Synchronized
@@ -59,7 +58,8 @@ object PackageToolBridge {
                     Logger.w("PkgTool", "扩展包 ${spec.id} 的工具 ${aiTool.name} 与已有工具重名，已跳过")
                     continue
                 }
-                defs.add(buildDef(spec, aiTool))
+                val def = buildDef(spec, aiTool) ?: continue
+                defs.add(def)
                 taken.add(aiTool.name)
             }
             PackageRegistry.install(
@@ -113,24 +113,27 @@ object PackageToolBridge {
         PackageRegistry.setEnabled(pkgId, true)
     }
 
-    private fun buildDef(spec: PackageSpec, aiTool: PackageAiTool): ToolDef {
-        val parsed = try {
-            JSONObject(aiTool.parametersJson)
-        } catch (e: Exception) {
-            Logger.w("PkgTool", "扩展包 ${spec.id} 的工具 ${aiTool.name} 参数声明无效：${e.message}")
-            null
+    private fun buildDef(spec: PackageSpec, aiTool: PackageAiTool): ToolDef? {
+        val schema = ArgsValidator.parseSchema(aiTool.parametersJson)
+        if (schema == null) {
+            Logger.w(
+                "PkgTool",
+                "扩展包 ${spec.id} 的工具 ${aiTool.name} 参数声明不是合法 JSON，已跳过该工具（不注册）"
+            )
+            return null
         }
-        val schema = parsed ?: JSONObject(EMPTY_SCHEMA)
-        val description = if (parsed == null) {
-            aiTool.description.ifBlank { aiTool.name } +
-                "（该工具的 parameters 声明不是合法 JSON，已按无参数处理）"
-        } else {
-            aiTool.description
+        val problem = ArgsValidator.declarationProblem(schema)
+        if (problem != null) {
+            Logger.w(
+                "PkgTool",
+                "扩展包 ${spec.id} 的工具 ${aiTool.name} 参数声明不符合 ${ArgsValidator.SUBSET_ID}：$problem，已跳过该工具（不注册）"
+            )
+            return null
         }
         return ToolDef(
             tool = ScriptTool(
                 name = aiTool.name,
-                description = description,
+                description = aiTool.description.ifBlank { aiTool.name },
                 parameters = schema,
                 script = File(spec.dir, aiTool.entry),
                 workDir = spec.dir,
@@ -151,7 +154,7 @@ object PackageToolBridge {
         private val workDir: File,
         override val packageId: String
     ) : Tool {
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             if (!script.exists()) {
                 return ToolResult.fail("入口脚本不存在：${script.name}（扩展包 $packageId）")
             }

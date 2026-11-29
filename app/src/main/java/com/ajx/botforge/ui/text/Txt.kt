@@ -254,6 +254,30 @@ object Txt {
     const val CLEAR = "清空"
     const val SAVE_FAILED = "保存失败"
     const val READ_FAILED = "读取失败"
+    const val SAVE_BOTS_FAILED = "机器人配置写入失败，本次改动未保存"
+    const val SAVE_PERSONAS_FAILED = "人设配置写入失败，本次改动未保存"
+    const val SAVE_MODELS_FAILED = "模型配置写入失败，本次改动未保存"
+    const val CONFIG_LOAD_PARSE_FAILED_DETAIL = "配置内容无法解析（%s %s）"
+    const val CONFIG_LOAD_READ_FAILED_DETAIL = "配置读取失败（%s %s）"
+    const val CONFIG_SAVE_BLOCKED = "「%s」读取失败且尚未确认处理，本次改动未写入"
+    const val CONFIG_ERROR_TITLE = "配置读取异常"
+    const val CONFIG_ERROR_DESC_FMT = "「%s」读取失败，已保留原文件，写入操作已暂停"
+    const val CONFIG_ERROR_DESC_NONE = "配置读取正常"
+    const val CONFIG_ERROR_ACTION = "处理"
+    const val CONFIG_ERROR_DIALOG_TITLE = "配置读取异常"
+    const val CONFIG_ERROR_REASON_FMT = "失败原因：%s"
+    const val CONFIG_ERROR_SECTION_FMT = "涉及配置：%s"
+    const val CONFIG_ERROR_BACKUP_FMT = "原始内容副本：%s"
+    const val CONFIG_ERROR_BACKUP_NONE = "原始内容副本：未能写入，原文件仍保留在原位置"
+    const val CONFIG_ERROR_NOTICE = "为避免覆盖原配置，本次读取失败期间不会写入默认值，也不会保存改动。" +
+            "请先导出下方副本核对内容，确认后再解除写入限制。"
+    const val CONFIG_ERROR_EXPORT = "导出副本"
+    const val CONFIG_ERROR_EXPORT_NONE = "无可导出的副本"
+    const val CONFIG_ERROR_EXPORT_SUBJECT = "BotForge 损坏配置副本"
+    const val CONFIG_ERROR_EXPORT_CHOOSER = "导出损坏配置副本"
+    const val CONFIG_ERROR_ACK = "确认已处理"
+    const val CONFIG_ERROR_ACK_NONE = "当前没有待处理的读取异常"
+    const val CONFIG_ERROR_REPLY_FMT = "配置读取异常，本次消息未处理：%s"
 
     const val BOT_LIST_EMPTY_TITLE = "未配置机器人"
     const val BOT_LIST_EMPTY_DESC = "添加 QQ 开放平台机器人应用，填写 AppID 与 AppSecret 后接入"
@@ -308,6 +332,13 @@ object Txt {
     const val GROUP_EVENT_NO_OPENID_FMT = "%s，事件未带群 openid（群标识缺失）"
     const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 openid: %s"
     const val GROUP_EVENT_OP_MEMBER_MISSING = "操作者 openid 缺失"
+
+    const val GROUP_ROBOT_ADDED = "机器人加入群"
+    const val GROUP_ROBOT_REMOVED = "机器人离开群"
+    const val GROUP_EVENT_REGISTERED = "已写入发现记录"
+    const val GROUP_EVENT_REGISTER_SKIPPED = "群 openid 缺失，未写入发现记录"
+    const val GROUP_EVENT_REGISTER_FAILED = "写入发现记录失败"
+    const val GROUP_LEFT_IGNORE = "机器人已离开该群，不参与响应"
 
     const val LOG_TITLE = "运行日志"
     const val LOG_TAILING_ON = "暂停跟随"
@@ -438,13 +469,15 @@ object Txt {
 
     const val PKG_SUMMARY_NOTE = "改动立即生效，无需重启。"
 
-    const val PKG_ASK_NOTE = "「需确认」的工具不会出现在模型可见列表里。因为机器人跑在后台，" +
-        "没有能点确认的界面，所以这一类按「未授权」处理——" +
-        "模型调它会收到明确拒绝，而不是静默执行。想启用就改成「允许」。"
+    const val PKG_ASK_NOTE = "「需确认」的工具在列表里对模型可见，但调用不会直接执行：" +
+        "模型拿到的是一枚 6 位确认码，以及该工具会做什么的说明，本轮不会产生任何实际改动。" +
+        "由主人发送「/确认 <码>」放行、发送「/拒绝 <码>」撤销，确认码 60 秒内有效，过期需重新发起调用。" +
+        "确认一次后，同一会话内该工具不再重复询问；授权只保存在应用进程内，应用重启后需重新确认。" +
+        "「允许」表示不做这一步拦截；「已禁用」表示把该工具从模型的可见列表里整项移除。"
 
-    const val PKG_CORE_LOCKED_SUFFIX = "（核心包，不可关闭）"
+    const val PKG_CORE_LOCKED_SUFFIX = "（核心包不可整体关闭；包内每个工具仍可单独设为需确认或已禁用）"
 
-    const val PKG_LOCKED = "锁定"
+    const val PKG_LOCKED = "包不可关闭"
 
     const val PKG_DISABLED_NOTE_FMT = "此包已关闭，%d 个工具都不会交给模型。"
 
@@ -468,6 +501,18 @@ object Txt {
     const val SET_SECTION_KEEPALIVE = "保活与权限"
 
     const val SET_SECTION_SECURITY = "安全"
+
+    const val SET_SECRET_STORE_TITLE = "密钥存储"
+
+    const val SET_SECRET_STORE_STATE_SECURE = "安全存储"
+
+    const val SET_SECRET_STORE_STATE_PLAINTEXT = "明文降级"
+
+    const val SET_SECRET_STORE_DESC_SECURE = "密钥经 Android Keystore 加密后写入应用私有目录，" +
+        "备份与迁移规则已排除密钥文件。"
+
+    const val SET_SECRET_STORE_DESC_PLAINTEXT = "当前为明文存储，设备被 root、备份被导出或文件被直接读取时可获取密钥。" +
+        "系统 Keystore 不可用，应用无法改为加密存储。"
 
     const val SET_SECTION_MAINTENANCE = "维护"
 
@@ -514,10 +559,13 @@ object Txt {
 
     const val SET_PKG_SUMMARY_FMT = "%d 个包 · 模型当前可见 %d 个工具"
 
-    const val SET_WS_TITLE = "命令工作区限制"
+    const val SET_WS_TITLE = "命令路径限制（非沙箱）"
 
-    const val SET_WS_DESC_FMT = "开启后 AI 的命令只能在 %s 内操作；" +
-        "这是文本级拦截，不是沙箱，绕过写法拦不住。默认关闭。"
+    const val SET_WS_DESC_FMT = "开启后，命令里出现的绝对路径与 cd 目标必须位于 %s 之内，" +
+        "越界或无法判定的写法会在执行前被拒绝。该限制只比对命令文本中的路径，" +
+        "不改变容器权限，也不构成安全沙箱：变量拼接、由脚本自行生成的路径、" +
+        "以及下载后执行的程序都可以绕开这项比对。它的用途是减少误操作，不能用来隔离不受信任的代码。" +
+        "默认关闭。"
 
     const val SET_STORAGE_TITLE = "容器存储隔离"
 
@@ -694,9 +742,9 @@ object Txt {
 
     const val CAP_OVERVIEW_FMT = "已启用 %d 个包 · 共 %d 个工具 · 其中 %d 个需要确认"
 
-    const val CAP_OVERVIEW_SUB = "需要确认的工具不会真的执行：机器人跑在后台，没有可以点确认的界面，这一类按未授权处理"
+    const val CAP_OVERVIEW_SUB = "「需确认」的工具首次调用只生成确认码，不会执行；主人发送「/确认 <码>」放行后才真正运行"
 
-    const val CAP_LOCKED = "核心包，不可关闭"
+    const val CAP_LOCKED = "核心包不可整体关闭，包内工具仍可单独设为需确认或已禁用"
 
     const val CAP_TOOL_COUNT_FMT = "%d 个工具"
 
@@ -739,6 +787,20 @@ object Txt {
 
     const val AUDIT_DECISION_ASK_DENY = "确认拒绝"
 
+    const val AUDIT_DECISION_ASK_PENDING = "待确认"
+
+    const val AUDIT_DECISION_ALLOW_FAILED = "放行后执行失败"
+
+    const val AUDIT_ERROR_ASK_PENDING = "需用户确认，本次未执行"
+
+    const val AUDIT_ERROR_ASK_DENIED = "用户已拒绝，本次未执行"
+
+    const val AUDIT_ERROR_DENIED = "工具已被禁用，本次未执行"
+
+    const val AUDIT_ERROR_PACKAGE_OFF_FMT = "工具所属包「%s」已关闭，本次未执行"
+
+    const val AUDIT_NO_EXCEPTION_DETAIL = "无详情"
+
     const val AUDIT_DECISION_BLOCKED = "已拦截"
 
     const val AUDIT_DECISION_UNKNOWN = "未知决策"
@@ -752,6 +814,8 @@ object Txt {
     const val AUDIT_RESULT_BLOCKED = "未执行"
 
     const val AUDIT_RESULT_DENIED = "已拒绝"
+
+    const val AUDIT_RESULT_PENDING = "待确认"
 
     const val AUDIT_SOURCE_FMT = "%s · %s · %s"
 
@@ -782,6 +846,17 @@ object Txt {
     const val AUDIT_EMPTY_FILTER_TITLE = "当前筛选无记录"
 
     const val AUDIT_EMPTY_FILTER_DESC = "已加载的记录中没有匹配该决策类型的条目。切回「全部」可查看全部记录。"
+
+    const val ARGS_JSON_INVALID = "参数不是合法 JSON，本次调用未执行。"
+    const val ARGS_JSON_BROKEN = "模型返回的工具参数无法解析为 JSON 对象"
+    const val ARGS_JSON_RETRY_HINT = "请重新生成一份完整的 JSON 对象参数后再发起调用，不要省略引号或括号。"
+    const val ARGS_SCHEMA_INVALID = "参数未通过该工具的参数声明校验，本次调用未执行。"
+    const val ARGS_SCHEMA_RETRY_HINT = "请按工具声明的参数列表修正后重试，未声明的字段不要传。"
+
+    fun ARGS_FIELD_FMT(field: String, expected: String, actual: String): String =
+        "字段「$field」不符合声明：要求 $expected，实际 $actual。"
+
+    const val ARGS_BAD_JSON_FMT = "模型返回的工具参数无法解析为 JSON 对象（%s）。"
 
     const val NAV_DASHBOARD = "首页"
 
@@ -940,14 +1015,31 @@ object Txt {
 
     const val GROUP_DISCOVERED_TITLE = "已发现的群"
 
-    const val GROUP_DISCOVERED_DESC = "机器人在下面这些群里收到过消息。点「启用」直接建一条群配置，" +
-        "不需要再手抄 group_openid。"
+    const val GROUP_DISCOVERED_DESC = "机器人在下面这些群里收到过消息，或产生过机器人加入、移出群的事件。" +
+        "点「启用」直接建一条群配置，不需要再手抄 group_openid。"
 
     const val GROUP_DISCOVERED_ENABLE = "启用"
 
     const val GROUP_DISCOVERED_ADDED = "已配置"
 
-    const val GROUP_DISCOVERED_ROW_FMT = "%d 条消息 · %s"
+    const val GROUP_DISCOVERED_ROW_FMT = "%d 条消息 · %s · 来源：%s"
+
+    const val GROUP_DISCOVERED_REFRESH = "刷新发现记录"
+
+    const val GROUP_MEMBERSHIP_LEFT_LABEL = "机器人已离开"
+
+    const val GROUP_MEMBERSHIP_LEFT_WARN = "机器人已被移出该群。群配置与备注保留，但该群的消息不再响应；"
+        "机器人重新被拉入后自动恢复。"
+
+    const val GROUP_SOURCE_ADD_ROBOT = "拉入事件"
+
+    const val GROUP_SOURCE_DEL_ROBOT = "移出事件"
+
+    const val GROUP_SOURCE_MESSAGE = "群消息"
+
+    const val GROUP_SOURCE_MANUAL = "手动添加"
+
+    const val GROUP_SOURCE_UNKNOWN = "来源未知"
 
     const val GROUP_DISCOVERED_EMPTY = "还没有观察到任何群。把机器人拉进群、在群里发一条消息，这里就会出现。"
 
@@ -1219,6 +1311,12 @@ object Txt {
 
     const val TEST_WARN_ARM_PENDING_DESC = "开启后模型可以执行 run_command 等真实动作，可能改动磁盘内容。确认要测就再点一次按钮。"
 
+    const val TEST_TOOL_SKIP_ANTHROPIC = "本轮未启用工具：当前模型为 anthropic 协议，该协议暂不支持工具调用。"
+
+    const val TEST_TOOL_SKIP_NO_TOOLS = "本轮未启用工具：本次请求未附任何工具，模型仅以纯对话作答。"
+
+    const val TEST_ANTHROPIC_DISABLED = "当前模型为 anthropic 协议。该协议暂不支持工具调用，本页工具开关已禁用；如需工具，请改用 OpenAI 兼容协议的模型。"
+
     const val TEST_ANTHROPIC_NOTE = "当前模型是 anthropic 协议，AgentLoop 对这类模型走纯对话分支，工具不会被执行（这是现有实现，本页不绕过）。"
 
     const val TEST_EMPTY_TITLE = "还没有对话"
@@ -1368,4 +1466,142 @@ object Txt {
     const val HELP_EMPTY_PLUGIN = "（未安装插件）"
     const val HELP_TITLE_PLUGIN = "插件指令（必须带「/」）"
     const val HELP_PLUGIN_DIR = "插件目录："
+
+    const val FRIEND_LIST_TITLE = "联系人"
+    const val FRIEND_LIST_ENTER = "联系人"
+    const val FRIEND_LIST_SUBTITLE_FMT = "%d 位联系人"
+    const val FRIEND_LIST_COUNT_FMT = "%d 位联系人"
+    const val FRIEND_LIST_DESC = "好友添加、删除事件与私聊消息都会记录在这里。只有收到过好友添加事件的人才算可用联系人，仅发过私聊消息的人会被标为「未知」，不会被当成好友。"
+    const val FRIEND_LIST_EMPTY_TITLE = "暂无联系人记录"
+    const val FRIEND_LIST_EMPTY_DESC = "好友添加或删除时会自动登记；收到私聊消息也会留下记录。"
+    const val FRIEND_BADGE_FRIEND = "好友"
+    const val FRIEND_BADGE_UNFRIENDED = "已删除"
+    const val FRIEND_BADGE_UNKNOWN = "未知"
+    const val FRIEND_UNFRIENDED_WARN = "对方已删除该机器人或已解除好友关系。记录保留作为历史，不代表当前可用联系人。"
+    const val FRIEND_UNKNOWN_WARN = "只有私聊消息记录，没有收到过好友事件，不视为可用联系人。"
+    const val FRIEND_FIRST_SEEN_FMT = "首次发现：%s"
+    const val FRIEND_ACTIVITY_FMT = "%d 条私聊消息 · 最近活动 %s"
+    const val FRIEND_SOURCE_FMT = "来源：%s"
+    const val FRIEND_SOURCE_ADD = "好友添加事件"
+    const val FRIEND_SOURCE_DEL = "好友删除事件"
+    const val FRIEND_SOURCE_C2C = "私聊消息"
+    const val FRIEND_SOURCE_UNKNOWN = "来源未知"
+    const val FRIEND_NO_TIME = "无记录"
+    const val FRIEND_TIME_JUST_NOW = "刚刚"
+    const val FRIEND_TIME_MINUTES_FMT = "%d 分钟前"
+    const val FRIEND_TIME_HOURS_FMT = "%d 小时前"
+    const val FRIEND_TIME_DAYS_FMT = "%d 天前"
+
+    const val AGENT_FAIL_HEADER = "【工具执行状态】"
+
+    const val AGENT_FAIL_COUNT_FMT = "本轮共 %d 次工具调用，其中 %d 次失败。"
+
+    const val AGENT_FAIL_ITEM_FMT = "- %s：%s"
+
+    const val AGENT_FAIL_ITEM_EXIT_FMT = "- %s：退出码 %d，%s"
+
+    const val AGENT_FAIL_RULES = "请在回复中逐项说明上述失败的工具与失败原因，不得宣称整体任务已完成。全部调用失败时标注「未完成」，部分调用失败时标注「部分成功」。"
+
+    const val AGENT_FAIL_TAIL_FMT = "（本轮 %d 次工具调用失败：%s。状态：%s。）"
+
+    const val AGENT_STATUS_PARTIAL = "部分成功"
+
+    const val AGENT_STATUS_INCOMPLETE = "未完成"
+
+    const val AGENT_DEGRADED_NOTE = "【工具调用流程失败，本次重试不具备执行能力。不得声称已执行任何操作，不得沿用「正在执行」的语境，只能基于已有对话内容作答。】"
+
+    const val AGENT_DEGRADED_SUFFIX = "（本次回复为降级重试：工具调用流程已失败，未执行任何操作。）"
+
+    const val AGENT_DEGRADED_LOG_FMT = "工具调用流程失败，本次重试不具备执行能力，已按无工具模式重试一次：%s"
+
+    const val AUDIT_PURPOSE_FMT = "用途：%s"
+
+    const val AUDIT_REASON_FMT = "失败原因：%s"
+
+    const val AUDIT_LABEL_STATE = "执行状态"
+
+    const val AUDIT_LABEL_PERMISSION = "权限结果"
+
+    const val AUDIT_LABEL_PURPOSE = "用途"
+
+    const val AUDIT_ARGS_SHOW = "查看参数（已脱敏）"
+
+    const val AUDIT_ARGS_HIDE = "收起参数"
+
+    const val AUDIT_NO_PURPOSE = "该工具未登记用途"
+
+    const val AUDIT_STATE_MODEL_REQUESTED = "模型请求调用"
+
+    const val AUDIT_STATE_AWAITING_OWNER = "等待主人确认"
+
+    const val AUDIT_STATE_DENIED = "已拒绝"
+
+    const val AUDIT_STATE_RUNNING = "执行中"
+
+    const val AUDIT_STATE_SUCCEEDED = "执行成功"
+
+    const val AUDIT_STATE_FAILED = "执行失败"
+
+    const val AUDIT_STATE_SEND_FAILED = "结果发送失败"
+
+    const val AUDIT_IMPACT_MODEL_REQUESTED = "只登记了调用意向，尚无权限判定结果。"
+
+    const val AUDIT_IMPACT_AWAITING_OWNER = "工具未执行，已向主人发出确认请求；确认后才会真实运行。"
+
+    const val AUDIT_IMPACT_DENIED = "工具没有执行，对设备与数据没有影响。"
+
+    const val AUDIT_IMPACT_RUNNING = "工具正在执行，结果尚未落盘。"
+
+    const val AUDIT_IMPACT_SUCCEEDED = "工具已执行完成，结果已回给模型。"
+
+    const val AUDIT_IMPACT_FAILED = "工具已执行但失败，可能产生了部分副作用。"
+
+    const val AUDIT_IMPACT_SEND_FAILED = "工具执行成功，但结果没能送达模型或用户。"
+
+    const val PKG_TOOL_LAST_STATE_FMT = "最近一次：%s · %d ms · %s"
+
+    const val PKG_TOOL_NO_AUDIT = "尚无调用记录"
+
+    const val APPLY_SECTION = "运行实例"
+
+    const val APPLY_SAVED = "配置已保存"
+    const val APPLY_APPLIED = "运行实例已应用"
+    const val APPLY_NOT_APPLIED = "运行实例未应用"
+    const val APPLY_NOT_RUNNING = "未在运行"
+
+    const val APPLY_NOW = "立即应用"
+    const val APPLY_STOPPED = "已停止旧连接"
+
+    const val APPLY_IMPACT = "应用后会重建该机器人的连接，期间可能短暂断线，并需要重新鉴权。"
+    const val APPLY_STALE_HINT = "当前运行的连接仍在使用创建时的配置，应用后才会按新配置收发消息。"
+    const val APPLY_GROUP_HINT = "群启用状态只在应用后对运行实例生效；仅保存不会改变正在运行的连接。"
+    const val APPLY_SAVE_ONLY_HINT = "本次仅保存本地配置，运行实例保持不变。"
+
+    const val APPLY_DELETE_FACT = "确认删除后将立即断开该机器人的连接，不再继续响应消息"
+    const val APPLY_DELETED_NOTICE = "机器人配置已删除，旧连接已断开"
+    const val APPLY_APPLIED_NOTICE = "配置已保存，运行实例已应用"
+    const val APPLY_STALE_NOTICE = "配置已保存，运行实例未应用"
+    const val APPLY_FAILED_FMT = "应用失败：%s"
+
+    const val APPLY_REASON_MISSING = "未找到该机器人的记录"
+    const val APPLY_REASON_UNREADABLE = "本地配置读取失败，运行实例未改动"
+    const val APPLY_REASON_DELETED = "配置已删除，旧连接已停止"
+    const val APPLY_REASON_DISABLED = "该机器人已停用，旧连接已停止"
+    const val APPLY_REASON_INCOMPLETE = "缺少 AppID 或密钥，旧连接已停止"
+    const val APPLY_REASON_START_FAILED = "运行服务未就绪，未能启动新连接"
+    const val APPLY_REASON_SERVICE_IDLE = "运行服务尚未启动，配置将在服务启动后生效"
+    const val APPLY_REASON_IDLE = "没有可启动的机器人配置"
+    const val APPLY_REASON_STOPPED_OLD = "已停止旧连接"
+    const val APPLY_REASON_NOT_RUNNING = "该机器人当时未在运行"
+
+    const val APPLY_ALL = "全部应用"
+    const val MEDIA_FAIL_NO_REASON = "发送接口返回失败，未给出原因"
+
+    const val MEDIA_FAIL_REJECTED = "发送接口返回 false"
+
+    const val MEDIA_SEND_FAIL_LOG_FMT = "发送失败 %s %s：%s（条目已标记 FAILED，不再被任何会话认领）"
+
+    const val MEDIA_FAIL_NOTICE_FMT = "（有一个文件没能发出来：%s。原因：%s。可以让我重新生成再发一次。）"
+
+    const val MEDIA_PRUNE_STUCK_FMT = "有 %d 个文件停在 SENDING 超过 %d 秒，已丢弃，避免重复发送"
 }

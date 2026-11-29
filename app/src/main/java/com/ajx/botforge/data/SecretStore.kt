@@ -7,6 +7,8 @@ import androidx.security.crypto.MasterKey
 
 object SecretStore {
 
+    enum class StorageMode { KEYSTORE, PLAINTEXT }
+
     private const val PLAIN_FILE = "botforge_secrets"
     private const val ENC_FILE = "botforge_secrets_enc"
 
@@ -15,7 +17,9 @@ object SecretStore {
     private var enc: SharedPreferences? = null
     private var plain: SharedPreferences? = null
     private var ready = false
-    private var secure = false
+
+    @Volatile
+    private var mode = StorageMode.PLAINTEXT
 
     fun init(ctx: Context) {
         if (ready) return
@@ -31,15 +35,17 @@ object SecretStore {
                 key,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            ).also { secure = true }
+            ).also { mode = StorageMode.KEYSTORE }
         } catch (e: Exception) {
             Logger.w("Secret", "加密存储不可用，降级为明文: ${e.javaClass.simpleName} ${e.message}")
-            secure = false
+            mode = StorageMode.PLAINTEXT
             null
         }
     }
 
-    fun hasSecureStore(): Boolean = secure
+    fun hasSecureStore(): Boolean = mode == StorageMode.KEYSTORE
+
+    fun storageMode(): StorageMode = mode
 
     fun put(key: String, value: String) {
         if (value.isEmpty()) {
@@ -53,6 +59,7 @@ object SecretStore {
                 return
             } catch (e: Exception) {
                 Logger.w("Secret", "写入加密存储失败，落明文: ${e.message}")
+                mode = StorageMode.PLAINTEXT
             }
         }
         plain?.edit()?.putString(key, value)?.apply()

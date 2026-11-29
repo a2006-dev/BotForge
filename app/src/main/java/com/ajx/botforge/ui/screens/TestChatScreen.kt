@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.AiEngine
 import com.ajx.botforge.ai.tool.AgentLoop
+import com.ajx.botforge.ai.tool.AuditContext
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.ai.tool.Tool
@@ -80,7 +81,8 @@ private data class ChatTurn(
     val isError: Boolean = false,
     val traces: List<ToolTrace> = emptyList(),
     val elapsedMs: Long = 0L,
-    val errorDetail: String? = null
+    val errorDetail: String? = null,
+    val toolSkip: AgentLoop.ToolSkip? = null
 )
 
 private data class SendOutcome(
@@ -130,13 +132,12 @@ private class RecordingTool(
     override val parameters: JSONObject get() = delegate.parameters
 
     override val packageId: String? get() = delegate.packageId
-    override val auditsItself: Boolean get() = delegate.auditsItself
 
-    override fun run(args: JSONObject): ToolResult {
+    override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
         val argsJson = redactArgs(args)
         val started = System.currentTimeMillis()
         val result = try {
-            delegate.run(args)
+            delegate.run(ctx, args)
         } catch (e: Throwable) {
             ToolResult.fail("${e.javaClass.simpleName}: ${e.message ?: Txt.TEST_NO_DETAIL}")
         }
@@ -199,7 +200,10 @@ private fun lastHttpProblem(mark: Int): String? {
     val fresh = if (mark in 0..all.size) all.drop(mark) else all
     for (i in fresh.indices.reversed()) {
         val t = fresh[i].text
-        if (t.contains("HTTP ") || t.contains("请求失败")) return t
+        if (t.contains("HTTP ") || t.contains("请求失败") ||
+            t.contains("响应缺少") || t.contains("响应 choices 为空") ||
+            t.contains("tool_calls 结构异常")
+        ) return t
     }
     return null
 }
@@ -227,8 +231,8 @@ fun TestChatScreen(onBack: () -> Unit) {
 
     remember { BuiltinTools.ensureRegistered(); 0 }
 
-    val personas = remember { Config.loadPersonas() }
-    val models = remember { Config.loadModels() }
+    val personas = remember { runCatching { Config.readPersonas() }.getOrElse { emptyList() } }
+    val models = remember { runCatching { Config.readModels() }.getOrElse { emptyList() } }
 
     var personaId by remember { mutableStateOf("") }
     var modelId by remember { mutableStateOf(models.firstOrNull()?.id.orEmpty()) }
@@ -291,7 +295,7 @@ fun TestChatScreen(onBack: () -> Unit) {
                         temperature = persona?.temperature ?: 0.8f,
                         maxTokens = persona?.maxTokens ?: model.maxTokens,
                         tools = wrapped,
-                        auditCtx = AgentLoop.AuditContext(
+                        auditCtx = AuditContext(
                             botId = "test_chat",
                             scene = "internal",
                             userOpenId = null
@@ -346,7 +350,8 @@ fun TestChatScreen(onBack: () -> Unit) {
                     role = "ai",
                     text = answerText,
                     traces = outcome.traces,
-                    elapsedMs = outcome.elapsedMs
+                    elapsedMs = outcome.elapsedMs,
+                    toolSkip = reply.toolSkip
                 )
             )
         }
@@ -393,7 +398,7 @@ fun TestChatScreen(onBack: () -> Unit) {
             SmallButton(
                 text = if (toolsArmed) String.format(Locale.US, Txt.TEST_TOOLS_ON_FMT, toolCount) else Txt.TEST_TOOLS_OFF,
                 primary = toolsArmed,
-                enabled = !running,
+                enabled = !running && (toolsArmed || selectedModel?.type != "anthropic"),
                 onClick = {
                     if (toolsArmed) {
                         toolsArmed = false
@@ -446,9 +451,9 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
         }
 
-        if (toolsArmed && selectedModel?.type == "anthropic") {
+        if (selectedModel?.type == "anthropic") {
             Text(
-                text = Txt.TEST_ANTHROPIC_NOTE,
+                text = Txt.TEST_ANTHROPIC_DISABLED,
                 color = c.warning,
                 fontSize = FontSize.caption,
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -566,6 +571,10 @@ fun TestChatScreen(onBack: () -> Unit) {
                 selectedIndex = current,
                 onPick = { idx ->
                     modelId = models[idx].id
+                    if (models[idx].type == "anthropic") {
+                        toolsArmed = false
+                        armPending = false
+                    }
                     showModelPick = false
                 },
                 onDismiss = { showModelPick = false }
@@ -643,6 +652,20 @@ private fun AiBubble(turn: ChatTurn) {
                     )
                 }
             }
+        }
+
+        val skipNote = when (turn.toolSkip) {
+            AgentLoop.ToolSkip.PROTOCOL_UNSUPPORTED -> Txt.TEST_TOOL_SKIP_ANTHROPIC
+            AgentLoop.ToolSkip.NO_TOOLS_CONFIGURED -> Txt.TEST_TOOL_SKIP_NO_TOOLS
+            null -> null
+        }
+        if (skipNote != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = skipNote,
+                color = c.warning,
+                fontSize = FontSize.caption
+            )
         }
 
         if (hasTraces) {

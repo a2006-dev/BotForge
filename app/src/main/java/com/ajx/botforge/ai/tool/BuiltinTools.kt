@@ -65,7 +65,7 @@ object BuiltinTools {
                     )
             )
             .put("required", JSONArray().put("cmd"))
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val cmd = args.optString("cmd").trim()
             if (cmd.isEmpty()) return ToolResult.fail("cmd 不能为空")
             val workdir = args.optString("workdir").takeIf { it.isNotBlank() }
@@ -85,17 +85,18 @@ object BuiltinTools {
             }
             val r = HiddenExec.run(App.instance, execCmd, timeout, execWorkdir)
             r.error?.let { err ->
-                return ToolResult.fail("错误：$err", r.output)
+                return ToolResult.fail("错误：$err", r.output, r.exitCode)
             }
             if (r.timedOut) {
-                return ToolResult.fail("命令超时（${timeout}s），已终止", r.output)
+                return ToolResult.fail("命令超时（${timeout}s），已终止", r.output, r.exitCode)
             }
             if (r.exitCode != 0) {
                 val body = r.output.ifEmpty { "（无输出）" }
-                return ToolResult.fail("命令退出码 ${r.exitCode}", body)
+                return ToolResult.fail("命令退出码 ${r.exitCode}", body, r.exitCode)
             }
             return ToolResult.ok(
-                if (r.output.isEmpty()) "（无输出，退出码 ${r.exitCode}）" else r.output
+                if (r.output.isEmpty()) "（无输出，退出码 ${r.exitCode}）" else r.output,
+                r.exitCode
             )
         }
     }
@@ -109,7 +110,7 @@ object BuiltinTools {
             .put("type", "object")
             .put("properties", JSONObject())
             .put("required", JSONArray())
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             return try {
                 val text = TerminalEnvironment.dumpDiagnostics(App.instance)
                 ToolResult.ok(
@@ -147,7 +148,7 @@ object BuiltinTools {
                     )
             )
             .put("required", JSONArray().put("path"))
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val path = args.optString("path").trim()
             if (path.isEmpty()) return ToolResult.fail("path 不能为空")
             val max = args.optInt("max_chars", 8000).coerceIn(200, 40000)
@@ -175,8 +176,11 @@ object BuiltinTools {
     object WriteFileTool : Tool {
         override val name = "write_file"
         override val description =
-            "把文本写入手机上的文件，父目录不存在会自动创建。" +
-                "路径写宿主路径，例如 /sdcard/Download/note.txt。"
+            "把文本写入本应用有权访问的文件，父目录不存在时自动创建。" +
+                "路径必须是绝对宿主路径，例如 /sdcard/Download/note.txt。" +
+                "append 为 false（默认值）时整份覆盖：目标已存在则先被清空，原内容不可恢复；" +
+                "append 为 true 时追加到末尾并保留原内容。写入前会检查目标是否存在，" +
+                "返回结果给出实际写入的绝对路径、写入前后字节数以及本次是否覆盖了已有文件。"
         override val parameters: JSONObject = JSONObject()
             .put("type", "object")
             .put(
@@ -202,7 +206,7 @@ object BuiltinTools {
                     )
             )
             .put("required", JSONArray().put("path").put("content"))
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val path = args.optString("path").trim()
             if (path.isEmpty()) return ToolResult.fail("path 不能为空")
             val content = args.optString("content")
@@ -210,8 +214,19 @@ object BuiltinTools {
             return try {
                 val f = File(path)
                 f.parentFile?.mkdirs()
+                val existed = f.exists() && f.isFile
+                val before = if (existed) f.length() else 0L
                 if (append) f.appendText(content) else f.writeText(content)
-                ToolResult.ok("已写入 ${f.length()} 字节：$path")
+                val after = f.length()
+                val mode = when {
+                    append -> "已追加"
+                    existed -> "已覆盖"
+                    else -> "已新建"
+                }
+                ToolResult.ok(
+                    "$mode：${f.absolutePath}（写入前 $before 字节 → 写入后 $after 字节，" +
+                        "目标原状态：${if (existed) "已存在，原内容已被替换" else "不存在"}）"
+                )
             } catch (e: Exception) {
                 ToolResult.fail(
                     "写入失败：${e.message}（若是 /sdcard 路径，需已授予存储权限）"
@@ -253,7 +268,7 @@ object BuiltinTools {
         private const val MAX_FILE_BYTES = 20L * 1024 * 1024
         private val IMAGE_EXTS = listOf("png", "jpg", "jpeg", "gif", "webp")
         private val FILE_EXTS = listOf("pdf", "txt", "csv", "zip", "log", "md", "json")
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val path = args.optString("path").trim()
             if (path.isEmpty()) return ToolResult.fail("path 不能为空")
             val caption = args.optString("caption").trim()
@@ -297,7 +312,7 @@ object BuiltinTools {
         override val name = "list_plugins"
         override val description = "列出手机上已安装的 BotForge 插件及其可用指令。"
         override val parameters: JSONObject = noParams()
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val list = PluginRegistry.all()
             if (list.isEmpty()) return ToolResult.ok("当前没有安装任何插件。")
             val sb = StringBuilder("已安装 ${list.size} 个插件：\n")
@@ -335,7 +350,7 @@ object BuiltinTools {
                     )
             )
             .put("required", JSONArray().put("command"))
-        override fun run(args: JSONObject): ToolResult {
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
             val name = args.optString("command").trim().removePrefix("/")
             if (name.isEmpty()) return ToolResult.fail("command 不能为空")
             val cmd: PluginCommand = PluginRegistry.find(name)

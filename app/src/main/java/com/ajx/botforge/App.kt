@@ -25,6 +25,7 @@ class App : Application() {
         // 群成员目录：官方只给群内唯一的 member_openid，没有昵称也没有成员列表接口，
         // 只能靠消息事件被动累积，并允许主人给认识的人设备注名。
         com.ajx.botforge.data.MemberRegistry.init(prefs)
+        com.ajx.botforge.data.FriendRegistry.init(prefs)
         // 工具包的启用状态与单工具权限。故意用独立 prefs 文件：
         // 这是「用户对工具的管理决定」，寿命和模型/机器人配置不同，
         // 分开存以后清配置、导出配置都不用牵连。

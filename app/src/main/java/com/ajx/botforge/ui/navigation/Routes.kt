@@ -6,6 +6,7 @@ object Routes {
     const val BOT_EDIT = "bots/edit"
     const val BOT_GROUPS = "bots/groups"
     const val BOT_GROUP_MEMBERS = "bots/groups/members"
+    const val BOT_FRIENDS = "bots/friends"
     const val PERSONAS = "personas"
     const val PERSONA_EDIT = "personas/edit"
     const val MODELS = "models"
@@ -36,6 +37,8 @@ object Routes {
 
     fun botGroupMembers(botId: String, groupOpenId: String): String =
         "$BOT_GROUP_MEMBERS?botId=$botId&groupOpenId=$groupOpenId"
+
+    fun botFriends(botId: String): String = "$BOT_FRIENDS?botId=$botId"
 
     fun personaEdit(id: String? = null): String =
         if (id.isNullOrEmpty()) PERSONA_EDIT else "$PERSONA_EDIT?id=$id"

@@ -1,6 +1,8 @@
 package com.ajx.botforge.qq
 
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.FriendRegistry
+import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
 import org.json.JSONObject
@@ -359,13 +361,10 @@ class BotClient(
                     "GROUP_AT_MESSAGE_CREATE",
                     "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj)
                     "C2C_MESSAGE_CREATE" -> onC2cMessage(obj)
-                    "GROUP_ADD_ROBOT" -> onGroupAdd(obj, "机器人被拉入群")
-                    "GROUP_DEL_ROBOT" -> onGroupAdd(obj, "机器人被移出群")
+                    "GROUP_ADD_ROBOT" -> onGroupAddRobot(obj)
+                    "GROUP_DEL_ROBOT" -> onGroupDelRobot(obj)
                     "FRIEND_ADD" -> onFriendAdd(obj)
-                    "FRIEND_DEL" -> Logger.i(
-                        "Bot",
-                        "好友删除：${obj.optJSONObject("d")?.optString("openid") ?: "?"}"
-                    )
+                    "FRIEND_DEL" -> onFriendDel(obj)
                     else -> if (t.isNotEmpty()) Logger.i("Bot", "事件 $t（未处理）")
                 }
             }
@@ -485,11 +484,62 @@ class BotClient(
         }
     }
 
-    private fun onGroupAdd(obj: JSONObject, action: String) {
+    private fun onGroupAddRobot(obj: JSONObject) {
         val d = obj.optJSONObject("d") ?: return
-        val groupOpenId = d.optString("group_openid")
-        val opMemberOpenId = d.optString("op_member_openid")
+        val groupOpenId = d.optString("group_openid").trim()
+        val opMemberOpenId = d.optString("op_member_openid").trim()
 
+        val saved = runCatching {
+            GroupRegistry.noteMembership(
+                botId = cfg.id,
+                groupOpenId = groupOpenId,
+                membership = GroupRegistry.Membership.JOINED,
+                source = GroupRegistry.Source.GROUP_ADD_ROBOT,
+                opMemberOpenId = opMemberOpenId
+            )
+        }.getOrDefault(false)
+
+        val text = groupEventText(
+            action = Txt.GROUP_ROBOT_ADDED,
+            groupOpenId = groupOpenId,
+            opMemberOpenId = opMemberOpenId,
+            saved = saved
+        )
+        Logger.i("Bot", "★ $text")
+        reportStatus(text)
+    }
+
+    private fun onGroupDelRobot(obj: JSONObject) {
+        val d = obj.optJSONObject("d") ?: return
+        val groupOpenId = d.optString("group_openid").trim()
+        val opMemberOpenId = d.optString("op_member_openid").trim()
+
+        val saved = runCatching {
+            GroupRegistry.noteMembership(
+                botId = cfg.id,
+                groupOpenId = groupOpenId,
+                membership = GroupRegistry.Membership.LEFT,
+                source = GroupRegistry.Source.GROUP_DEL_ROBOT,
+                opMemberOpenId = opMemberOpenId
+            )
+        }.getOrDefault(false)
+
+        val text = groupEventText(
+            action = Txt.GROUP_ROBOT_REMOVED,
+            groupOpenId = groupOpenId,
+            opMemberOpenId = opMemberOpenId,
+            saved = saved
+        )
+        Logger.w("Bot", "★ $text")
+        reportStatus(text)
+    }
+
+    private fun groupEventText(
+        action: String,
+        groupOpenId: String,
+        opMemberOpenId: String,
+        saved: Boolean
+    ): String {
         val idText = if (groupOpenId.isNotEmpty())
             String.format(Txt.GROUP_EVENT_OPENID_FMT, action, groupOpenId)
         else
@@ -498,16 +548,49 @@ class BotClient(
             String.format(Txt.GROUP_EVENT_OP_MEMBER_FMT, opMemberOpenId)
         else
             Txt.GROUP_EVENT_OP_MEMBER_MISSING
-
-        Logger.i("Bot", "★ $idText；$opText")
-        reportStatus("$idText；$opText")
+        val regText = when {
+            saved -> Txt.GROUP_EVENT_REGISTERED
+            groupOpenId.isEmpty() -> Txt.GROUP_EVENT_REGISTER_SKIPPED
+            else -> Txt.GROUP_EVENT_REGISTER_FAILED
+        }
+        return "$idText；$opText；$regText"
     }
+
+    private fun friendOpenId(d: JSONObject): String =
+        d.optString("openid").ifEmpty { d.optString("user_openid") }
 
     private fun onFriendAdd(obj: JSONObject) {
         val d = obj.optJSONObject("d") ?: return
-        val oid = d.optString("openid").ifEmpty { d.optString("user_openid") }
+        val oid = friendOpenId(d)
         Logger.i("Bot", "★ 有新好友添加机器人：openid = $oid")
-        if (oid.isNotEmpty()) reportStatus("新好友：$oid")
+        if (oid.isNotEmpty()) {
+            runCatching {
+                FriendRegistry.noteFriendEvent(
+                    botId = cfg.id,
+                    userOpenId = oid,
+                    membership = FriendRegistry.Membership.FRIEND,
+                    source = FriendRegistry.Source.FRIEND_ADD
+                )
+            }
+            reportStatus("新好友：$oid")
+        }
+    }
+
+    private fun onFriendDel(obj: JSONObject) {
+        val d = obj.optJSONObject("d") ?: return
+        val oid = friendOpenId(d)
+        Logger.i("Bot", "好友删除：${oid.ifEmpty { "?" }}")
+        if (oid.isNotEmpty()) {
+            runCatching {
+                FriendRegistry.noteFriendEvent(
+                    botId = cfg.id,
+                    userOpenId = oid,
+                    membership = FriendRegistry.Membership.UNFRIENDED,
+                    source = FriendRegistry.Source.FRIEND_DEL
+                )
+            }
+            reportStatus("好友删除：$oid")
+        }
     }
 
     private fun onC2cMessage(obj: JSONObject) {
@@ -519,6 +602,13 @@ class BotClient(
         val images = parseImages(d)
 
         if (!accept("c2c:$userOpenId", msgId, content, images.isNotEmpty())) return
+
+        runCatching {
+            FriendRegistry.noteC2cActivity(
+                botId = cfg.id,
+                userOpenId = userOpenId
+            )
+        }
 
         val ev = Event("c2c", "", userOpenId, msgId, content, d, images)
         Logger.i(

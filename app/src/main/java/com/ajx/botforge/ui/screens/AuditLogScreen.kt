@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.data.AuditStore
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.LoadingState
@@ -72,14 +73,14 @@ fun AuditLogScreen(onBack: () -> Unit) {
         loading = false
     }
 
-    val allowCount = rows.count { it.decision == AuditStore.Decision.ALLOW }
+    val allowCount = rows.count { it.isAllow }
     val askCount = rows.count { it.isAsk }
-    val denyCount = rows.count { it.decision == AuditStore.Decision.BLOCKED }
+    val denyCount = rows.count { it.isDeny }
     val shown = when (filter) {
         AuditFilter.All -> rows
-        AuditFilter.Allow -> rows.filter { it.decision == AuditStore.Decision.ALLOW }
+        AuditFilter.Allow -> rows.filter { it.isAllow }
         AuditFilter.Ask -> rows.filter { it.isAsk }
-        AuditFilter.Deny -> rows.filter { it.decision == AuditStore.Decision.BLOCKED }
+        AuditFilter.Deny -> rows.filter { it.isDeny }
     }
 
     Column(
@@ -106,7 +107,7 @@ fun AuditLogScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             AuditFilterChip(
-                label = String.format(Locale.US, Txt.AUDIT_FILTER_ALL_FMT, allowCount + askCount + denyCount),
+                label = String.format(Locale.US, Txt.AUDIT_FILTER_ALL_FMT, rows.size),
                 selected = filter == AuditFilter.All
             ) { filter = AuditFilter.All }
             AuditFilterChip(
@@ -162,7 +163,8 @@ private fun AuditRecordCard(
     onToggle: () -> Unit
 ) {
     val c = botColors
-    val tone = row.tone
+    val tone = row.stateTone
+    var argsOpen by remember(row.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -193,8 +195,18 @@ private fun AuditRecordCard(
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(Spacing.sm))
-            StatusBadge(text = row.decisionLabel, tone = tone)
+            StatusBadge(text = row.stateText, tone = tone)
         }
+
+        Spacer(Modifier.height(Spacing.xs))
+
+        Text(
+            text = String.format(Locale.US, Txt.AUDIT_PURPOSE_FMT, row.purpose),
+            color = c.textMid,
+            fontSize = FontSize.caption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
 
         Spacer(Modifier.height(Spacing.xs))
 
@@ -218,24 +230,59 @@ private fun AuditRecordCard(
                 fontFamily = FontFamily.Monospace
             )
             Spacer(Modifier.width(Spacing.sm))
+            if (row.decision != null) {
+                Text(
+                    text = row.decisionLabel,
+                    color = tone.fg,
+                    fontSize = FontSize.caption,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        if (row.state == AuditStore.ExecutionState.FAILED && row.error.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = row.resultLabel,
-                color = if (row.ok) c.success else c.danger,
+                text = String.format(Locale.US, Txt.AUDIT_REASON_FMT, row.error),
+                color = c.danger,
                 fontSize = FontSize.caption,
-                fontWeight = FontWeight.Medium
+                fontFamily = FontFamily.Monospace,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         if (row.argsDigest.isNotBlank()) {
             Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = row.argsDigest,
-                color = c.textLow,
-                fontSize = FontSize.caption,
-                fontFamily = FontFamily.Monospace,
-                maxLines = if (expanded) Int.MAX_VALUE else 1,
-                overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { argsOpen = !argsOpen },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = (if (argsOpen) "▾ " else "▸ ") +
+                        if (argsOpen) Txt.AUDIT_ARGS_HIDE else Txt.AUDIT_ARGS_SHOW,
+                    color = c.brand,
+                    fontSize = FontSize.caption
+                )
+            }
+            if (argsOpen) {
+                Spacer(Modifier.height(Spacing.xxs))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.bg1, RoundedCornerShape(Radius.sm))
+                        .padding(Spacing.sm)
+                ) {
+                    Text(
+                        text = row.argsDigest,
+                        color = c.textMid,
+                        fontSize = FontSize.micro,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
         }
 
         if (expanded) {
@@ -248,16 +295,26 @@ private fun AuditRecordCard(
             )
             Spacer(Modifier.height(Spacing.sm))
 
+            AuditMetaLine(label = Txt.AUDIT_LABEL_STATE, value = row.stateText)
+            AuditMetaLine(label = Txt.AUDIT_LABEL_PERMISSION, value = row.decisionLabel)
+            AuditMetaLine(label = Txt.AUDIT_LABEL_PURPOSE, value = row.purpose)
             AuditMetaLine(label = Txt.AUDIT_LABEL_SCENE, value = row.sceneText)
             AuditMetaLine(label = Txt.AUDIT_LABEL_USER, value = row.userText)
             AuditMetaLine(label = Txt.AUDIT_LABEL_PACKAGE, value = row.packageText)
             AuditMetaLine(label = Txt.AUDIT_LABEL_EXIT, value = row.exitText)
 
-            if (!row.ok && row.error.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = row.impactText,
+                color = c.textMid,
+                fontSize = FontSize.caption
+            )
+
+            if (row.error.isNotBlank()) {
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
                     text = row.error,
-                    color = c.danger,
+                    color = if (row.ok) c.textMid else c.danger,
                     fontSize = FontSize.caption,
                     fontFamily = FontFamily.Monospace
                 )
@@ -322,6 +379,39 @@ private fun AuditFilterChip(
 }
 
 
+private fun parseDecision(raw: String): AuditStore.Decision? =
+    AuditStore.Decision.values().firstOrNull { it.name == raw }
+
+internal fun auditDecisionText(decision: AuditStore.Decision?): String = when (decision) {
+    AuditStore.Decision.ALLOW -> Txt.AUDIT_DECISION_ALLOW
+    AuditStore.Decision.ALLOW_FAILED -> Txt.AUDIT_DECISION_ALLOW_FAILED
+    AuditStore.Decision.ASK_OK -> Txt.AUDIT_DECISION_ASK_OK
+    AuditStore.Decision.ASK_PENDING -> Txt.AUDIT_DECISION_ASK_PENDING
+    AuditStore.Decision.ASK_DENY -> Txt.AUDIT_DECISION_ASK_DENY
+    AuditStore.Decision.BLOCKED -> Txt.AUDIT_DECISION_BLOCKED
+    null -> Txt.AUDIT_DECISION_UNKNOWN
+}
+
+internal fun executionStateText(state: AuditStore.ExecutionState): String = when (state) {
+    AuditStore.ExecutionState.MODEL_REQUESTED -> Txt.AUDIT_STATE_MODEL_REQUESTED
+    AuditStore.ExecutionState.AWAITING_OWNER -> Txt.AUDIT_STATE_AWAITING_OWNER
+    AuditStore.ExecutionState.DENIED -> Txt.AUDIT_STATE_DENIED
+    AuditStore.ExecutionState.RUNNING -> Txt.AUDIT_STATE_RUNNING
+    AuditStore.ExecutionState.SUCCEEDED -> Txt.AUDIT_STATE_SUCCEEDED
+    AuditStore.ExecutionState.FAILED -> Txt.AUDIT_STATE_FAILED
+    AuditStore.ExecutionState.SEND_FAILED -> Txt.AUDIT_STATE_SEND_FAILED
+}
+
+internal fun executionStateTone(state: AuditStore.ExecutionState): StatusTone = when (state) {
+    AuditStore.ExecutionState.MODEL_REQUESTED -> StatusTone.Neutral
+    AuditStore.ExecutionState.AWAITING_OWNER -> StatusTone.Warning
+    AuditStore.ExecutionState.DENIED -> StatusTone.Danger
+    AuditStore.ExecutionState.RUNNING -> StatusTone.Info
+    AuditStore.ExecutionState.SUCCEEDED -> StatusTone.Success
+    AuditStore.ExecutionState.FAILED -> StatusTone.Danger
+    AuditStore.ExecutionState.SEND_FAILED -> StatusTone.Warning
+}
+
 private fun JSONObject.toAuditRow(index: Int): AuditRow {
     val ts = optLong("ts", 0L)
     val tool = optString("tool", "")
@@ -343,12 +433,11 @@ private fun JSONObject.toAuditRow(index: Int): AuditRow {
         exitCode = exitCode,
         durationMs = optLong("ms", 0L),
         error = err,
-        isValid = decision != null
+        state = AuditStore.stateOf(decision, exitCode, err),
+        purpose = toolPurpose(tool),
+        isValid = decisionName.isBlank() || decision != null
     )
 }
-
-private fun parseDecision(raw: String): AuditStore.Decision? =
-    AuditStore.Decision.values().firstOrNull { it.name == raw }
 
 private data class AuditRow(
     val id: String,
@@ -363,43 +452,45 @@ private data class AuditRow(
     val exitCode: Int?,
     val durationMs: Long,
     val error: String,
+    val state: AuditStore.ExecutionState,
+    val purpose: String,
     val isValid: Boolean
 ) {
     val timeText: String get() = AUDIT_TIME_FMT.format(Date(timestamp))
 
     val decisionLabel: String
-        get() = when (decision) {
-            AuditStore.Decision.ALLOW -> Txt.AUDIT_DECISION_ALLOW
-            AuditStore.Decision.ASK_OK -> Txt.AUDIT_DECISION_ASK_OK
-            AuditStore.Decision.ASK_DENY -> Txt.AUDIT_DECISION_ASK_DENY
-            AuditStore.Decision.BLOCKED -> Txt.AUDIT_DECISION_BLOCKED
-            null -> Txt.AUDIT_DECISION_UNKNOWN
-        }
+        get() = auditDecisionText(decision)
 
-    val tone: StatusTone
-        get() = when (decision) {
-            AuditStore.Decision.ALLOW -> StatusTone.Success
-            AuditStore.Decision.ASK_OK -> StatusTone.Info
-            AuditStore.Decision.ASK_DENY -> StatusTone.Warning
-            AuditStore.Decision.BLOCKED -> StatusTone.Danger
-            null -> StatusTone.Neutral
-        }
+    val stateText: String
+        get() = executionStateText(state)
+
+    val stateTone: StatusTone
+        get() = executionStateTone(state)
 
     val isAsk: Boolean
-        get() = decision == AuditStore.Decision.ASK_OK || decision == AuditStore.Decision.ASK_DENY
+        get() = decision == AuditStore.Decision.ASK_OK ||
+            decision == AuditStore.Decision.ASK_PENDING ||
+            decision == AuditStore.Decision.ASK_DENY
+
+    val isAllow: Boolean
+        get() = decision == AuditStore.Decision.ALLOW ||
+            decision == AuditStore.Decision.ALLOW_FAILED
+
+    val isDeny: Boolean
+        get() = decision == AuditStore.Decision.BLOCKED
 
     val ok: Boolean
-        get() = decision != AuditStore.Decision.BLOCKED &&
-            decision != AuditStore.Decision.ASK_DENY &&
-            error.isBlank() &&
-            (exitCode == null || exitCode == 0)
+        get() = state == AuditStore.ExecutionState.SUCCEEDED
 
-    val resultLabel: String
-        get() = when {
-            decision == AuditStore.Decision.BLOCKED -> Txt.AUDIT_RESULT_BLOCKED
-            decision == AuditStore.Decision.ASK_DENY -> Txt.AUDIT_RESULT_DENIED
-            ok -> Txt.AUDIT_RESULT_SUCCESS
-            else -> Txt.AUDIT_RESULT_FAILED
+    val impactText: String
+        get() = when (state) {
+            AuditStore.ExecutionState.MODEL_REQUESTED -> Txt.AUDIT_IMPACT_MODEL_REQUESTED
+            AuditStore.ExecutionState.AWAITING_OWNER -> Txt.AUDIT_IMPACT_AWAITING_OWNER
+            AuditStore.ExecutionState.DENIED -> Txt.AUDIT_IMPACT_DENIED
+            AuditStore.ExecutionState.RUNNING -> Txt.AUDIT_IMPACT_RUNNING
+            AuditStore.ExecutionState.SUCCEEDED -> Txt.AUDIT_IMPACT_SUCCEEDED
+            AuditStore.ExecutionState.FAILED -> Txt.AUDIT_IMPACT_FAILED
+            AuditStore.ExecutionState.SEND_FAILED -> Txt.AUDIT_IMPACT_SEND_FAILED
         }
 
     val sourceText: String
@@ -420,6 +511,12 @@ private data class AuditRow(
     val packageText: String get() = packageId.ifBlank { Txt.AUDIT_BUILTIN_PACKAGE }
 
     val exitText: String get() = exitCode?.toString() ?: Txt.AUDIT_NO_EXIT
+}
+
+private fun toolPurpose(toolName: String): String {
+    if (toolName.isBlank()) return Txt.AUDIT_NO_PURPOSE
+    val note = runCatching { PackageRegistry.findTool(toolName)?.second?.note }.getOrNull()
+    return if (note.isNullOrBlank()) Txt.AUDIT_NO_PURPOSE else note
 }
 
 private enum class AuditFilter { All, Allow, Ask, Deny }

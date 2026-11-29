@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,21 +35,33 @@ import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.ai.tool.ToolDef
 import com.ajx.botforge.ai.tool.ToolPackage
 import com.ajx.botforge.ai.tool.ToolPermission
+import com.ajx.botforge.data.AuditStore
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.components.StatusBadge
+import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.botColors
+import java.util.Locale
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ToolPackageScreen(onBack: () -> Unit) {
     val c = botColors
     var tick by remember { mutableIntStateOf(0) }
+    var lastStates by remember { mutableStateOf<Map<String, AuditStore.ToolState>>(emptyMap()) }
 
     remember { BuiltinTools.ensureRegistered(); tick }
+
+    LaunchedEffect(Unit) {
+        lastStates = withContext(Dispatchers.IO) { AuditStore.toolStates() }
+    }
 
     val packages = remember(tick) { PackageRegistry.all() }
     val enabledCount = remember(tick) { packages.count { PackageRegistry.isEnabled(it) } }
@@ -91,6 +104,7 @@ fun ToolPackageScreen(onBack: () -> Unit) {
         for (pkg in packages) {
             PackageBlock(
                 pkg = pkg,
+                lastStates = lastStates,
                 onChanged = { tick++ }
             )
             Spacer(Modifier.height(Spacing.md))
@@ -106,7 +120,11 @@ fun ToolPackageScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
+private fun PackageBlock(
+    pkg: ToolPackage,
+    lastStates: Map<String, AuditStore.ToolState>,
+    onChanged: () -> Unit
+) {
     val c = botColors
     val enabled = PackageRegistry.isEnabled(pkg)
     val locked = pkg.id in PackageRegistry.ALWAYS_ON
@@ -195,6 +213,7 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
                     ToolPermRow(
                         pkg = pkg,
                         def = def,
+                        lastState = lastStates[def.tool.name],
                         onChanged = onChanged
                     )
                 }
@@ -204,16 +223,21 @@ private fun PackageBlock(pkg: ToolPackage, onChanged: () -> Unit) {
 }
 
 @Composable
-private fun ToolPermRow(pkg: ToolPackage, def: ToolDef, onChanged: () -> Unit) {
+private fun ToolPermRow(
+    pkg: ToolPackage,
+    def: ToolDef,
+    lastState: AuditStore.ToolState?,
+    onChanged: () -> Unit
+) {
     val c = botColors
     val perm = PackageRegistry.permissionOf(pkg, def)
     val overridden = com.ajx.botforge.ai.tool.PackagePrefs
         .toolPermission(pkg.id, def.tool.name) != null
 
-    val (label, tint) = when (perm) {
-        ToolPermission.ALLOW -> Txt.CAP_PERM_ALLOW to c.brand
-        ToolPermission.ASK -> Txt.CAP_PERM_ASK to c.warning
-        ToolPermission.DENY -> Txt.DISABLE to c.textLow
+    val label = when (perm) {
+        ToolPermission.ALLOW -> Txt.CAP_PERM_ALLOW
+        ToolPermission.ASK -> Txt.CAP_PERM_ASK
+        ToolPermission.DENY -> Txt.DISABLE
     }
 
     Row(
@@ -255,17 +279,45 @@ private fun ToolPermRow(pkg: ToolPackage, def: ToolDef, onChanged: () -> Unit) {
                     fontSize = FontSize.caption
                 )
             }
+            if (lastState != null) {
+                val failed = lastState.state == AuditStore.ExecutionState.FAILED ||
+                    lastState.state == AuditStore.ExecutionState.DENIED ||
+                    lastState.state == AuditStore.ExecutionState.SEND_FAILED
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        Txt.PKG_TOOL_LAST_STATE_FMT,
+                        executionStateText(lastState.state),
+                        lastState.durationMs,
+                        auditDecisionText(lastState.decision)
+                    ),
+                    color = if (failed) c.warning else c.textMid,
+                    fontSize = FontSize.caption
+                )
+                if (failed && !lastState.error.isNullOrBlank()) {
+                    Text(
+                        text = String.format(Locale.US, Txt.AUDIT_REASON_FMT, lastState.error),
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                }
+            } else {
+                Text(
+                    text = Txt.PKG_TOOL_NO_AUDIT,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+            }
         }
         Spacer(Modifier.width(Spacing.md))
-        Box(
-            modifier = Modifier
-                .background(tint.copy(alpha = 0.14f), RoundedCornerShape(Radius.sm))
-                .border(Sizes.hairline, tint.copy(alpha = 0.5f), RoundedCornerShape(Radius.sm))
-                .padding(horizontal = Spacing.sm, vertical = 3.dp)
-        ) {
-            Text(text = label, color = tint, fontSize = FontSize.caption)
-        }
+        StatusBadge(text = label, tone = permTone(perm))
     }
+}
+
+private fun permTone(perm: ToolPermission): StatusTone = when (perm) {
+    ToolPermission.ALLOW -> StatusTone.Success
+    ToolPermission.ASK -> StatusTone.Warning
+    ToolPermission.DENY -> StatusTone.Neutral
 }
 
 @Composable

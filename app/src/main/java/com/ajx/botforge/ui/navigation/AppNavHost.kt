@@ -22,6 +22,7 @@ import com.ajx.botforge.ui.screens.CapabilitiesScreen
 import com.ajx.botforge.ui.screens.DashboardScreen
 import com.ajx.botforge.ui.screens.ExtensionDetailScreen
 import com.ajx.botforge.ui.screens.ExtensionHubScreen
+import com.ajx.botforge.ui.screens.FriendListScreen
 import com.ajx.botforge.ui.screens.GroupListScreen
 import com.ajx.botforge.ui.screens.GroupMembersScreen
 import com.ajx.botforge.ui.screens.LogScreen
@@ -111,6 +112,9 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenMembers = { gid ->
                         navController.navigate(Routes.botGroupMembers(botId, gid))
+                    },
+                    onOpenFriends = {
+                        navController.navigate(Routes.botFriends(botId))
                     }
                 )
             }
@@ -131,6 +135,21 @@ fun AppNavHost(
                 GroupMembersScreen(
                     botId = entry.arguments?.getString("botId").orEmpty(),
                     groupOpenId = entry.arguments?.getString("groupOpenId").orEmpty(),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "${Routes.BOT_FRIENDS}?botId={botId}",
+                arguments = listOf(
+                    navArgument("botId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                FriendListScreen(
+                    botId = entry.arguments?.getString("botId").orEmpty(),
                     onBack = { navController.popBackStack() }
                 )
             }

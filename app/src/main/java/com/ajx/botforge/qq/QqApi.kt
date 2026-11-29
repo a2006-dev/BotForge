@@ -304,8 +304,9 @@ object QqApi {
         targetOpenId: String,
         fileName: String,
         bytes: ByteArray,
-        msgId: String? = null
-    ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.IMAGE, fileName, bytes, msgId)
+        msgId: String? = null,
+        msgSeq: Int = 1
+    ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.IMAGE, fileName, bytes, msgId, msgSeq)
 
     fun sendFile(
         bot: com.ajx.botforge.data.Config.Bot,
@@ -313,8 +314,9 @@ object QqApi {
         targetOpenId: String,
         fileName: String,
         bytes: ByteArray,
-        msgId: String? = null
-    ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.FILE, fileName, bytes, msgId)
+        msgId: String? = null,
+        msgSeq: Int = 1
+    ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.FILE, fileName, bytes, msgId, msgSeq)
 
     private fun sendMedia(
         s: Session,
@@ -323,10 +325,11 @@ object QqApi {
         fileType: FileType,
         fileName: String,
         bytes: ByteArray,
-        msgId: String?
+        msgId: String?,
+        msgSeq: Int
     ): Boolean {
         val fileInfo = uploadMedia(s, scene, targetOpenId, fileType, fileName, bytes) ?: return false
-        return sendMediaMessage(s, scene, targetOpenId, fileInfo, msgId)
+        return sendMediaMessage(s, scene, targetOpenId, fileInfo, msgId, msgSeq)
     }
 
     private fun sendMediaMessage(
@@ -334,7 +337,8 @@ object QqApi {
         scene: String,
         targetOpenId: String,
         fileInfo: String,
-        msgId: String?
+        msgId: String?,
+        msgSeq: Int
     ): Boolean {
         val url = messagesUrl(scene, targetOpenId)
         if (url == null) {
@@ -346,7 +350,7 @@ object QqApi {
             put("media", JSONObject().put("file_info", fileInfo))
             if (msgId != null) {
                 put("msg_id", msgId)
-                put("msg_seq", 1)
+                put("msg_seq", msgSeq)
             }
         }.toString()
 

@@ -124,9 +124,30 @@ plugins/
 | --- | --- | --- | --- | --- | --- |
 | `name` | `name` | string | **是** | 无 | 工具名。`trim()` 后为空则该条被跳过 |
 | `description` | `description` | string | 否 | `""` | 给模型看的说明 |
-| `parameters` | `parametersJson` | 任意 JSON | 否 | `{}` | JSON Schema 原文。模型层存的是**字符串**（`parametersJson`），读取层用 `params.toString()` 序列化；缺失时为 `"{}"`。代码不校验其结构 |
+| `parameters` | `parametersJson` | 任意 JSON | 否 | `{}` | JSON Schema 原文。模型层存的是**字符串**（`parametersJson`），读取层用 `params.toString()` 序列化；缺失时为 `"{}"`。**声明必须是合法 JSON 对象，且符合下文 3.2.1 的子集，否则该工具不注册** |
 | `permission` | `permission` | string | 否 | `"ALLOW"` | 三档 `ALLOW` / `ASK` / `DENY`，大小写宽容；**未知写法一律归为 `ALLOW`** |
 | `entry` | `entry` | string | 否 | `"run.sh"` | 入口脚本，空白时回落 `"run.sh"` |
+
+#### 3.2.1 `parameters` 子集与注册规则
+
+子集标识：`botforge-tool-args/1`（`ArgsValidator.SUBSET_ID`）。
+
+支持的写法：
+
+| 关键字 | 支持范围 |
+| --- | --- |
+| `type` | `string` / `number` / `integer` / `boolean` / `object` / `array`，也接受由它们组成的数组；其它取值视为声明非法 |
+| `properties` | 每个键的值必须是对象；逐层递归，最大深度 8 层，超出部分不再校验 |
+| `required` | 字符串数组；字段缺失或为 `null` 判为违规 |
+| `enum` | 值与声明逐项比较，字符串、数值、布尔分别按同类型比较 |
+| `minimum` / `maximum` | 仅对数值生效，闭区间 |
+| `minLength` / `maxLength` | 仅对字符串生效，按 UTF-16 字符数计 |
+| `additionalProperties` | `false` 时禁止出现未在 `properties` 声明的字段；`true` 或省略表示允许 |
+| `items` | 数组元素逐个按该 schema 校验，非对象写法视为声明非法 |
+
+不支持的关键字（`$ref`、`oneOf`、`anyOf`、`allOf`、`pattern`、`patternProperties`、`format`、`multipleOf` 等）不会报错，也不会生效：既不影响注册，也不参与校验。判断标准是「能校验的子集被强制执行，不能校验的部分不假装校验过」。
+
+注册规则：`parameters` 解析失败，或解析成功但结构不符合上表（含 `type` 出现未支持取值、`properties` / `required` / `items` 类型不对），该条工具直接跳过，不写入注册表，不出现在模型可见的工具列表里，日志记一条警告说明具体原因。早期版本会用空 schema 兜底并让工具继续可执行，该行为已移除。
 
 ### 3.3 ui_actions 元素
 
@@ -243,7 +264,7 @@ plugins/
 ]
 ```
 
-`parameters` 建议按 JSON Schema 写，但读取层只做原样保存，不做校验。`permission` 为 `ASK` 时表示每次调用都需要用户确认。
+`parameters` 按 3.2.1 的子集写，读取层会校验声明结构，声明非法的工具不注册。`permission` 为 `ASK` 时表示每次调用都需要用户确认。
 
 ### 4.3 ui_actions：App 内面板动作
 

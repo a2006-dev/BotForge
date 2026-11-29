@@ -1,0 +1,240 @@
+package com.ajx.botforge.ui.screens
+
+import com.ajx.botforge.ui.text.Txt
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.ajx.botforge.data.FriendRegistry
+import com.ajx.botforge.ui.components.EmptyState
+import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.SectionHeader
+import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.components.StatusBadge
+import com.ajx.botforge.ui.components.StatusTone
+import com.ajx.botforge.ui.theme.FontSize
+import com.ajx.botforge.ui.theme.LineHeight
+import com.ajx.botforge.ui.theme.Radius
+import com.ajx.botforge.ui.theme.Sizes
+import com.ajx.botforge.ui.theme.Spacing
+import com.ajx.botforge.ui.theme.botColors
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun FriendListScreen(
+    botId: String,
+    onBack: () -> Unit
+) {
+    val c = botColors
+    val scope = rememberCoroutineScope()
+    var friends by remember { mutableStateOf<List<FriendRegistry.SeenFriend>>(emptyList()) }
+    var refreshing by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    suspend fun load() {
+        friends = withContext(Dispatchers.IO) { FriendRegistry.friendsOf(botId) }
+    }
+
+    fun refresh() {
+        scope.launch {
+            refreshing = true
+            load()
+            refreshing = false
+        }
+    }
+
+    LaunchedEffect(botId) {
+        refreshing = true
+        load()
+        refreshing = false
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
+        PageTopBar(
+            title = Txt.FRIEND_LIST_TITLE,
+            subtitle = if (friends.isEmpty()) null else
+                String.format(Locale.US, Txt.FRIEND_LIST_SUBTITLE_FMT, friends.size),
+            onBack = onBack,
+            actions = {
+                SmallButton(
+                    text = if (refreshing) Txt.LOADING else Txt.REFRESH,
+                    enabled = !refreshing,
+                    onClick = { refresh() }
+                )
+            }
+        )
+
+        Text(
+            text = Txt.FRIEND_LIST_DESC,
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal,
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+        )
+
+        if (friends.isEmpty()) {
+            EmptyState(
+                title = Txt.FRIEND_LIST_EMPTY_TITLE,
+                description = Txt.FRIEND_LIST_EMPTY_DESC,
+                icon = "☺",
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Column(modifier = Modifier.padding(horizontal = Spacing.md)) {
+                SectionHeader(
+                    text = String.format(Locale.US, Txt.FRIEND_LIST_COUNT_FMT, friends.size)
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
+            ) {
+                items(friends, key = { it.userOpenId }) { f ->
+                    FriendCard(friend = f)
+                    Spacer(Modifier.height(Spacing.sm))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FriendCard(friend: FriendRegistry.SeenFriend) {
+    val c = botColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.bg2, RoundedCornerShape(Radius.md))
+            .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.md))
+            .padding(Spacing.md)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = friend.displayName(),
+                    color = c.textHigh,
+                    fontSize = FontSize.body,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = friend.shortId(),
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+            }
+            StatusBadge(
+                text = friendStatusLabel(friend.membership),
+                tone = friendStatusTone(friend.membership)
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            text = String.format(
+                Locale.US,
+                Txt.FRIEND_FIRST_SEEN_FMT,
+                friendRelativeTime(friend.firstSeenAt)
+            ),
+            color = c.textLow,
+            fontSize = FontSize.caption
+        )
+        Text(
+            text = String.format(
+                Locale.US,
+                Txt.FRIEND_ACTIVITY_FMT,
+                friend.messageCount,
+                friendRelativeTime(friend.lastSeenAt)
+            ),
+            color = c.textLow,
+            fontSize = FontSize.caption
+        )
+        Text(
+            text = String.format(Locale.US, Txt.FRIEND_SOURCE_FMT, friendSourceText(friend.source)),
+            color = c.textLow,
+            fontSize = FontSize.caption
+        )
+
+        val warn = friendWarning(friend.membership)
+        if (warn != null) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = warn,
+                color = c.warning,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+    }
+}
+
+private fun friendStatusLabel(m: FriendRegistry.Membership): String = when (m) {
+    FriendRegistry.Membership.FRIEND -> Txt.FRIEND_BADGE_FRIEND
+    FriendRegistry.Membership.UNFRIENDED -> Txt.FRIEND_BADGE_UNFRIENDED
+    FriendRegistry.Membership.UNKNOWN -> Txt.FRIEND_BADGE_UNKNOWN
+}
+
+private fun friendStatusTone(m: FriendRegistry.Membership): StatusTone = when (m) {
+    FriendRegistry.Membership.FRIEND -> StatusTone.Success
+    FriendRegistry.Membership.UNFRIENDED -> StatusTone.Warning
+    FriendRegistry.Membership.UNKNOWN -> StatusTone.Neutral
+}
+
+private fun friendWarning(m: FriendRegistry.Membership): String? = when (m) {
+    FriendRegistry.Membership.UNFRIENDED -> Txt.FRIEND_UNFRIENDED_WARN
+    FriendRegistry.Membership.UNKNOWN -> Txt.FRIEND_UNKNOWN_WARN
+    FriendRegistry.Membership.FRIEND -> null
+}
+
+private fun friendSourceText(s: FriendRegistry.Source): String = when (s) {
+    FriendRegistry.Source.FRIEND_ADD -> Txt.FRIEND_SOURCE_ADD
+    FriendRegistry.Source.FRIEND_DEL -> Txt.FRIEND_SOURCE_DEL
+    FriendRegistry.Source.C2C_MESSAGE -> Txt.FRIEND_SOURCE_C2C
+    FriendRegistry.Source.UNKNOWN -> Txt.FRIEND_SOURCE_UNKNOWN
+}
+
+private fun friendRelativeTime(at: Long): String {
+    if (at <= 0L) return Txt.FRIEND_NO_TIME
+    val diff = (System.currentTimeMillis() - at) / 1000L
+    return when {
+        diff < 60L -> Txt.FRIEND_TIME_JUST_NOW
+        diff < 3600L -> String.format(Locale.US, Txt.FRIEND_TIME_MINUTES_FMT, diff / 60L)
+        diff < 86400L -> String.format(Locale.US, Txt.FRIEND_TIME_HOURS_FMT, diff / 3600L)
+        else -> String.format(Locale.US, Txt.FRIEND_TIME_DAYS_FMT, diff / 86400L)
+    }
+}

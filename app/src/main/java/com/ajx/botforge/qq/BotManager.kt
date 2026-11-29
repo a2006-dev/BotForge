@@ -2,12 +2,16 @@ package com.ajx.botforge.qq
 
 import android.content.Context
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.service.BotService
 
 object BotManager {
 
-    private val clients = mutableMapOf<String, BotClient>()
+    private val clients = java.util.LinkedHashMap<String, BotClient>()
+    private val snapshots = java.util.LinkedHashMap<String, Config.Bot>()
+    private val lock = Any()
+    private val applyLock = java.util.concurrent.locks.ReentrantLock()
     private var appCtx: Context? = null
 
     private val worker = java.util.concurrent.Executors.newFixedThreadPool(4) { r ->
@@ -38,37 +42,79 @@ object BotManager {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        val bots = Config.loadBots()
-            .filter { it.enabled && it.appId.isNotBlank() && it.appSecret.isNotBlank() }
+        val loaded = Config.loadBotsResult()
+        if (loaded is LoadResult.Failure) {
+            Logger.e("Manager", loaded.error)
+            return
+        }
+        val bots = loaded.data.filter { runnable(it) }
         if (bots.isEmpty()) {
             Logger.w("Manager", "没有可用的 Bot 配置，请先在界面添加")
             return
         }
 
         bots.forEach { cfg ->
-            if (clients.containsKey(cfg.id)) return@forEach
-            val c = BotClient(cfg) { ev ->
-
-                val ctx0 = appCtx
-                if (ctx0 == null) {
-                    Logger.w("Manager", "appCtx 为空，丢弃消息")
-                } else {
-                    worker.execute {
-                        runCatching { MessageHandler.handle(ctx0, cfg, ev) }
-                            .onFailure { Logger.e("Manager", "处理异常: ${it.message}") }
-                    }
-                }
-            }
-            clients[cfg.id] = c
-            c.start()
-            Logger.i("Manager", "启动 Bot: ${cfg.name} (${cfg.appId})")
+            if (isRunning(cfg.id)) return@forEach
+            startOne(cfg)
         }
         BotService.instance?.updateStatus(summary().text)
     }
 
+    fun startOne(cfg: Config.Bot): Boolean {
+        if (!runnable(cfg)) return false
+        if (appCtx == null) {
+            Logger.w("Manager", "appCtx 为空，无法启动单个 Bot: ${cfg.name}")
+            return false
+        }
+        applyLock.lock()
+        try {
+            val old = synchronized(lock) { clients.remove(cfg.id) }
+            synchronized(lock) { snapshots.remove(cfg.id) }
+            old?.stop()
+            BotStatusRegistry.remove(cfg.id)
+            val c = createClient(cfg)
+            synchronized(lock) {
+                clients[cfg.id] = c
+                snapshots[cfg.id] = cfg
+            }
+            c.start()
+            Logger.i("Manager", "启动 Bot: ${cfg.name} (${cfg.appId})")
+            BotService.instance?.updateStatus(summary().text)
+            return true
+        } finally {
+            applyLock.unlock()
+        }
+    }
+
+    fun stopOne(botId: String): Boolean {
+        applyLock.lock()
+        try {
+            val old = synchronized(lock) { clients.remove(botId) }
+            synchronized(lock) { snapshots.remove(botId) }
+            if (old == null) return false
+            old.stop()
+            BotStatusRegistry.remove(botId)
+            Logger.i("Manager", "已停止 Bot: $botId")
+            BotService.instance?.updateStatus(summary().text)
+            return true
+        } finally {
+            applyLock.unlock()
+        }
+    }
+
     fun stop() {
-        clients.values.forEach { it.stop() }
-        clients.clear()
+        applyLock.lock()
+        try {
+            val all = synchronized(lock) {
+                val v = clients.values.toList()
+                clients.clear()
+                snapshots.clear()
+                v
+            }
+            all.forEach { it.stop() }
+        } finally {
+            applyLock.unlock()
+        }
         BotStatusRegistry.clear()
         BotService.instance?.updateStatus("已停止")
     }
@@ -79,16 +125,29 @@ object BotManager {
         start(ctx)
     }
 
-    fun count(): Int = clients.size
+    fun reloadStored(): Boolean {
+        val ctx = appCtx ?: return false
+        reload(ctx)
+        return true
+    }
 
-    fun onlineCount(): Int = clients.keys.count { id ->
-        BotStatusRegistry.get(id)?.state?.isOnline == true
+    fun isRunning(botId: String): Boolean = synchronized(lock) { clients.containsKey(botId) }
+
+    fun snapshot(botId: String): Config.Bot? = synchronized(lock) { snapshots[botId] }
+
+    fun isServiceReady(): Boolean = appCtx != null && BotService.instance != null
+
+    fun count(): Int = synchronized(lock) { clients.size }
+
+    fun onlineCount(): Int = synchronized(lock) {
+        clients.keys.count { id -> BotStatusRegistry.get(id)?.state?.isOnline == true }
     }
 
     fun summary(): Summary {
-        val states = clients.keys.mapNotNull { BotStatusRegistry.get(it)?.state }
+        val ids = synchronized(lock) { clients.keys.toList() }
+        val states = ids.mapNotNull { BotStatusRegistry.get(it)?.state }
         return Summary(
-            loaded = clients.size,
+            loaded = ids.size,
             online = states.count { it == BotConnState.CONNECTED },
             connecting = states.count {
                 it == BotConnState.CONNECTING || it == BotConnState.AUTHENTICATING
@@ -96,7 +155,7 @@ object BotManager {
             reconnecting = states.count { it == BotConnState.RECONNECTING },
             error = states.count { it == BotConnState.ERROR },
             stopped = states.count { it == BotConnState.STOPPED } +
-                (clients.size - states.size)
+                (ids.size - states.size)
         )
     }
 
@@ -113,6 +172,24 @@ object BotManager {
         }
     }
 
-    fun states(): List<BotConnectionState> =
-        clients.keys.mapNotNull { BotStatusRegistry.get(it) }
+    fun states(): List<BotConnectionState> {
+        val ids = synchronized(lock) { clients.keys.toList() }
+        return ids.mapNotNull { BotStatusRegistry.get(it) }
+    }
+
+    private fun runnable(cfg: Config.Bot): Boolean =
+        cfg.enabled && cfg.appId.isNotBlank() && cfg.appSecret.isNotBlank()
+
+    private fun createClient(cfg: Config.Bot): BotClient = BotClient(cfg) { ev ->
+
+        val ctx0 = appCtx
+        if (ctx0 == null) {
+            Logger.w("Manager", "appCtx 为空，丢弃消息")
+        } else {
+            worker.execute {
+                runCatching { MessageHandler.handle(ctx0, cfg, ev) }
+                    .onFailure { Logger.e("Manager", "处理异常: ${it.message}") }
+            }
+        }
+    }
 }

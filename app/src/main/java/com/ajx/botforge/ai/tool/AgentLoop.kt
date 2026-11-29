@@ -1,5 +1,5 @@
 package com.ajx.botforge.ai.tool
-import com.ajx.botforge.data.AuditStore
+
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
@@ -9,27 +9,29 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+
 object AgentLoop {
+
+    enum class ToolSkip {
+        PROTOCOL_UNSUPPORTED,
+        NO_TOOLS_CONFIGURED
+    }
+
+    data class ToolCallResult(
+        val toolName: String,
+        val success: Boolean,
+        val error: String? = null,
+        val exitCode: Int? = null,
+        val durationMs: Long = 0L
+    )
+
     data class RunResult(
         val text: String,
-        val usedTools: List<String>
+        val usedTools: List<String>,
+        val toolSkip: ToolSkip? = null,
+        val toolCalls: List<ToolCallResult> = emptyList()
     )
-    data class AuditContext(
-        val botId: String = "",
-        val scene: String = "internal",
-        val userOpenId: String? = null
-    )
-    object AuditBridge {
-        @Volatile
-        private var current: AuditContext? = null
-        fun set(ctx: AuditContext?) {
-            current = ctx
-        }
-        fun get(): AuditContext? = current
-        fun clear() {
-            current = null
-        }
-    }
+
     private val CLAIM_PATTERNS = listOf(
         Regex("""我已经?(?:执行|运行|调用|跑|操作)(?:了|过)"""),
         Regex("""已(?:经)?(?:成功)?(?:执行|运行|完成|调用)(?:完毕|了|成功)"""),
@@ -37,12 +39,14 @@ object AgentLoop {
         Regex("""(?:输出|返回)(?:内容|结果)?(?:如下|是|为)[:：]"""),
         Regex("""我(?:帮你|已经帮你|已经)(?:打开|关闭|安装|卸载|发送|设置|删除|创建)了"""),
     )
+
     private val OUTPUT_TRACES = listOf(
         Regex("""uid=\d+"""),
         Regex("""package:[\w.]+"""),
         Regex("""^total \d+""", RegexOption.MULTILINE),
         Regex("""drwx[rwx-]{7}"""),
     )
+
     internal fun claimsExecution(text: String): Boolean {
         if (text.isBlank()) return false
         val hitClaim = CLAIM_PATTERNS.any { it.containsMatchIn(text) }
@@ -51,8 +55,10 @@ object AgentLoop {
         val hasTrace = OUTPUT_TRACES.any { it.containsMatchIn(text) }
         return hasTrace || !hypothetical
     }
+
     private const val HONEST_FALLBACK =
         "（这一轮我并没有实际执行任何工具，所以没有真实结果。需要我动手的话，请再说一次。）"
+
     private const val NO_ACTION_SYSTEM = """
 
 ---
@@ -63,12 +69,48 @@ object AgentLoop {
 现在请重新回答用户：要么真正调用合适的工具去做，要么如实说明你没有执行。
 禁止在没有调用工具的情况下声称「已执行 / 已成功 / 输出是…」。
 """
+
+    private fun failureReason(call: ToolCallResult): String =
+        call.error?.takeIf { it.isNotBlank() } ?: Txt.AUDIT_FAIL_NO_REASON
+
+    private fun failureItem(call: ToolCallResult): String {
+        val code = call.exitCode
+        return if (code == null) {
+            String.format(Txt.AGENT_FAIL_ITEM_FMT, call.toolName, failureReason(call))
+        } else {
+            String.format(Txt.AGENT_FAIL_ITEM_EXIT_FMT, call.toolName, code, failureReason(call))
+        }
+    }
+
+    private fun failureBody(total: Int, failed: List<ToolCallResult>): String {
+        val sb = StringBuilder()
+        sb.append(Txt.AGENT_FAIL_HEADER).append("\n")
+        sb.append(String.format(Txt.AGENT_FAIL_COUNT_FMT, total, failed.size)).append("\n")
+        failed.forEach { sb.append(failureItem(it)).append("\n") }
+        sb.append(Txt.AGENT_FAIL_RULES)
+        return sb.toString()
+    }
+
+    private fun failureNotice(total: Int, failed: List<ToolCallResult>): String =
+        "\n\n---\n" + failureBody(total, failed)
+
+    private fun statusSuffix(failed: List<ToolCallResult>, successCount: Int): String {
+        val status = if (successCount > 0) {
+            Txt.AGENT_STATUS_PARTIAL
+        } else {
+            Txt.AGENT_STATUS_INCOMPLETE
+        }
+        val names = failed.map { it.toolName }.distinct().joinToString("、")
+        return "\n\n" + String.format(Txt.AGENT_FAIL_TAIL_FMT, failed.size, names, status)
+    }
+
     private fun normalizeBase(base: String): String {
         var b = base.trim().trimEnd('/')
         if (b.endsWith("/chat/completions")) return b
         if (!b.endsWith("/v1")) b = "$b/v1"
         return "$b/chat/completions"
     }
+
     fun run(
         model: Config.Model,
         system: String,
@@ -79,16 +121,10 @@ object AgentLoop {
         tools: List<Tool>,
         onToolCall: ((String, JSONObject) -> Unit)? = null,
         auditCtx: AuditContext = AuditContext()
-    ): RunResult? {
-        AuditBridge.set(auditCtx)
-        try {
-            return runInner(
-                model, system, history, user, temperature, maxTokens, tools, onToolCall, auditCtx
-            )
-        } finally {
-            AuditBridge.clear()
-        }
-    }
+    ): RunResult? = runInner(
+        model, system, history, user, temperature, maxTokens, tools, onToolCall, auditCtx
+    )
+
     private fun runInner(
         model: Config.Model,
         system: String,
@@ -101,14 +137,21 @@ object AgentLoop {
         auditCtx: AuditContext
     ): RunResult? {
         if (model.type == "anthropic" || tools.isEmpty()) {
+            val skip = if (model.type == "anthropic") {
+                ToolSkip.PROTOCOL_UNSUPPORTED
+            } else {
+                ToolSkip.NO_TOOLS_CONFIGURED
+            }
             val t = com.ajx.botforge.ai.ApiPool.chat(
                 model, system, history, user, temperature, maxTokens
             )
-            return t?.let { RunResult(it, emptyList()) }
+            return t?.let { RunResult(it, emptyList(), skip) }
         }
+
         val toolMap = tools.associateBy { it.name }
         val toolSchemas = JSONArray()
         tools.forEach { toolSchemas.put(it.toOpenAiSchema()) }
+
         val msgs = JSONArray()
         if (system.isNotBlank()) {
             msgs.put(JSONObject().put("role", "system").put("content", system))
@@ -117,16 +160,30 @@ object AgentLoop {
             msgs.put(JSONObject().put("role", it.role).put("content", it.content))
         }
         msgs.put(JSONObject().put("role", "user").put("content", user))
+
         val used = mutableListOf<String>()
+        val toolCalls = mutableListOf<ToolCallResult>()
         val maxRounds = Config.toolMaxRounds
-        var guardUsed = false          
-        var lastFailed = false         
+        var guardUsed = false
+        var failedNotified = 0
+
         repeat(maxRounds) { round ->
             val msg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
             val calls = msg.optJSONArray("tool_calls")
             if (calls == null || calls.length() == 0) {
                 val text = msg.optString("content").trim()
-                if (used.isEmpty() && claimsExecution(text)) {
+                val failedCalls = toolCalls.filter { !it.success }
+                if (failedCalls.size > failedNotified) {
+                    failedNotified = failedCalls.size
+                    Logger.w("Agent", "本轮存在工具调用失败，追加逐项说明约束")
+                    msgs.put(JSONObject().put("role", "assistant").put("content", text))
+                    msgs.put(
+                        JSONObject().put("role", "system")
+                            .put("content", failureNotice(toolCalls.size, failedCalls))
+                    )
+                    return@repeat
+                }
+                if (toolCalls.isEmpty() && claimsExecution(text)) {
                     Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却声称已执行")
                     if (!guardUsed) {
                         guardUsed = true
@@ -135,59 +192,54 @@ object AgentLoop {
                         return@repeat
                     }
                     Logger.w("Agent", "重问后仍然编造，替换为如实说明")
-                    return RunResult(HONEST_FALLBACK, used)
+                    return RunResult(text = HONEST_FALLBACK, usedTools = used, toolCalls = toolCalls)
                 }
-                Logger.i("Agent", "第 ${round + 1} 轮收敛，工具调用 ${used.size} 次")
-                return RunResult(text.ifEmpty { "（模型没有返回内容）" }, used)
+                Logger.i("Agent", "第 ${round + 1} 轮收敛，工具调用 ${used.size} 次，失败 ${failedCalls.size} 次")
+                val body = text.ifEmpty { "（模型没有返回内容）" }
+                val finalText = if (failedCalls.isEmpty()) {
+                    body
+                } else {
+                    body + statusSuffix(failedCalls, toolCalls.size - failedCalls.size)
+                }
+                return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
             }
+
             msgs.put(msg)
             for (i in 0 until calls.length()) {
                 val c = calls.getJSONObject(i)
                 val id = c.optString("id")
                 val fn = c.optJSONObject("function")
                 val name = fn?.optString("name") ?: ""
-                val rawArgs = fn?.optString("arguments") ?: "{}"
-                val argsObj = try {
-                    JSONObject(rawArgs)
-                } catch (e: Exception) {
-                    JSONObject()
-                }
+                val rawArgs = fn?.optString("arguments") ?: ""
                 val tool = toolMap[name]
+                val startedAt = System.currentTimeMillis()
                 val result: ToolResult = if (tool == null) {
-                    ToolResult.fail("没有名为 $name 的工具，可用工具：${toolMap.keys.joinToString("、")}")
+                    val rejected = ToolExecutor.reject(
+                        auditCtx, name, ArgsValidator.parseArgs(rawArgs) ?: JSONObject()
+                    )
+                    rejected ?: ToolResult.fail(
+                        "没有名为 $name 的工具，可用工具：${toolMap.keys.joinToString("、")}"
+                    )
                 } else {
-                    used.add(name)
-                    onToolCall?.invoke(name, argsObj)
-                    Logger.i("Agent", "调用工具 $name(${rawArgs.take(120)})")
-                    val t0 = System.currentTimeMillis()
-                    val out: ToolResult = try {
-                        tool.run(argsObj)
-                    } catch (e: Throwable) {
-                        Logger.w("Agent", "工具 $name 抛异常: ${e.message}")
-                        ToolResult.fail("${e.javaClass.simpleName}: ${e.message ?: "无详情"}")
+                    val gate = ArgsValidator.inspect(tool.parameters, rawArgs)
+                    if (gate is ArgsValidator.Gate.Pass) {
+                        used.add(name)
+                        onToolCall?.invoke(name, gate.args)
+                        Logger.i("Agent", "调用工具 $name(${ToolExecutor.summaryOf(rawArgs)})")
+                        ToolExecutor.execute(auditCtx, tool, gate.args)
+                    } else {
+                        ToolExecutor.rejectArgs(auditCtx, tool, rawArgs, gate)
                     }
-                    val auditError = out.error?.takeIf { it.isNotBlank() }
-                        ?: if (out.success) null else Txt.AUDIT_FAIL_NO_REASON
-                    if (!tool.auditsItself) {
-                        AuditStore.record(
-                            AuditStore.AuditRecord(
-                                timestamp = t0,
-                                botId = auditCtx.botId,
-                                scene = auditCtx.scene,
-                                userOpenId = auditCtx.userOpenId,
-                                packageId = tool.packageId,
-                                toolOrCmd = name,
-                                argsDigest = AuditStore.digestArgs(rawArgs),
-                                decision = AuditStore.Decision.ALLOW,
-                                exitCode = null,
-                                durationMs = System.currentTimeMillis() - t0,
-                                error = auditError
-                            )
-                        )
-                    }
-                    out
                 }
-                lastFailed = !result.success
+                toolCalls.add(
+                    ToolCallResult(
+                        toolName = name,
+                        success = result.success,
+                        error = result.error,
+                        exitCode = result.exitCode,
+                        durationMs = System.currentTimeMillis() - startedAt
+                    )
+                )
                 if (!result.success) {
                     Logger.w("Agent", "工具 $name 失败: ${result.error}")
                 }
@@ -199,14 +251,17 @@ object AgentLoop {
                 )
             }
         }
+
         Logger.w("Agent", "达到轮数上限 $maxRounds，强制收尾")
+        val failedCalls = toolCalls.filter { !it.success }
         val tail = buildString {
             append("\n\n---\n【系统约束 · 必须遵守】\n")
             append("工具调用轮数已达上限（$maxRounds 轮），任务可能还没有完成。\n")
             append("请如实汇报现在的真实进度：已经成功做了什么、还差什么没做。\n")
             append("禁止声称「已完成 / 全部做好 / 任务结束」，除非确实已经全部完成。")
-            if (lastFailed) {
-                append("\n注意：最近一次工具调用是失败的，请把失败原因如实告诉用户。")
+            if (failedCalls.isNotEmpty()) {
+                append("\n")
+                append(failureBody(toolCalls.size, failedCalls))
             }
         }
         msgs.put(
@@ -216,12 +271,19 @@ object AgentLoop {
         )
         val finalMsg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
         var text = finalMsg.optString("content").trim()
-        if (used.isEmpty() && claimsExecution(text)) {
+        if (failedCalls.isEmpty() && used.isEmpty() && claimsExecution(text)) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
         }
-        return RunResult(text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }, used)
+        val body = text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }
+        val finalText = if (failedCalls.isEmpty()) {
+            body
+        } else {
+            body + statusSuffix(failedCalls, toolCalls.size - failedCalls.size)
+        }
+        return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
     }
+
     private fun callOnce(
         model: Config.Model,
         msgs: JSONArray,
@@ -260,9 +322,25 @@ object AgentLoop {
                 return null
             }
             val obj = JSONObject(text)
-            val choices = obj.optJSONArray("choices") ?: return null
-            if (choices.length() == 0) return null
-            choices.getJSONObject(0).optJSONObject("message")
+            val choices = obj.optJSONArray("choices")
+            if (choices == null) {
+                Logger.w("Agent", "响应缺少 choices 数组，不计为工具调用：${text.take(200)}")
+                return null
+            }
+            if (choices.length() == 0) {
+                Logger.w("Agent", "响应 choices 为空，不计为工具调用：${text.take(200)}")
+                return null
+            }
+            val message = choices.optJSONObject(0)?.optJSONObject("message")
+            if (message == null) {
+                Logger.w("Agent", "响应缺少 message 对象，不计为工具调用：${text.take(200)}")
+                return null
+            }
+            if (message.has("tool_calls") && message.optJSONArray("tool_calls") == null) {
+                Logger.w("Agent", "响应 tool_calls 结构异常，无法解析：${message.opt("tool_calls")}")
+                return null
+            }
+            message
         } catch (e: Exception) {
             Logger.w("Agent", "请求失败: ${e.javaClass.simpleName} ${e.message}")
             null

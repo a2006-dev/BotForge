@@ -35,6 +35,13 @@ object PackageRegistry {
     }
     fun all(): List<ToolPackage> = packages.values.toList()
     fun find(id: String): ToolPackage? = packages[id]
+
+    fun findTool(toolName: String): Pair<ToolPackage, ToolDef>? {
+        packages.values.forEach { pkg ->
+            pkg.defs.firstOrNull { it.tool.name == toolName }?.let { return pkg to it }
+        }
+        return null
+    }
     fun isEnabled(pkg: ToolPackage): Boolean {
         if (pkg.id in ALWAYS_ON) return true
         val default = pkg.builtin
@@ -63,11 +70,7 @@ object PackageRegistry {
                 return@forEach
             }
             pkg.defs.forEach { def ->
-                when (permissionOf(pkg, def)) {
-                    ToolPermission.DENY -> Unit
-                    ToolPermission.ALLOW -> out.add(def.tool)
-                    ToolPermission.ASK -> out.add(ToolExecutor.guard(pkg, def))
-                }
+                if (permissionOf(pkg, def) != ToolPermission.DENY) out.add(def.tool)
             }
         }
         return out

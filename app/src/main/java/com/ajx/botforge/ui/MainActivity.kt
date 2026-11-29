@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.permission.PermissionGuide
 import com.ajx.botforge.qq.BotManager
@@ -19,6 +20,7 @@ import com.ajx.botforge.service.BotService
 import com.ajx.botforge.service.ShizukuKeepAlive
 import com.ajx.botforge.ui.data.UiPrefs
 import com.ajx.botforge.ui.navigation.AppNavHost
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.BotForgeTheme
 
 class MainActivity : ComponentActivity() {
@@ -64,7 +66,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun seedIfEmpty() {
-        if (Config.loadModels().isEmpty()) {
+        val models = Config.loadModelsResult()
+        if (models !is LoadResult.Success) {
+            Logger.w("Main", Txt.CONFIG_ERROR_DESC_FMT.format(Txt.TITLE_MODELS))
+            return
+        }
+        if (models.data.isNotEmpty()) return
+        runCatching {
             Config.saveModels(
                 mutableListOf(
                     Config.Model(
@@ -76,7 +84,10 @@ class MainActivity : ComponentActivity() {
                     )
                 )
             )
+        }.onSuccess {
             Logger.i("Main", "未检测到模型配置，已写入默认占位模型")
+        }.onFailure {
+            Logger.w("Main", "默认模型写入失败：${it.message ?: it.javaClass.simpleName}")
         }
     }
 
@@ -89,7 +100,12 @@ class MainActivity : ComponentActivity() {
                         .setAction(BotService.ACTION_STOP)
                 )
             } else {
-                val enabled = Config.loadBots().filter { it.enabled }
+                val loaded = Config.loadBotsResult()
+                if (loaded !is LoadResult.Success) {
+                    toast(Txt.CONFIG_ERROR_DESC_FMT.format(Txt.TITLE_BOTS))
+                    return
+                }
+                val enabled = loaded.data.filter { it.enabled }
                 if (enabled.isEmpty()) {
                     toast("没有已启用的机器人，请先在「机器人」里启用一个")
                     return

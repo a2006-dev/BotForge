@@ -28,12 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.qq.ConfigApplyCoordinator
 import com.ajx.botforge.ui.components.InfoRow
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PasswordField
 import com.ajx.botforge.ui.components.PickDialog
 import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.SectionHeader
+import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.components.TextButton
@@ -44,7 +46,9 @@ import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BotEditScreen(
@@ -73,6 +77,12 @@ fun BotEditScreen(
     var showPersonaPick by remember { mutableStateOf(false) }
     var showModelPick by remember { mutableStateOf(false) }
 
+    var savedId by remember { mutableStateOf("") }
+    var savedBot by remember { mutableStateOf<Config.Bot?>(null) }
+    var savedNotice by remember { mutableStateOf<String?>(null) }
+    var savedStale by remember { mutableStateOf(false) }
+    var runtimeRevision by remember { mutableStateOf(0) }
+
     val isNew = botId.isEmpty()
 
     LaunchedEffect(botId) {
@@ -91,6 +101,8 @@ fun BotEditScreen(
                     modelId = b.modelId
                     enabled = b.enabled
                     intents = b.intents
+                    savedId = b.id
+                    savedBot = b
                 }
             }
         } catch (e: Exception) {
@@ -103,6 +115,13 @@ fun BotEditScreen(
 
     val canSave = name.isNotBlank() && appId.isNotBlank() && !saving
 
+    val persisted = savedBot
+    val runtimeState = remember(persisted, runtimeRevision) {
+        persisted?.let { ConfigApplyCoordinator.stateOf(it) }
+    }
+    val running = runtimeState?.running == true
+    val runtimeStale = runtimeState?.stale == true
+
     fun doSave() {
         if (!canSave) return
         saving = true
@@ -111,25 +130,49 @@ fun BotEditScreen(
             try {
                 val existing = if (botId.isNotEmpty()) repo.findBot(botId) else null
                 val id = existing?.id ?: repo.newId("bot")
-                repo.saveBot(
-                    Config.Bot(
-                        id = id,
-                        name = name.trim(),
-                        appId = appId.trim(),
-                        appSecret = appSecret.trim(),
-                        personaId = personaId,
-                        modelId = modelId,
-                        enabled = enabled,
-                        intents = Config.GROUP_INTENTS,
-                        groups = existing?.groups ?: emptyList()
-                    )
+                val bot = Config.Bot(
+                    id = id,
+                    name = name.trim(),
+                    appId = appId.trim(),
+                    appSecret = appSecret.trim(),
+                    personaId = personaId,
+                    modelId = modelId,
+                    enabled = enabled,
+                    intents = Config.GROUP_INTENTS,
+                    groups = existing?.groups ?: emptyList()
                 )
+                repo.saveBot(bot)
+                savedId = id
+                savedBot = bot
+                runtimeRevision++
+                val state = withContext(Dispatchers.IO) { ConfigApplyCoordinator.stateOf(bot) }
+                savedNotice = when {
+                    state.running && !state.stale -> Txt.APPLY_APPLIED_NOTICE
+                    state.running -> Txt.APPLY_STALE_NOTICE
+                    else -> Txt.APPLY_SAVED + " · " + Txt.APPLY_SAVE_ONLY_HINT
+                }
+                savedStale = state.stale
                 saving = false
-                onSaved()
+                if (!(state.running && state.stale)) onSaved()
             } catch (e: Exception) {
                 saving = false
                 error = e.message ?: Txt.SAVE_FAILED
             }
+        }
+    }
+
+    fun doApply() {
+        if (savedId.isEmpty()) return
+        saving = true
+        error = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { ConfigApplyCoordinator.apply(savedId) }
+            savedNotice = if (result.applied) Txt.APPLY_SAVED + " · " + result.detail
+            else Txt.APPLY_FAILED_FMT.format(result.reason ?: Txt.APPLY_REASON_START_FAILED)
+            savedStale = !(result.applied && result.running)
+            runtimeRevision++
+            saving = false
+            if (result.applied && result.running) onSaved()
         }
     }
 
@@ -154,6 +197,14 @@ fun BotEditScreen(
             if (error != null) {
                 StatusBadge(text = error!!, tone = StatusTone.Danger)
                 Spacer(Modifier.height(Spacing.md))
+            }
+
+            if (savedNotice != null) {
+                StatusBadge(
+                    text = savedNotice!!,
+                    tone = if (savedStale) StatusTone.Warning else StatusTone.Success
+                )
+                Spacer(Modifier.height(Spacing.sm))
             }
 
             SectionHeader(Txt.BOTEDIT_SECTION_BASIC)
@@ -228,6 +279,49 @@ fun BotEditScreen(
                 StatusBadge(
                     text = if (enabled) Txt.ENABLED else Txt.DISABLED,
                     tone = if (enabled) StatusTone.Success else StatusTone.Neutral
+                )
+            }
+
+            if (persisted != null && (persisted.enabled || running)) {
+                Spacer(Modifier.height(Spacing.lg))
+                SectionHeader(Txt.APPLY_SECTION)
+                Spacer(Modifier.height(Spacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusBadge(
+                        text = when {
+                            !running -> Txt.APPLY_NOT_RUNNING
+                            runtimeStale -> Txt.APPLY_NOT_APPLIED
+                            else -> Txt.APPLY_APPLIED
+                        },
+                        tone = when {
+                            !running -> StatusTone.Neutral
+                            runtimeStale -> StatusTone.Warning
+                            else -> StatusTone.Success
+                        }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (!running || runtimeStale) {
+                        SmallButton(text = Txt.APPLY_NOW, onClick = { doApply() })
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = when {
+                        !running -> Txt.APPLY_SAVE_ONLY_HINT
+                        runtimeStale -> Txt.APPLY_STALE_HINT
+                        else -> Txt.APPLY_SAVED
+                    },
+                    color = c.textMid,
+                    fontSize = FontSize.caption
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.APPLY_IMPACT,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
                 )
             }
 

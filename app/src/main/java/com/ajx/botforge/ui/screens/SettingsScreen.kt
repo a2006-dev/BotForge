@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.ConfigBundle
+import com.ajx.botforge.data.ConfigLoadError
+import com.ajx.botforge.data.SecretStore
+import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
@@ -101,6 +104,15 @@ fun SettingsScreen(
     var storageRiskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     var bundleResult by remember { mutableStateOf<ConfigBundle.Result?>(null) }
     var bundleFileName by remember { mutableStateOf("") }
+    var secretMode by remember { mutableStateOf(SecretStore.storageMode()) }
+    var configError by remember { mutableStateOf<ConfigLoadError?>(null) }
+    var showConfigError by remember { mutableStateOf(false) }
+    var configErrorCount by remember { mutableIntStateOf(0) }
+    val pendingDesc = remember(configErrorCount, configError) {
+        val list = Config.pendingLoadErrors()
+        if (list.isEmpty()) Txt.CONFIG_ERROR_DESC_NONE
+        else Txt.CONFIG_ERROR_DESC_FMT.format(list.joinToString("、") { it.section })
+    }
 
     LaunchedEffect(Unit) {
         autoStart = Config.autoStart
@@ -115,6 +127,7 @@ fun SettingsScreen(
         searchTrigger = Config.searchTrigger
         wsIsolation = Config.workspaceIsolation
         storageIsolation = Config.storageIsolation
+        secretMode = SecretStore.storageMode()
     }
 
     fun doExport() {
@@ -573,6 +586,41 @@ fun SettingsScreen(
 
             SectionHeader(Txt.SET_SECTION_SECURITY)
             SettingGroup {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (secretMode == SecretStore.StorageMode.KEYSTORE) c.bg2 else c.dangerGhost
+                        )
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = Txt.SET_SECRET_STORE_TITLE,
+                            color = c.textHigh,
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (secretMode == SecretStore.StorageMode.KEYSTORE)
+                                Txt.SET_SECRET_STORE_DESC_SECURE
+                            else Txt.SET_SECRET_STORE_DESC_PLAINTEXT,
+                            color = if (secretMode == SecretStore.StorageMode.KEYSTORE) c.textLow else c.danger,
+                            fontSize = FontSize.caption
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                    Text(
+                        text = if (secretMode == SecretStore.StorageMode.KEYSTORE)
+                            Txt.SET_SECRET_STORE_STATE_SECURE
+                        else Txt.SET_SECRET_STORE_STATE_PLAINTEXT,
+                        color = if (secretMode == SecretStore.StorageMode.KEYSTORE) c.textMid else c.danger,
+                        fontSize = FontSize.small,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                SettingDivider()
                 ActionRow(
                     title = Txt.TITLE_AUDIT,
                     desc = Txt.AUDIT_ENTRY_DESC,
@@ -584,6 +632,16 @@ fun SettingsScreen(
             SectionHeader(Txt.SET_SECTION_MAINTENANCE)
             SettingGroup {
                 ActionRow(
+                    title = Txt.CONFIG_ERROR_TITLE,
+                    desc = pendingDesc,
+                    action = Txt.CONFIG_ERROR_ACTION,
+                    onClick = {
+                        configError = Config.pendingLoadErrors().firstOrNull()
+                        showConfigError = true
+                    }
+                )
+                SettingDivider()
+                ActionRow(
                     title = Txt.SET_RELOAD_TITLE,
                     desc = Txt.SET_RELOAD_DESC,
                     action = Txt.SET_ACTION_RELOAD,
@@ -592,6 +650,80 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(Spacing.xl))
+        }
+    }
+
+    val err = configError
+    if (showConfigError) {
+        BotDialog(
+            onDismiss = { showConfigError = false },
+            title = Txt.CONFIG_ERROR_DIALOG_TITLE
+        ) {
+            if (err == null) {
+                Text(
+                    text = Txt.CONFIG_ERROR_ACK_NONE,
+                    color = botColors.textMid,
+                    fontSize = FontSize.body
+                )
+            } else {
+                Text(
+                    text = Txt.CONFIG_ERROR_SECTION_FMT.format(err.section),
+                    color = botColors.textHigh,
+                    fontSize = FontSize.body
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.CONFIG_ERROR_REASON_FMT.format(err.reason),
+                    color = botColors.textMid,
+                    fontSize = FontSize.small
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = err.rawBackupPath?.let { Txt.CONFIG_ERROR_BACKUP_FMT.format(it) }
+                        ?: Txt.CONFIG_ERROR_BACKUP_NONE,
+                    color = botColors.textLow,
+                    fontSize = FontSize.small
+                )
+            }
+            Spacer(Modifier.height(Spacing.md))
+            Text(
+                text = Txt.CONFIG_ERROR_NOTICE,
+                color = botColors.textMid,
+                fontSize = FontSize.small
+            )
+            Spacer(Modifier.height(Spacing.lg))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                SmallButton(
+                    text = if (err?.rawBackupPath == null) Txt.CONFIG_ERROR_EXPORT_NONE
+                    else Txt.CONFIG_ERROR_EXPORT,
+                    onClick = {
+                        val path = err?.rawBackupPath ?: return@SmallButton
+                        val f = File(path)
+                        if (!f.isFile) return@SmallButton
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, Txt.CONFIG_ERROR_EXPORT_SUBJECT)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        ctx.startActivity(
+                            Intent.createChooser(send, Txt.CONFIG_ERROR_EXPORT_CHOOSER)
+                        )
+                    }
+                )
+                SmallButton(
+                    text = Txt.CONFIG_ERROR_ACK,
+                    primary = true,
+                    onClick = {
+                        val section = err?.section
+                        if (section != null) Config.clearLastError(section) else Config.clearLastError()
+                        configError = Config.pendingLoadErrors().firstOrNull()
+                        configErrorCount++
+                        showConfigError = false
+                    }
+                )
+            }
         }
     }
 

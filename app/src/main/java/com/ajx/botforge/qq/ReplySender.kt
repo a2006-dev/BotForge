@@ -3,6 +3,7 @@ package com.ajx.botforge.qq
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.ui.text.Txt
 
 object ReplySender {
 
@@ -74,46 +75,77 @@ object ReplySender {
         ev: BotClient.Event,
         roundStart: Long,
         seq: Int
-    ) {
-
-        val to = MediaOutbox.Recipient.of(ev.scene, ev.userOpenId, ev.groupOpenId) ?: return
-        val items = runCatching { MediaOutbox.pendingFor(to, roundStart) }
-            .getOrElse {
-                Logger.w("Media", "读取待发队列失败: ${it.message}")
-                return
-            }
-        if (items.isEmpty()) return
-        Logger.i("Media", "本轮待发 ${items.size} 个，msg_seq 起点 $seq")
+    ): Int {
+        val to = MediaOutbox.Recipient.of(ev.scene, ev.userOpenId, ev.groupOpenId) ?: return 0
         val target = when (ev.scene) {
             "group" -> ev.groupOpenId
             "c2c" -> ev.userOpenId
-            else -> return
+            else -> return 0
         }
-        if (target.isEmpty()) return
+        if (target.isEmpty()) return 0
+        val items = runCatching {
+            MediaOutbox.claimAllFor(to, bot.id, roundStart, ev.messageId)
+        }.getOrElse {
+            Logger.w("Media", "认领待发队列失败: ${it.message}")
+            return 0
+        }
+        if (items.isEmpty()) return 0
+        Logger.i(
+            "Media",
+            "本轮认领 ${items.size} 个，接收方 ${ev.scene}:$target，roundStart=$roundStart，msg_seq 起点 $seq"
+        )
         val msgId = ev.messageId.ifEmpty { null }
+        var index = 0
+        var sent = 0
+        var failedName = ""
+        var failedReason = ""
         for (item in items) {
-
-            val ok = runCatching {
+            index++
+            val failure = try {
                 val bytes = item.file.readBytes()
-                when (item.kind) {
+                val ok = when (item.kind) {
                     MediaOutbox.Kind.IMAGE ->
-                        QqApi.sendImage(bot, ev.scene, target, item.name, bytes, msgId)
+                        QqApi.sendImage(bot, ev.scene, target, item.name, bytes, msgId, seq + index)
                     MediaOutbox.Kind.FILE ->
-                        QqApi.sendFile(bot, ev.scene, target, item.name, bytes, msgId)
+                        QqApi.sendFile(bot, ev.scene, target, item.name, bytes, msgId, seq + index)
                 }
-            }.getOrElse {
-                Logger.w("Media", "读取待发文件失败 ${item.name}: ${it.message}")
-                false
+                if (ok) null else Txt.MEDIA_FAIL_REJECTED
+            } catch (e: Exception) {
+                e.javaClass.simpleName + ": " + (e.message ?: Txt.MEDIA_FAIL_NO_REASON)
             }
-            if (ok) {
-                MediaOutbox.consume(item)
-
+            if (failure == null) {
+                MediaOutbox.markSent(item)
+                sent++
                 val why = if (item.note.isBlank()) "" else "（说明：${item.note}）"
                 Logger.i("Media", "已发送 ${item.kind} ${item.name}$why")
             } else {
-
-                Logger.w("Media", "发送失败 ${item.kind} ${item.name}（留在队列待过期）")
+                MediaOutbox.markFailed(item, failure)
+                if (failedName.isEmpty()) {
+                    failedName = item.name
+                    failedReason = failure
+                }
+                Logger.w(
+                    "Media",
+                    String.format(Txt.MEDIA_SEND_FAIL_LOG_FMT, item.kind.name, item.name, failure)
+                )
             }
         }
+        if (failedName.isNotEmpty()) {
+            index++
+            val notice = String.format(Txt.MEDIA_FAIL_NOTICE_FMT, failedName, failedReason)
+            val told = runCatching {
+                when (ev.scene) {
+                    "group" -> QqApi.sendGroup(bot, target, notice, msgId, seq + index)
+                    "c2c" -> QqApi.sendC2C(bot, target, notice, msgId, seq + index)
+                    else -> false
+                }
+            }.getOrDefault(false)
+            if (told) {
+                Logger.i("Media", "已在本轮会话提示附件发送失败：$failedName")
+            } else {
+                Logger.w("Media", "附件发送失败提示也没发出去：$failedName（$failedReason）")
+            }
+        }
+        return sent
     }
 }
