@@ -1117,6 +1117,9 @@ object Txt {
     /** 插件行格式串：版本、指令数 */
     const val EXT_PLUGIN_ROW_FMT = "v%s · %d 条指令"
 
+    /** 插件行摘要：只有面板动作、没有指令的包（v2 ui_actions）。参数为版本号、动作数 */
+    const val EXT_PLUGIN_ROW_UI_FMT = "v%s · %d 个面板动作"
+
     /** 按钮：进入插件管理页 */
     const val EXT_MANAGE_PLUGIN = "管理插件"
 
@@ -1342,6 +1345,9 @@ object Txt {
     /** 扩展中心：能力标签——AI 工具 */
     const val EXT_CAP_AI_TOOL = "AI工具"
 
+    /** 能力标签：App 内面板动作（v2 ui_actions）。与 PackageSpec.CAP_UI_ACTIONS 同义 */
+    const val EXT_CAP_UI_ACTION = "面板"
+
     /** 扩展中心：插件的风险徽标文字（有高危权限声明时） */
     const val EXT_RISK_BADGE_FMT = "%d 项高危权限"
 
@@ -1363,4 +1369,356 @@ object Txt {
     /** 能力页：应用内试聊入口 */
     const val CAP_ENTRY_TESTCHAT_DESC = "不开 QQ 也能测人设、模型与工具调用"
 
+    // ==================== 扩展详情（ExtensionDetailScreen） ====================
+    // 带参数的用 _FMT 后缀，调用处 String.format(Locale.US, Txt.X, ...)，占位符只用 %d / %s。
+
+    /** 详情页兜底标题：清单尚未读到或找不到插件时顶栏显示 */
+    const val EXT_DETAIL_FALLBACK_TITLE = "扩展详情"
+    /** 版本号前缀（顶栏副标题与「协议」行共用） */
+    const val EXT_DETAIL_VERSION_PREFIX = "v"
+
+    /** 加载态文案：正在扫插件目录读清单 */
+    const val EXT_DETAIL_LOADING = "正在读取插件清单…"
+
+    /** 已卸载空态标题 */
+    const val EXT_DETAIL_UNINSTALLED_TITLE = "已卸载"
+    /** 已卸载空态图标 */
+    const val EXT_DETAIL_UNINSTALLED_ICON = "✓"
+
+    /** 已卸载空态说明：参数为插件 id */
+    const val EXT_DETAIL_UNINSTALLED_DESC_FMT = "「%s」的插件目录与本机配置项已删除。"
+
+    /** 已卸载空态按钮：回到扩展中心 */
+    const val EXT_DETAIL_BACK_TO_LIST = "返回扩展列表"
+
+    /** 找不到插件时的空态标题 */
+    const val EXT_DETAIL_NOT_FOUND_TITLE = "插件不存在"
+    /** 找不到插件时的空态图标 */
+    const val EXT_DETAIL_NOT_FOUND_ICON = "⚙"
+
+    /** 找不到插件时的空态说明：参数为插件 id */
+    const val EXT_DETAIL_NOT_FOUND_DESC_FMT = "没有找到 id 为「%s」的插件。它可能已被删除，或 plugin.json 格式有误导致加载时被跳过。"
+
+    /** 区块标题：卸载入口 */
+    const val EXT_DETAIL_SECTION_DANGER = "危险操作"
+
+    /** 卸载行标题 */
+    const val EXT_DETAIL_UNINSTALL_TITLE = "卸载这个扩展"
+
+    /** 卸载行说明 */
+    const val EXT_DETAIL_UNINSTALL_DESC = "删除插件目录及其全部配置项。不可撤销。"
+
+    /** 卸载进行中的行内状态 */
+    const val EXT_DETAIL_UNINSTALLING = "处理中"
+
+    /** 卸载行内动作 */
+    const val EXT_DETAIL_UNINSTALL_ACTION = "卸载"
+
+    /** 卸载失败：插件根目录拿不到 */
+    const val EXT_DETAIL_UNINSTALL_NO_DIR = "插件目录不可用。"
+
+    /** 卸载失败：参数为异常信息 */
+    const val EXT_DETAIL_UNINSTALL_FAILED_FMT = "卸载失败：%s"
+
+    /** 卸载确认事实：插件目录，参数为绝对路径 */
+    const val EXT_DETAIL_FACT_DIR_FMT = "目录 %s"
+
+    /** 卸载确认事实：受影响指令数 */
+    const val EXT_DETAIL_FACT_CMD_COUNT_FMT = "指令 %d 条将一并失效"
+
+    /** 卸载确认事实：会被清空的配置项数 */
+    const val EXT_DETAIL_FACT_CFG_COUNT_FMT = "本机保存的 %d 项配置（含 Token）会被清空"
+
+    /** 卸载确认事实：重装后需重新填写 */
+    const val EXT_DETAIL_FACT_REINSTALL = "重装后需要重新填写配置与授权"
+
+    /** 卸载确认面板标题：参数为插件 id */
+    const val EXT_DETAIL_UNINSTALL_ACTION_FMT = "卸载扩展 %s"
+
+    /** 卸载确认面板后果：参数为插件目录 */
+    const val EXT_DETAIL_UNINSTALL_CONSEQUENCE_FMT = "删除 %s 及其全部配置项，不可撤销。"
+
+    /** 基本信息行标签：标识、版本、协议、许可证、主页、目录；「说明」同时用作 README 区块标题 */
+    const val EXT_DETAIL_LABEL_ID = "标识"
+    const val EXT_DETAIL_LABEL_VERSION = "版本"
+    const val EXT_DETAIL_LABEL_API = "协议"
+    const val EXT_DETAIL_LABEL_LICENSE = "许可证"
+    const val EXT_DETAIL_LABEL_HOMEPAGE = "主页"
+    const val EXT_DETAIL_LABEL_DESC = "说明"
+    const val EXT_DETAIL_LABEL_DIR = "目录"
+
+    /** 字段占位：清单里没填 */
+    const val EXT_DETAIL_EMPTY_VALUE = "（未填写）"
+
+    /** 字段占位：作者未声明（许可证、主页、作用域共用） */
+    const val EXT_DETAIL_UNDECLARED = "未声明"
+
+    /** 区块标题：权限声明 */
+    const val EXT_DETAIL_SECTION_PERMS = "权限声明"
+
+    /** 权限块说明：声明不等于沙箱 */
+    const val EXT_DETAIL_PERMS_NOTE = "权限是包作者声明的，用来帮你判断该不该装；" +
+        "当前版本不按声明拦截运行时行为。"
+
+    /** 风险档位：认不出的标签，按最高风险处理 */
+    const val EXT_DETAIL_RISK_UNKNOWN = "未知权限"
+
+    /** 风险档位：中 */
+    const val EXT_DETAIL_RISK_MEDIUM = "中风险"
+
+    /** 风险档位：低 */
+    const val EXT_DETAIL_RISK_LOW = "低风险"
+
+    /** 认不出的权限标签：附上清单原文 */
+    const val EXT_DETAIL_PERM_RAW_FMT = "原始声明 %s"
+
+    /** 权限中文名：联网 */
+    const val EXT_DETAIL_PERM_NETWORK = "联网"
+
+    /** 权限中文名：读存储 */
+    const val EXT_DETAIL_PERM_STORAGE_READ = "读存储"
+
+    /** 权限中文名：写存储 */
+    const val EXT_DETAIL_PERM_STORAGE_WRITE = "写存储"
+
+    /** 权限中文名：容器 root 命令 */
+    const val EXT_DETAIL_PERM_LINUX_ROOT = "容器 root 命令"
+
+    /** 权限中文名：敏感数据 */
+    const val EXT_DETAIL_PERM_SENSITIVE = "敏感数据"
+
+    /** 区块标题：试运行 */
+    const val EXT_DETAIL_SECTION_TRYRUN = "试运行"
+
+    /** 试运行块说明：真执行，同 QQ 路径，空参数 */
+    const val EXT_DETAIL_TRYRUN_NOTE = "在 App 里真实执行一次脚本（与 QQ 收到指令走同一条路径），参数为空。"
+
+    /** 试运行确认事实：入口文件，参数为相对路径 */
+    const val EXT_DETAIL_FACT_SCRIPT_FMT = "脚本 %s（相对插件目录）"
+
+    /** 试运行确认事实：超时秒数 */
+    const val EXT_DETAIL_FACT_TIMEOUT_FMT = "超时 %d 秒，超时后强制终止"
+
+    /** 试运行确认事实：参数为空 */
+    const val EXT_DETAIL_FACT_EMPTY_ARGS = "参数为空，脚本收到 BF_ARGS=\"\""
+
+    /** 试运行确认面板标题：参数为指令名 */
+    const val EXT_DETAIL_TRYRUN_ACTION_FMT = "试运行 /%s"
+
+    /** 试运行确认面板后果 */
+    const val EXT_DETAIL_TRYRUN_CONSEQUENCE = "会以 App 自身权限真实执行插件脚本，参数为空，无法中途取消。"
+
+    /** 试运行失败：注册中心里已找不到该指令 */
+    const val EXT_DETAIL_TRYRUN_UNAVAILABLE = "插件未加载或指令已不存在，无法执行。"
+
+    /** 试运行行内状态：正在跑 */
+    const val EXT_DETAIL_TRYRUN_RUNNING = "运行中…"
+
+    /** 试运行行内按钮 */
+    const val EXT_DETAIL_TRYRUN_RUN = "运行"
+
+    /** 区块标题：指令清单 */
+    const val EXT_DETAIL_SECTION_COMMANDS = "指令清单"
+
+    /** 区块标题：面板动作（v2 ui_actions） */
+    const val EXT_DETAIL_SECTION_UI = "面板动作"
+
+    /** 面板动作块说明：真执行、参数走 BF_PARAM_<name> */
+    const val EXT_DETAIL_UI_NOTE = "在 App 里点一次就真实执行一次脚本，与指令共用同一套执行环境与超时；" +
+        "填写的内容以 BF_PARAM_<name> 环境变量传给脚本。"
+
+    /** 面板动作条数摘要 */
+    const val EXT_DETAIL_UI_COUNT_FMT = "共 %d 个面板动作"
+
+    /** 面板动作行内按钮 */
+    const val EXT_DETAIL_UI_RUN = "执行"
+
+    /** 面板动作行内状态：正在跑 */
+    const val EXT_DETAIL_UI_RUNNING = "执行中…"
+
+    /** 面板动作执行失败：注册中心里已找不到该动作或包 */
+    const val EXT_DETAIL_UI_UNAVAILABLE = "插件未加载或该动作已不存在，无法执行。"
+
+    /** 面板动作必填项未填：参数为字段名 */
+    const val EXT_DETAIL_UI_REQUIRED_FMT = "「%s」是必填项，请先填写。"
+
+    /** 面板动作确认面板标题：参数为动作名 */
+    const val EXT_DETAIL_UI_ACTION_FMT = "执行面板动作 %s"
+
+    /** 面板动作确认面板后果 */
+    const val EXT_DETAIL_UI_CONSEQUENCE = "会以 App 自身权限真实执行包内脚本，无法中途取消。"
+
+    /** 高危权限提示：面板动作是「点一下就真跑脚本」，声明了高危项要先说清 */
+    const val EXT_DETAIL_UI_RISK_NOTE = "这个包声明了高危权限（写存储 / Shizuku / 容器 root / 敏感数据，" +
+        "或认不出的标签）。执行前请确认它的脚本要做什么。"
+
+    /** 面板动作确认事实：本次带入的参数个数 */
+    const val EXT_DETAIL_FACT_PARAM_COUNT_FMT = "本次带 %d 项参数，以 BF_PARAM_<name> 注入"
+
+    /** 指令条数摘要 */
+    const val EXT_DETAIL_CMD_COUNT_FMT = "共 %d 条指令"
+
+    /** 单条指令的入口与超时：参数为入口文件、超时秒数 */
+    const val EXT_DETAIL_CMD_ENTRY_FMT = "入口 %s · 超时 %ds"
+
+    /** 区块标题：配置项 */
+    const val EXT_DETAIL_SECTION_CONFIG = "配置项"
+
+    /** 配置块说明：值存本机，运行时注入环境变量 */
+    const val EXT_DETAIL_CONFIG_STORAGE_NOTE = "值存在本机，运行时以 BF_CFG_<name> 环境变量注入脚本；plugin.json 里不存值。"
+
+    /** 下拉控件占位：尚未选择 */
+    const val EXT_DETAIL_CONFIG_SELECT_EMPTY = "（未选择）"
+
+    /** README 截断提示，接在正文末尾（自带前置换行） */
+    const val EXT_DETAIL_README_TRUNCATED = "\n\n（已截断，完整内容见包目录）"
+
+    /** 作用域：两处都能触发 */
+    const val EXT_DETAIL_SCOPE_BOTH = "私聊 + 群聊"
+
+    /** 作用域：仅群聊 */
+    const val EXT_DETAIL_SCOPE_GROUP = "仅群聊"
+
+    /** 作用域：仅私聊 */
+    const val EXT_DETAIL_SCOPE_C2C = "仅私聊"
+
+    // ==================== 试聊页（TestChatScreen） ====================
+
+    /** 异常兜底文案：异常对象没有 message 时的占位 */
+    const val TEST_NO_DETAIL = "无详情"
+
+    /** 工具轨迹状态：工具真实执行且成功 */
+    const val TEST_NOTE_OK = "真实执行成功"
+
+    /** 工具轨迹状态：被 ASK 权限拦下，未执行 */
+    const val TEST_NOTE_ASK_BLOCKED = "未执行：ASK 权限未授权"
+
+    /** 工具轨迹状态：执行了但失败 */
+    const val TEST_NOTE_FAILED = "真实执行失败"
+
+    /** 入参打码后的值 */
+    const val TEST_ARGS_REDACTED = "***已脱敏***"
+
+    /** 未配置任何模型时，发送消息的错误气泡 */
+    const val TEST_NO_MODEL_CONFIG = "还没有可用的模型配置，请先到「模型」页添加一个。"
+
+    /** 调用抛出异常时的错误气泡 */
+    const val TEST_THROWN = "调用抛出异常，未拿到回复。"
+
+    /** 模型返回空内容时的错误气泡 */
+    const val TEST_NO_REPLY = "模型没有返回内容（请求失败）。"
+
+    /** 拿不到 HTTP 状态时的补充说明 */
+    const val TEST_NO_HTTP_STATUS = "没有拿到 HTTP 状态，请到「日志」页看 Agent 标签下的记录。"
+
+    /** 模型本轮只调用了工具、没有正文时的占位 */
+    const val TEST_TOOLCALL_ONLY_BODY = "（本轮模型只做了工具调用，没有给正文）"
+
+    /** 顶栏副标题 */
+    const val TEST_SUBTITLE = "临时会话 · 不写记忆"
+
+    /** 人设按钮：未选择时的文案 */
+    const val TEST_PERSONA_NONE = "不用人设"
+
+    /** 人设弹窗：不用人设一项的说明 */
+    const val TEST_PERSONA_NONE_DESC = "只用通用助手提示词"
+
+    /** 人设弹窗：人设项的元信息，参数为 temperature 与 maxTokens */
+    const val TEST_PERSONA_META_FMT = "temperature %s · 上限 %d tokens"
+
+    /** 模型按钮：未选择时的文案 */
+    const val TEST_MODEL_PICK_REQUIRED = "选模型（必选）"
+
+    /** 工具开关：已开启，参数为可见工具数量 */
+    const val TEST_TOOLS_ON_FMT = "工具：开(%d)"
+
+    /** 工具开关：未开启 */
+    const val TEST_TOOLS_OFF = "工具：关"
+
+    /** 风险确认：动作名 */
+    const val TEST_ARM_ACTION = "开启工具真实执行"
+
+    /** 风险确认：后果说明 */
+    const val TEST_ARM_CONSEQUENCE = "开启后模型调用的 run_command 等工具会真实作用于这台设备，能读写本机文件、执行命令，不是模拟。"
+
+    /** 风险确认：可见工具数量，参数为工具数 */
+    const val TEST_ARM_FACT_TOOL_COUNT_FMT = "当前可见工具 %d 个"
+
+    /** 风险确认：ASK 档说明 */
+    const val TEST_ARM_FACT_ASK = "ASK 档工具会被拦下并返回确认码，不算执行"
+
+    /** 风险确认：可撤销说明 */
+    const val TEST_ARM_FACT_TOGGLE_OFF = "随时可以再点一次关闭"
+
+    /** 警示条标题：工具已开启 */
+    const val TEST_WARN_ARMED = "⚠ 工具会真的执行"
+
+    /** 警示条标题：等待二次确认 */
+    const val TEST_WARN_ARM_PENDING = "⚠ 再点一次确认开启工具"
+
+    /** 警示条正文：工具已开启，参数为可见工具数量 */
+    const val TEST_WARN_ARMED_DESC_FMT = "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。当前可见 %d 个工具；ASK 档工具会被拦下并返回确认码，不算执行。"
+
+    /** 警示条正文：等待二次确认 */
+    const val TEST_WARN_ARM_PENDING_DESC = "开启后模型可以执行 run_command 等真实动作，可能改动磁盘内容。确认要测就再点一次按钮。"
+
+    /** anthropic 协议提示：该分支不执行工具 */
+    const val TEST_ANTHROPIC_NOTE = "当前模型是 anthropic 协议，AgentLoop 对这类模型走纯对话分支，工具不会被执行（这是现有实现，本页不绕过）。"
+
+    /** 空态标题 */
+    const val TEST_EMPTY_TITLE = "还没有对话"
+
+    /** 空态说明 */
+    const val TEST_EMPTY_DESC = "选好模型后直接发消息。开启工具时，每次回复下方能展开工具调用详情：工具名、入参、返回结果、耗时。"
+
+    /** 输入框占位 */
+    const val TEST_INPUT_HINT = "输入测试消息…"
+
+    /** 发送按钮：请求进行中 */
+    const val TEST_RUNNING = "运行中"
+
+    /** 发送按钮：空闲 */
+    const val TEST_SEND = "发送"
+
+    /** 输入区下方说明：不写记忆、会写审计 */
+    const val TEST_MEMORY_NOTE = "试聊不写 Memory（退出即丢）；每个工具调用会落一条审计，botId 标记为 test_chat，可在日志里筛出。"
+
+    /** 人设弹窗标题 */
+    const val TEST_PERSONA_PICK_TITLE = "选择人设（可空）"
+
+    /** 模型弹窗标题：一个模型都没有 */
+    const val TEST_NO_MODEL_TITLE = "还没有模型"
+
+    /** 模型弹窗：空态说明 */
+    const val TEST_NO_MODEL_HINT = "请先到模型页添加"
+
+    /** 模型弹窗标题 */
+    const val TEST_MODEL_PICK_TITLE = "选择模型（必选）"
+
+    /** 空值占位 */
+    const val TEST_EMPTY_VALUE = "（空）"
+
+    /** 错误气泡里的明细标题 */
+    const val TEST_ERROR_DETAIL_TITLE = "失败详情"
+
+    /** 工具轨迹折叠行，参数为调用次数 */
+    const val TEST_TRACE_COUNT_FMT = "工具调用 %d 次"
+
+    /** 工具耗时合计，参数为毫秒 */
+    const val TEST_TRACE_TOTAL_MS_FMT = "合计 %d ms"
+
+    /** 本轮总耗时，参数为毫秒 */
+    const val TEST_ELAPSED_FMT = "本轮总耗时 %d ms"
+
+    /** 本轮总耗时（含工具调用），参数为毫秒与调用次数 */
+    const val TEST_ELAPSED_WITH_TOOLS_FMT = "本轮总耗时 %d ms（含 %d 次工具调用）"
+
+    /** 工具轨迹：入参标题 */
+    const val TEST_TRACE_ARGS = "入参"
+
+    /** 工具轨迹：成功时的结果标题 */
+    const val TEST_TRACE_RESULT_OK = "返回结果"
+
+    /** 工具轨迹：失败时的结果标题 */
+    const val TEST_TRACE_RESULT_FAIL = "失败原因"
 }

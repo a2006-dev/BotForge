@@ -37,11 +37,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.plugin.BfpackImporter
+import com.ajx.botforge.plugin.PackageCommandBridge
 import com.ajx.botforge.plugin.PluginConfigField
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.plugin.PluginRunner
+import com.ajx.botforge.pkg.PackageParam
 import com.ajx.botforge.pkg.PermissionTag
 import com.ajx.botforge.ui.components.EmptyState
+import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.InfoRow
 import com.ajx.botforge.ui.components.LoadingState
 import com.ajx.botforge.ui.components.PageTopBar
@@ -56,6 +59,7 @@ import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SnackBar
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.InputShape
 import com.ajx.botforge.ui.theme.LineHeight
@@ -137,8 +141,8 @@ fun ExtensionDetailScreen(
         // 否则会出现「标题为空 + 副标题为空」的秃顶栏。
         val shown = detail
         PageTopBar(
-            title = shown?.name ?: "扩展详情",
-            subtitle = if (shown != null) "v" + shown.version else null,
+            title = shown?.name ?: Txt.EXT_DETAIL_FALLBACK_TITLE,
+            subtitle = if (shown != null) Txt.EXT_DETAIL_VERSION_PREFIX + shown.version else null,
             onBack = onBack
         )
 
@@ -160,24 +164,23 @@ fun ExtensionDetailScreen(
 
             if (loading) {
                 // 首帧一定在读插件目录，先给加载态，避免闪一个「插件不存在」再跳成详情。
-                LoadingState(message = "正在读取插件清单…")
+                LoadingState(message = Txt.EXT_DETAIL_LOADING)
             } else if (uninstalled) {
                 // 目录已删，原详情里的指令与配置都成了过去式，
                 // 继续显示会让用户以为包还在。整页换成终态，返回由用户自己点。
                 EmptyState(
-                    title = "已卸载",
-                    description = "「" + pluginId + "」的插件目录与本机配置项已删除。",
-                    icon = "✓",
+                    title = Txt.EXT_DETAIL_UNINSTALLED_TITLE,
+                    description = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALLED_DESC_FMT, pluginId),
+                    icon = Txt.EXT_DETAIL_UNINSTALLED_ICON,
                     action = {
-                        SecondaryButton(text = "返回扩展列表", onClick = onBack)
+                        SecondaryButton(text = Txt.EXT_DETAIL_BACK_TO_LIST, onClick = onBack)
                     }
                 )
             } else if (shown == null) {
                 EmptyState(
-                    title = "插件不存在",
-                    description = "没有找到 id 为「" + pluginId + "」的插件。" +
-                        "它可能已被删除，或 plugin.json 格式有误导致加载时被跳过。",
-                    icon = "⚙"
+                    title = Txt.EXT_DETAIL_NOT_FOUND_TITLE,
+                    description = String.format(Locale.US, Txt.EXT_DETAIL_NOT_FOUND_DESC_FMT, pluginId),
+                    icon = Txt.EXT_DETAIL_NOT_FOUND_ICON
                 )
             } else {
                 BasicInfoCard(detail = shown)
@@ -188,6 +191,15 @@ fun ExtensionDetailScreen(
                 if (readme != null) ReadmeSection(readme = readme)
 
                 CommandSection(commands = shown.commands)
+
+                // 面板动作紧跟在指令之后：两者都是「这个包会做什么」。
+                // 指令要隔着 QQ 才能触发，面板动作在本页直接能点，
+                // 所以按「先讲清、再能点」的顺序排。空列表时整段不渲染。
+                UiActionSection(
+                    pluginId = shown.id,
+                    actions = shown.uiActions,
+                    perms = shown.permissions
+                )
 
                 // 权限紧跟在「它会做什么」之后：读完指令自然会问「它能碰到什么」。
                 // 没声明权限的包不渲染这一块。
@@ -202,7 +214,7 @@ fun ExtensionDetailScreen(
 
                 // 卸载是破坏性操作，单独放在页面最底部、与只读信息隔开。
                 // 不做成右上角图标：那个位置容易被误触，而删包不可撤销。
-                SectionHeader(text = "危险操作")
+                SectionHeader(text = Txt.EXT_DETAIL_SECTION_DANGER)
                 RowGroup {
                     Row(
                         modifier = Modifier
@@ -212,15 +224,15 @@ fun ExtensionDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "卸载这个扩展", color = c.danger, fontSize = FontSize.body)
+                            Text(text = Txt.EXT_DETAIL_UNINSTALL_TITLE, color = c.danger, fontSize = FontSize.body)
                             Text(
-                                text = "删除插件目录及其全部配置项。不可撤销。",
+                                text = Txt.EXT_DETAIL_UNINSTALL_DESC,
                                 color = c.textLow,
                                 fontSize = FontSize.caption
                             )
                         }
                         Text(
-                            text = if (busy) "处理中" else "卸载",
+                            text = if (busy) Txt.EXT_DETAIL_UNINSTALLING else Txt.EXT_DETAIL_UNINSTALL_ACTION,
                             color = if (busy) c.textLow else c.danger,
                             fontSize = FontSize.caption
                         )
@@ -248,7 +260,7 @@ fun ExtensionDetailScreen(
                             withContext(Dispatchers.IO) {
                                 val root = PluginRegistry.rootDir()
                                 if (root == null) {
-                                    reason = "插件目录不可用。"
+                                    reason = Txt.EXT_DETAIL_UNINSTALL_NO_DIR
                                 } else {
                                     // 包可能被 migrateLegacyLayout 搬到 packages/ 下了，
                                     // 两处都试：先根目录，再 packages/。直接拼 manifest.dir 不行，
@@ -264,7 +276,7 @@ fun ExtensionDetailScreen(
                                 }
                             }
                         } catch (e: Exception) {
-                            reason = "卸载失败：" + (e.message ?: e.javaClass.simpleName)
+                            reason = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALL_FAILED_FMT, e.message ?: e.javaClass.simpleName)
                         }
                         busy = false
                         // 先取成 val：reason 被内层 lambda 改写，直接读会丢掉非空判断。
@@ -300,14 +312,14 @@ fun ExtensionDetailScreen(
  */
 private fun uninstallSpec(detail: ExtDetail): RiskConfirmSpec {
     val facts = ArrayList<String>()
-    facts.add("目录 " + detail.dirPath)
-    facts.add("指令 " + detail.commands.size + " 条将一并失效")
-    facts.add("本机保存的 " + detail.config.size + " 项配置（含 Token）会被清空")
-    facts.add("重装后需要重新填写配置与授权")
+    facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_DIR_FMT, detail.dirPath))
+    facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_CMD_COUNT_FMT, detail.commands.size))
+    facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_CFG_COUNT_FMT, detail.config.size))
+    facts.add(Txt.EXT_DETAIL_FACT_REINSTALL)
     return RiskConfirmSpec(
         level = RiskLevel.L3,
-        action = "卸载扩展 " + detail.id,
-        consequence = "删除 " + detail.dirPath + " 及其全部配置项，不可撤销。",
+        action = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALL_ACTION_FMT, detail.id),
+        consequence = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALL_CONSEQUENCE_FMT, detail.dirPath),
         confirmWord = detail.id,
         facts = facts
     )
@@ -316,32 +328,32 @@ private fun uninstallSpec(detail: ExtDetail): RiskConfirmSpec {
 /** 基本信息卡：清单里除指令之外的每一项，按 plugin.json 的顺序陈述。 */
 @Composable
 private fun BasicInfoCard(detail: ExtDetail) {
-    SectionHeader(text = "基本信息")
+    SectionHeader(text = Txt.BOTEDIT_SECTION_BASIC)
 
     // 键值行交给 [InfoRow]，外层用 RowGroup 画分组底与行间细线。
     // InfoRow 自身没有横向内边距（它默认被放在有内边距的容器里），
     // 所以这里补一层 padding，否则文字会贴到卡片边框上。
     RowGroup {
-        FactRow(label = "标识", value = detail.id, mono = true)
+        FactRow(label = Txt.EXT_DETAIL_LABEL_ID, value = detail.id, mono = true)
         RowDivider()
-        FactRow(label = "版本", value = detail.version)
+        FactRow(label = Txt.EXT_DETAIL_LABEL_VERSION, value = detail.version)
         RowDivider()
-        FactRow(label = "协议", value = "v" + detail.api)
+        FactRow(label = Txt.EXT_DETAIL_LABEL_API, value = Txt.EXT_DETAIL_VERSION_PREFIX + detail.api)
         RowDivider()
-        FactRow(label = "作者", value = detail.author.ifBlank { "（未填写）" })
+        FactRow(label = Txt.PLUGIN_AUTHOR, value = detail.author.ifBlank { Txt.EXT_DETAIL_EMPTY_VALUE })
         RowDivider()
-        FactRow(label = "许可证", value = detail.license.ifBlank { "未声明" })
+        FactRow(label = Txt.EXT_DETAIL_LABEL_LICENSE, value = detail.license.ifBlank { Txt.EXT_DETAIL_UNDECLARED })
         RowDivider()
         // 主页只显示字符串，不做成可点链接：点开外链要拿 Intent 与 Activity
         // 上下文，那是系统交互层的职责，本页只负责把清单里的事实摊开。
         // 需要访问时用户能从这里读到完整地址自己复制。
-        FactRow(label = "主页", value = detail.homepage.ifBlank { "未声明" }, mono = true)
+        FactRow(label = Txt.EXT_DETAIL_LABEL_HOMEPAGE, value = detail.homepage.ifBlank { Txt.EXT_DETAIL_UNDECLARED }, mono = true)
         RowDivider()
-        FactRow(label = "说明", value = detail.description.ifBlank { "（未填写）" })
+        FactRow(label = Txt.EXT_DETAIL_LABEL_DESC, value = detail.description.ifBlank { Txt.EXT_DETAIL_EMPTY_VALUE })
         RowDivider()
         // 路径用等宽字体并允许换行：用户经常要拿它去文件管理器里找目录，
         // 截断或改字距都会让对照变困难。
-        FactRow(label = "目录", value = detail.dirPath, mono = true)
+        FactRow(label = Txt.EXT_DETAIL_LABEL_DIR, value = detail.dirPath, mono = true)
     }
 }
 
@@ -376,7 +388,7 @@ private fun FactRow(label: String, value: String, mono: Boolean = false) {
 private fun ReadmeSection(readme: String) {
     val c = botColors
 
-    SectionHeader(text = "说明")
+    SectionHeader(text = Txt.EXT_DETAIL_LABEL_DESC)
     RowGroup {
         Text(
             text = readme,
@@ -410,7 +422,7 @@ private fun PermissionSection(perms: List<ExtPerm>) {
     if (perms.isNotEmpty()) {
         val c = botColors
 
-        SectionHeader(text = "权限声明")
+        SectionHeader(text = Txt.EXT_DETAIL_SECTION_PERMS)
         RowGroup {
             // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
             for (index in perms.indices) {
@@ -419,8 +431,7 @@ private fun PermissionSection(perms: List<ExtPerm>) {
             }
         }
         Text(
-            text = "权限是包作者声明的，用来帮你判断该不该装；" +
-                "当前版本不按声明拦截运行时行为。",
+            text = Txt.EXT_DETAIL_PERMS_NOTE,
             modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.sm),
             color = c.textLow,
             fontSize = FontSize.caption,
@@ -443,10 +454,10 @@ private fun PermissionRow(perm: ExtPerm) {
 
     // 风险 0-1 低、2 中、3 高；tag 为空时单独一档「未知」。
     val (toneColor, toneText) = when {
-        tag == null -> c.danger to "未知权限"
-        tag.risk >= 3 -> c.danger to "高风险"
-        tag.risk == 2 -> c.warning to "中风险"
-        else -> c.textLow to "低风险"
+        tag == null -> c.danger to Txt.EXT_DETAIL_RISK_UNKNOWN
+        tag.risk >= 3 -> c.danger to Txt.TOOL_RISKY
+        tag.risk == 2 -> c.warning to Txt.EXT_DETAIL_RISK_MEDIUM
+        else -> c.textLow to Txt.EXT_DETAIL_RISK_LOW
     }
 
     Row(
@@ -466,7 +477,7 @@ private fun PermissionRow(perm: ExtPerm) {
             if (tag == null) {
                 Spacer(Modifier.height(Spacing.xxs))
                 Text(
-                    text = "原始声明 " + perm.raw,
+                    text = String.format(Locale.US, Txt.EXT_DETAIL_PERM_RAW_FMT, perm.raw),
                     color = c.textLow,
                     fontSize = FontSize.caption,
                     fontFamily = FontFamily.Monospace
@@ -506,12 +517,12 @@ private fun PermissionRiskBadge(text: String, color: Color) {
  */
 private fun permissionLabel(tag: PermissionTag): String {
     return when (tag) {
-        PermissionTag.NETWORK -> "联网"
-        PermissionTag.STORAGE_READ -> "读存储"
-        PermissionTag.STORAGE_WRITE -> "写存储"
+        PermissionTag.NETWORK -> Txt.EXT_DETAIL_PERM_NETWORK
+        PermissionTag.STORAGE_READ -> Txt.EXT_DETAIL_PERM_STORAGE_READ
+        PermissionTag.STORAGE_WRITE -> Txt.EXT_DETAIL_PERM_STORAGE_WRITE
         PermissionTag.SHIZUKU -> "Shizuku"
-        PermissionTag.LINUX_ROOT_CMD -> "容器 root 命令"
-        PermissionTag.SENSITIVE_DATA -> "敏感数据"
+        PermissionTag.LINUX_ROOT_CMD -> Txt.EXT_DETAIL_PERM_LINUX_ROOT
+        PermissionTag.SENSITIVE_DATA -> Txt.EXT_DETAIL_PERM_SENSITIVE
     }
 }
 
@@ -565,9 +576,9 @@ private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
     // 用 if 包住而不是提前 return：与本页其它区块（ConfigSection /
     // PermissionSection）保持一致，调用点不必知道这里有没有内容。
     if (commands.isNotEmpty()) {
-        SectionHeader(text = "试运行")
+        SectionHeader(text = Txt.EXT_DETAIL_SECTION_TRYRUN)
         Text(
-            text = "在 App 里真实执行一次脚本（与 QQ 收到指令走同一条路径），参数为空。",
+            text = Txt.EXT_DETAIL_TRYRUN_NOTE,
             modifier = Modifier.padding(horizontal = Spacing.xs),
             color = c.textMid,
             fontSize = FontSize.small,
@@ -599,15 +610,14 @@ private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
             // state——组合期写 state 会触发额外的重组，而这不是需要自愈的情形。
             if (cmd != null) {
                 val facts = ArrayList<String>()
-                facts.add("脚本 " + cmd.entry + "（相对插件目录）")
-                facts.add("超时 " + cmd.timeout + " 秒，超时后强制终止")
-                facts.add("参数为空，脚本收到 BF_ARGS=\"\"")
+                facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_SCRIPT_FMT, cmd.entry))
+                facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_TIMEOUT_FMT, cmd.timeout))
+                facts.add(Txt.EXT_DETAIL_FACT_EMPTY_ARGS)
                 RiskConfirmSheet(
                     spec = RiskConfirmSpec(
                         level = RiskLevel.L1,
-                        action = "试运行 /" + cmd.command,
-                        consequence = "会以 App 自身权限真实执行插件脚本，" +
-                            "参数为空，无法中途取消。",
+                        action = String.format(Locale.US, Txt.EXT_DETAIL_TRYRUN_ACTION_FMT, cmd.command),
+                        consequence = Txt.EXT_DETAIL_TRYRUN_CONSEQUENCE,
                         facts = facts
                     ),
                     onConfirm = {
@@ -633,7 +643,7 @@ private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
                             runningCmd = null
                             val res = outcome ?: PluginRunner.Result(
                                 false,
-                                "插件未加载或指令已不存在，无法执行。"
+                                Txt.EXT_DETAIL_TRYRUN_UNAVAILABLE
                             )
                             tryResult = cmd.command to res
                         }
@@ -688,9 +698,9 @@ private fun TryRunRow(
             if (running) {
                 // 运行中：文案换成状态，按钮本身也置灰，避免「再点一下能取消」
                 // 的误解——它取消不了。
-                Text(text = "运行中…", color = c.textLow, fontSize = FontSize.caption)
+                Text(text = Txt.EXT_DETAIL_TRYRUN_RUNNING, color = c.textLow, fontSize = FontSize.caption)
             } else {
-                SmallButton(text = "运行", enabled = enabled, onClick = onRun)
+                SmallButton(text = Txt.EXT_DETAIL_TRYRUN_RUN, enabled = enabled, onClick = onRun)
             }
         }
 
@@ -709,14 +719,342 @@ private fun TryRunRow(
     }
 }
 
+/**
+ * 面板动作：v2 `manifest.json` 的 `ui_actions`，在本页直接执行。
+ *
+ * ## 为什么它能真执行了
+ *
+ * 走 [PluginRunner.runUiAction]，与试运行、与 QQ 指令共用同一套分流：声明
+ * proot 的包进容器，其余拉 `/system/bin/sh`，工作目录、`BF_CFG_*` 注入、
+ * 超时钳制、输出截断、失败文案全在一个地方。这条路径以前不存在，`ui_actions`
+ * 只在导入预览与列表页被数了一遍个数。
+ *
+ * ## 参数怎么进脚本
+ *
+ * 每个字段注入成 `BF_PARAM_<name>`，与 v1 `tools/ToolPackage.run` 的注入名
+ * 一字不差——v1 `tool.json` 迁移出来的正是这样一条面板动作，换一套名字等于
+ * 让老脚本在迁移后全部读不到参数。注入点集中在 [PluginRunner.envPairs]，
+ * 与指令的 `BF_ARGS`、配置的 `BF_CFG_*` 并列。
+ *
+ * ## 为什么要先确认
+ *
+ * 与试运行同一个风险等级：点了就真的以 App 自身权限执行包作者的脚本。
+ * 用 L1（可撤销）而不是 L3：它不改插件目录、不改配置，最坏情况是脚本自己
+ * 干了什么。确认面板里带入口、超时与本次参数个数——脚本内容用户看不到，
+ * 这三项是他唯一能核对的。
+ *
+ * ## 必填项在点击前拦
+ *
+ * 空着必填项就让脚本跑，脚本里只有 `$BF_PARAM_x` 为空，作者没法区分
+ * 「用户没填」和「用户想留空」。这里直接不出确认面板，只给出字段名。
+ */
+@Composable
+private fun UiActionSection(pluginId: String, actions: List<ExtUiAction>, perms: List<ExtPerm>) {
+    if (actions.isEmpty()) return
+
+    val c = botColors
+    val scope = rememberCoroutineScope()
+    // runtime=proot 的动作要靠 Context 起容器，与试运行同一份取法。
+    val appCtx = LocalContext.current.applicationContext
+
+    // 一次只跑一个：两条动作同时跑会让输出混在一起，也容易撞同一个临时文件。
+    var runningId by remember { mutableStateOf<String?>(null) }
+    // key 是动作 id，只保留最近一次结果，不堆历史。
+    var result by remember { mutableStateOf<Pair<String, PluginRunner.Result>?>(null) }
+    var pending by remember { mutableStateOf<PendingUiRun?>(null) }
+    // 必填项没填：这条提示贴着列表显示，不进顶部 SnackBar——页顶那条
+// 已经被卸载结果占用，两处提示同屏会互相盖住。
+    var invalid by remember { mutableStateOf<String?>(null) }
+
+    SectionHeader(text = Txt.EXT_DETAIL_SECTION_UI)
+    Text(
+        text = Txt.EXT_DETAIL_UI_NOTE,
+        modifier = Modifier.padding(horizontal = Spacing.xs),
+        color = c.textMid,
+        fontSize = FontSize.small,
+        lineHeight = LineHeight.normal
+    )
+
+    // 高危权限提示：面板动作是一个「点一下就跑脚本」的按钮，包声明了
+    // 写存储 / Shizuku / 容器 root / 敏感数据时，用户在执行前就该看到。
+    // 不在列表页重复，那里已经有权限徽标。
+    val highRisk = perms.any { it.tag == null || (it.tag?.risk ?: 0) >= 2 }
+    if (highRisk) {
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = Txt.EXT_DETAIL_UI_RISK_NOTE,
+            modifier = Modifier.padding(horizontal = Spacing.xs),
+            color = c.warning,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+    }
+
+    Spacer(Modifier.height(Spacing.xs))
+    Text(
+        text = String.format(Locale.US, Txt.EXT_DETAIL_UI_COUNT_FMT, actions.size),
+        modifier = Modifier.padding(horizontal = Spacing.xs),
+        color = c.textLow,
+        fontSize = FontSize.caption
+    )
+    Spacer(Modifier.height(Spacing.sm))
+
+    // 必填提示放在列表上方：用户点了执行才出现，位置离按钮近才好读。
+    val invalidText = invalid
+    if (invalidText != null) {
+        SnackBar(message = invalidText, tone = StatusTone.Warning)
+        Spacer(Modifier.height(Spacing.sm))
+    }
+
+    RowGroup {
+        // 用 for 而不是集合的迭代函数：循环体里直接调 Composable。
+        for (index in actions.indices) {
+            if (index > 0) RowDivider()
+            val action = actions[index]
+            UiActionRow(
+                action = action,
+                running = runningId == action.id,
+                enabled = runningId == null,
+                result = if (result?.first == action.id) result?.second else null,
+                onRun = { values ->
+                    // 必填校验在这里做：UiActionRow 只负责收集值，
+                    // 规则与「要不要弹确认」都放在这一层，行里不必知道。
+                    val missing = action.params.firstOrNull { p ->
+                        p.required && values[p.name].orEmpty().isBlank()
+                    }
+                    if (missing != null) {
+                        invalid = String.format(
+                            Locale.US,
+                            Txt.EXT_DETAIL_UI_REQUIRED_FMT,
+                            missing.label.ifBlank { missing.name }
+                        )
+                    } else {
+                        invalid = null
+                        pending = PendingUiRun(action.id, values)
+                    }
+                }
+            )
+        }
+    }
+
+    // 确认面板：参数快照与动作 id 一起带走——面板停留期间用户仍可改表单，
+    // 取快照才不会「确认的是 A 参数、执行的是 B 参数」。
+    val target = pending
+    if (target != null) {
+        val action = actions.firstOrNull { it.id == target.actionId }
+        if (action != null) {
+            val facts = ArrayList<String>()
+            facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_SCRIPT_FMT, action.entry))
+            facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_TIMEOUT_FMT, action.timeoutSec))
+            facts.add(String.format(Locale.US, Txt.EXT_DETAIL_FACT_PARAM_COUNT_FMT, target.values.size))
+            RiskConfirmSheet(
+                spec = RiskConfirmSpec(
+                    level = RiskLevel.L1,
+                    action = String.format(Locale.US, Txt.EXT_DETAIL_UI_ACTION_FMT, action.label),
+                    consequence = Txt.EXT_DETAIL_UI_CONSEQUENCE,
+                    facts = facts
+                ),
+                onConfirm = {
+                    pending = null
+                    runningId = action.id
+                    result = null
+                    scope.launch {
+                        // 反查 spec 与动作对象放 IO：PluginRegistry 首次调用会扫盘。
+                        // 一并取执行归属，runtime 用 hostFor 从 spec 带过来，
+                        // 与 commands 同一个来源，不会出现两份 runtime。
+                        val outcome = withContext(Dispatchers.IO) {
+                            val spec = PluginRegistry.specOf(pluginId)
+                            val real = spec?.uiActions?.firstOrNull { it.id == action.id }
+                            if (spec == null || real == null) {
+                                null
+                            } else {
+                                PluginRunner.runUiAction(
+                                    host = PackageCommandBridge.hostFor(spec),
+                                    action = real,
+                                    values = target.values,
+                                    context = appCtx
+                                )
+                            }
+                        }
+                        runningId = null
+                        result = action.id to (outcome ?: PluginRunner.Result(
+                            false,
+                            Txt.EXT_DETAIL_UI_UNAVAILABLE
+                        ))
+                    }
+                },
+                onDismiss = { pending = null }
+            )
+        }
+    }
+}
+
+/** 待执行的面板动作：id + 点击那一刻的参数快照。 */
+private data class PendingUiRun(val actionId: String, val values: Map<String, String>)
+
+/**
+ * 一条面板动作：标题 + 说明 + 参数表单 + 执行按钮，结果铺在行下方。
+ *
+ * 参数值与执行状态都留在行内：不同动作的字段同名是常态（两个动作都要
+ * `text`），提到区块层就得按动作 id 再嵌一层 map，反而更容易写错。
+ */
+@Composable
+private fun UiActionRow(
+    action: ExtUiAction,
+    running: Boolean,
+    enabled: Boolean,
+    result: PluginRunner.Result?,
+    onRun: (Map<String, String>) -> Unit
+) {
+    val c = botColors
+
+    // 初始值取作者声明的默认值。keyed by 动作 id：切包或刷新详情后不会
+    // 把上一条动作的值带过来。
+    var values by remember(action.id) {
+        mutableStateOf(action.params.associate { it.name to it.default })
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = action.label,
+                    color = c.textHigh,
+                    fontSize = FontSize.body,
+                    fontWeight = FontWeight.Medium
+                )
+                if (action.description.isNotBlank()) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        text = action.description,
+                        color = c.textMid,
+                        fontSize = FontSize.caption,
+                        lineHeight = LineHeight.normal
+                    )
+                }
+            }
+            if (running) {
+                // 运行中不给可点的按钮：这条脚本取消不了，按钮留着只会被反复点。
+                Text(text = Txt.EXT_DETAIL_UI_RUNNING, color = c.textLow, fontSize = FontSize.caption)
+            } else {
+                SmallButton(
+                    text = Txt.EXT_DETAIL_UI_RUN,
+                    enabled = enabled,
+                    onClick = { onRun(values) }
+                )
+            }
+        }
+
+        // 表单与入口信息排在按钮下面：按钮先给出「这一行能做什么」，
+        // 再看要填什么，顺序与用户操作一致。
+        if (action.params.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.sm))
+            for (p in action.params) {
+                val current = values[p.name].orEmpty()
+                when (p.type) {
+                    PackageParam.TYPE_BOOLEAN -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = p.label.ifBlank { p.name },
+                                modifier = Modifier.weight(1f),
+                                color = c.textMid,
+                                fontSize = FontSize.small
+                            )
+                            Switch(
+                                checked = current == "true" || current == "1",
+                                onCheckedChange = { on ->
+                                    values = values + (p.name to if (on) "true" else "false")
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.sm))
+                    }
+                    PackageParam.TYPE_SELECT -> {
+                        // options 为空的 select 是作者写错了；退化成文本框，
+                        // 至少不会变成一个点开什么都没有的死下拉。
+                        if (p.options.isEmpty()) {
+                            ParamField(param = p, value = current) { v ->
+                                values = values + (p.name to v)
+                            }
+                        } else {
+                            Text(
+                                text = p.label.ifBlank { p.name },
+                                color = c.textMid,
+                                fontSize = FontSize.small
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            ConfigSelectRow(
+                                value = current,
+                                options = p.options,
+                                onPick = { picked -> values = values + (p.name to picked) }
+                            )
+                            Spacer(Modifier.height(Spacing.sm))
+                        }
+                    }
+                    else -> ParamField(param = p, value = current) { v ->
+                        values = values + (p.name to v)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = String.format(
+                Locale.US,
+                Txt.EXT_DETAIL_CMD_ENTRY_FMT,
+                action.entry,
+                action.timeoutSec
+            ),
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+
+        if (result != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            // 成功绿、失败红；失败时 output 已带退出码或错误原文（PluginRunner 拼的）。
+            Text(
+                text = result.output,
+                color = if (result.ok) c.success else c.danger,
+                fontSize = FontSize.caption,
+                fontFamily = FontFamily.Monospace,
+                lineHeight = LineHeight.normal
+            )
+        }
+    }
+}
+
+/** 一个面板动作的文本/数字参数。必填标记与提示都照清单原文显示。 */
+@Composable
+private fun ParamField(param: PackageParam, value: String, onChange: (String) -> Unit) {
+    FormField(
+        label = param.label.ifBlank { param.name } + if (param.required) " *" else "",
+        value = value,
+        onValueChange = onChange,
+        placeholder = param.default.ifBlank { param.name },
+        helper = param.hint.ifBlank { null },
+        keyboardType = if (param.type == PackageParam.TYPE_NUMBER) {
+            KeyboardType.Number
+        } else {
+            KeyboardType.Text
+        },
+        modifier = Modifier.padding(bottom = Spacing.sm)
+    )
+}
+
 /** 指令清单：每条指令一张「卡片内小节」，分隔线由外层 RowGroup 统一画。 */
 @Composable
 private fun CommandSection(commands: List<ExtCommand>) {
     val c = botColors
 
-    SectionHeader(text = "指令清单")
+    SectionHeader(text = Txt.EXT_DETAIL_SECTION_COMMANDS)
     Text(
-        text = String.format(Locale.US, "共 %d 条指令", commands.size),
+        text = String.format(Locale.US, Txt.EXT_DETAIL_CMD_COUNT_FMT, commands.size),
         modifier = Modifier.padding(horizontal = Spacing.xs),
         color = c.textMid,
         fontSize = FontSize.small
@@ -756,7 +1094,7 @@ private fun CommandItem(command: ExtCommand) {
             )
             // 需确认放在作用域左边：它是安全相关的标记，应该先被读到。
             if (command.confirm) {
-                StatusBadge(text = "需确认", tone = StatusTone.Warning)
+                StatusBadge(text = Txt.CAP_PERM_ASK, tone = StatusTone.Warning)
                 Spacer(Modifier.width(Spacing.xs))
             }
             StatusBadge(text = command.scopeText, tone = StatusTone.Info)
@@ -776,7 +1114,7 @@ private fun CommandItem(command: ExtCommand) {
         Text(
             text = String.format(
                 Locale.US,
-                "入口 %s · 超时 %ds",
+                Txt.EXT_DETAIL_CMD_ENTRY_FMT,
                 command.entry,
                 command.timeout
             ),
@@ -811,9 +1149,9 @@ private fun ConfigSection(pluginId: String, fields: List<ExtConfigField>) {
     if (fields.isNotEmpty()) {
         val c = botColors
 
-        SectionHeader(text = "配置项")
+        SectionHeader(text = Txt.EXT_DETAIL_SECTION_CONFIG)
         Text(
-            text = "值存在本机，运行时以 BF_CFG_<name> 环境变量注入脚本；plugin.json 里不存值。",
+            text = Txt.EXT_DETAIL_CONFIG_STORAGE_NOTE,
             modifier = Modifier.padding(horizontal = Spacing.xs),
             color = c.textMid,
             fontSize = FontSize.small,
@@ -862,7 +1200,7 @@ private fun ConfigFieldRow(pluginId: String, field: ExtConfigField) {
                 fontWeight = FontWeight.Medium
             )
             if (field.required) {
-                StatusBadge(text = "必填", tone = StatusTone.Warning)
+                StatusBadge(text = Txt.HINT_REQUIRED, tone = StatusTone.Warning)
             }
         }
 
@@ -1017,7 +1355,7 @@ private fun ConfigSelectRow(
                 .padding(horizontal = Spacing.md, vertical = Spacing.md)
         ) {
             Text(
-                text = value.ifBlank { "（未选择）" },
+                text = value.ifBlank { Txt.EXT_DETAIL_CONFIG_SELECT_EMPTY },
                 color = if (value.isBlank()) c.textLow else c.textHigh,
                 fontSize = FontSize.body
             )
@@ -1054,6 +1392,76 @@ private fun ConfigSelectRow(
  * 界面拿着旧对象只会读到过期事实。
  */
 private fun loadDetail(pluginId: String): ExtDetail? {
+    // v2 包与 v1 插件是两套清单：v2 的声明只存在于 PackageSpec（不进 all()），
+    // 只查 all() 会让带面板动作的 v2 包在详情页显示成「插件不存在」。
+    val spec = PluginRegistry.specOf(pluginId)
+    if (spec != null) {
+        val commands = ArrayList<ExtCommand>(spec.commands.size)
+        for (cmd in spec.commands) {
+            commands.add(
+                ExtCommand(
+                    command = cmd.command,
+                    description = cmd.description,
+                    entry = cmd.entry,
+                    timeout = cmd.timeoutSec,
+                    scopeText = scopeText(cmd.scope),
+                    confirm = cmd.confirm
+                )
+            )
+        }
+
+        val actions = ArrayList<ExtUiAction>(spec.uiActions.size)
+        for (a in spec.uiActions) {
+            actions.add(
+                ExtUiAction(
+                    id = a.id,
+                    label = a.label.ifBlank { a.id },
+                    description = a.description,
+                    entry = a.entry,
+                    timeoutSec = a.timeoutSec,
+                    params = a.params
+                )
+            )
+        }
+
+        val config = ArrayList<ExtConfigField>(spec.config.size)
+        for (f in spec.config) {
+            config.add(
+                ExtConfigField(
+                    name = f.name,
+                    label = f.label,
+                    type = f.type,
+                    default = f.default,
+                    required = f.required,
+                    hint = f.hint,
+                    options = f.options
+                )
+            )
+        }
+
+        val perms = ArrayList<ExtPerm>(spec.permissions.size)
+        for (d in spec.permissions) {
+            perms.add(ExtPerm(raw = d.tag.tag, tag = d.tag, reason = d.reason))
+        }
+
+        return ExtDetail(
+            id = spec.id,
+            name = spec.name.ifBlank { spec.id },
+            version = spec.version,
+            api = spec.api,
+            author = spec.author,
+            description = spec.description,
+            license = spec.license,
+            homepage = spec.homepage,
+            dirPath = spec.dir.absolutePath,
+            readme = readReadme(spec.dir),
+            commands = commands,
+            uiActions = actions,
+            config = config,
+            permissions = perms
+        )
+    }
+
     val manifest = PluginRegistry.all().firstOrNull { it.id == pluginId } ?: return null
 
     val commands = ArrayList<ExtCommand>(manifest.commands.size)
@@ -1104,6 +1512,7 @@ private fun loadDetail(pluginId: String): ExtDetail? {
         dirPath = manifest.dir.absolutePath,
         readme = readReadme(manifest.dir),
         commands = commands,
+        uiActions = emptyList(),
         config = config,
         permissions = perms
     )
@@ -1131,7 +1540,7 @@ private fun readReadme(dir: File): String? {
             when {
                 text.isBlank() -> null
                 text.length > README_MAX_CHARS ->
-                    text.take(README_MAX_CHARS) + "\n\n（已截断，完整内容见包目录）"
+                    text.take(README_MAX_CHARS) + Txt.EXT_DETAIL_README_TRUNCATED
                 else -> text
             }
         } catch (e: Exception) {
@@ -1151,10 +1560,10 @@ private fun scopeText(scope: List<String>): String {
     val c2c = scope.contains("c2c")
     val group = scope.contains("group")
     return when {
-        c2c && group -> "私聊 + 群聊"
-        group -> "仅群聊"
-        c2c -> "仅私聊"
-        else -> "未声明"
+        c2c && group -> Txt.EXT_DETAIL_SCOPE_BOTH
+        group -> Txt.EXT_DETAIL_SCOPE_GROUP
+        c2c -> Txt.EXT_DETAIL_SCOPE_C2C
+        else -> Txt.EXT_DETAIL_UNDECLARED
     }
 }
 
@@ -1166,6 +1575,21 @@ private data class ExtCommand(
     val timeout: Int,
     val scopeText: String,
     val confirm: Boolean
+)
+
+/**
+ * 一个面板动作的显示快照。
+ *
+ * [params] 直接带 [PackageParam]（而不是再抄一份字段）：它已经在 pkg 层，
+ * 且只被表单渲染读，多一层映射只会多一处能写错的地方。
+ */
+private data class ExtUiAction(
+    val id: String,
+    val label: String,
+    val description: String,
+    val entry: String,
+    val timeoutSec: Int,
+    val params: List<PackageParam>
 )
 
 /** 一个配置字段的显示快照。字段名对齐 plugin/PluginManifest.kt 的 PluginConfigField。 */
@@ -1207,36 +1631,8 @@ private data class ExtDetail(
     /** README.md 正文（已截断），null 表示包里没有 README */
     val readme: String?,
     val commands: List<ExtCommand>,
+    /** v2 的 ui_actions；v1 插件恒为空列表 */
+    val uiActions: List<ExtUiAction>,
     val config: List<ExtConfigField>,
     val permissions: List<ExtPerm>
 )
-
-// TXT_NEEDED_BEGIN
-// EXT_DETAIL_FALLBACK_TITLE = "扩展详情"
-// EXT_DETAIL_VERSION_PREFIX = "v"
-// EXT_DETAIL_LOADING = "正在读取插件清单…"
-// EXT_DETAIL_NOT_FOUND_TITLE = "插件不存在"
-// EXT_DETAIL_NOT_FOUND_DESC_FMT = "没有找到 id 为「%s」的插件。它可能已被删除，或 plugin.json 格式有误导致加载时被跳过。"
-// EXT_DETAIL_NOT_FOUND_ICON = "⚙"
-// EXT_DETAIL_SECTION_BASIC = "基本信息"
-// EXT_DETAIL_LABEL_ID = "标识"
-// EXT_DETAIL_LABEL_VERSION = "版本"
-// EXT_DETAIL_LABEL_API = "协议"
-// EXT_DETAIL_LABEL_AUTHOR = "作者"
-// EXT_DETAIL_LABEL_DESC = "说明"
-// EXT_DETAIL_LABEL_DIR = "目录"
-// EXT_DETAIL_EMPTY_VALUE = "（未填写）"
-// EXT_DETAIL_SECTION_COMMANDS = "指令清单"
-// EXT_DETAIL_CMD_COUNT_FMT = "共 %d 条指令"
-// EXT_DETAIL_CMD_CONFIRM = "需确认"
-// EXT_DETAIL_CMD_ENTRY_FMT = "入口 %s · 超时 %ds"
-// EXT_DETAIL_SCOPE_BOTH = "私聊 + 群聊"
-// EXT_DETAIL_SCOPE_GROUP = "仅群聊"
-// EXT_DETAIL_SCOPE_C2C = "仅私聊"
-// EXT_DETAIL_SCOPE_UNKNOWN = "未声明"
-// EXT_DETAIL_SECTION_CONFIG = "配置项"
-// EXT_DETAIL_CONFIG_STORAGE_NOTE = "值存在本机，运行时以 BF_CFG_<name> 环境变量注入脚本；plugin.json 里不存值。"
-// EXT_DETAIL_CONFIG_REQUIRED = "必填"
-// EXT_DETAIL_CONFIG_ENV_PREFIX = "BF_CFG_"
-// EXT_DETAIL_CONFIG_SELECT_EMPTY = "（未选择）"
-// TXT_NEEDED_END

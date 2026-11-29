@@ -50,11 +50,13 @@ import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
 import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,7 +164,7 @@ private class RecordingTool(
         val result = try {
             delegate.run(args)
         } catch (e: Throwable) {
-            ToolResult.fail("${e.javaClass.simpleName}: ${e.message ?: "无详情"}")
+            ToolResult.fail("${e.javaClass.simpleName}: ${e.message ?: Txt.TEST_NO_DETAIL}")
         }
         sink.record(name, argsJson, result, System.currentTimeMillis() - started)
         return result
@@ -171,12 +173,12 @@ private class RecordingTool(
 
 /** 判断这次到底是「真的执行了」「被 ASK 拦了」还是「执行了但失败」。 */
 private fun noteOf(result: ToolResult): String {
-    if (result.success) return "真实执行成功"
+    if (result.success) return Txt.TEST_NOTE_OK
     val content = result.content
     if (content.contains("确认码") || content.contains("需要用户确认")) {
-        return "未执行：ASK 权限未授权"
+        return Txt.TEST_NOTE_ASK_BLOCKED
     }
-    return "真实执行失败"
+    return Txt.TEST_NOTE_FAILED
 }
 
 /** 入参里这些关键词对应的值一律打码，避免密钥出现在截图里。 */
@@ -207,7 +209,7 @@ private fun redactObject(obj: JSONObject) {
                 // 变量名不用 it，避免与下面 any{} 的隐式 it 混淆。
                 val lowerKey = key.lowercase()
                 val sensitive = SENSITIVE_KEYS.any { word -> lowerKey.contains(word) }
-                if (sensitive) obj.put(key, "***已脱敏***")
+                if (sensitive) obj.put(key, Txt.TEST_ARGS_REDACTED)
             }
         }
     }
@@ -326,7 +328,7 @@ fun TestChatScreen(onBack: () -> Unit) {
         if (text.isEmpty() || running) return
         val model = selectedModel
         if (model == null) {
-            push(ChatTurn(role = "ai", text = "还没有可用的模型配置，请先到「模型」页添加一个。", isError = true))
+            push(ChatTurn(role = "ai", text = Txt.TEST_NO_MODEL_CONFIG, isError = true))
             return
         }
         val persona = selectedPersona
@@ -364,7 +366,7 @@ fun TestChatScreen(onBack: () -> Unit) {
                 } catch (e: Throwable) {
                     SendOutcome(
                         null, 0L, sink.drain(),
-                        "${e.javaClass.simpleName}: ${e.message ?: "无详情"}"
+                        "${e.javaClass.simpleName}: ${e.message ?: Txt.TEST_NO_DETAIL}"
                     )
                 }
             }
@@ -374,7 +376,7 @@ fun TestChatScreen(onBack: () -> Unit) {
                 push(
                     ChatTurn(
                         role = "ai",
-                        text = "调用抛出异常，未拿到回复。",
+                        text = Txt.TEST_THROWN,
                         isError = true,
                         traces = outcome.traces,
                         errorDetail = outcome.thrown
@@ -388,18 +390,18 @@ fun TestChatScreen(onBack: () -> Unit) {
                 push(
                     ChatTurn(
                         role = "ai",
-                        text = "模型没有返回内容（请求失败）。",
+                        text = Txt.TEST_NO_REPLY,
                         isError = true,
                         traces = outcome.traces,
                         elapsedMs = outcome.elapsedMs,
                         errorDetail = lastHttpProblem(logMark)
-                            ?: "没有拿到 HTTP 状态，请到「日志」页看 Agent 标签下的记录。"
+                            ?: Txt.TEST_NO_HTTP_STATUS
                     )
                 )
                 return@launch
             }
 
-            val answerText = reply.text.ifEmpty { "（本轮模型只做了工具调用，没有给正文）" }
+            val answerText = reply.text.ifEmpty { Txt.TEST_TOOLCALL_ONLY_BODY }
             history.add(AiEngine.Msg("user", text))
             history.add(AiEngine.Msg("assistant", answerText))
             while (history.size > 40) history.removeAt(0)
@@ -421,12 +423,12 @@ fun TestChatScreen(onBack: () -> Unit) {
             .background(c.bg1)
     ) {
         PageTopBar(
-            title = "试聊",
-            subtitle = "临时会话 · 不写记忆",
+            title = Txt.SET_ACTION_TESTCHAT,
+            subtitle = Txt.TEST_SUBTITLE,
             onBack = onBack,
             actions = {
                 SmallButton(
-                    text = "清空",
+                    text = Txt.CLEAR,
                     enabled = !running,
                     onClick = {
                         turns = emptyList()
@@ -445,17 +447,17 @@ fun TestChatScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             SmallButton(
-                text = selectedPersona?.name ?: "不用人设",
+                text = selectedPersona?.name ?: Txt.TEST_PERSONA_NONE,
                 onClick = { showPersonaPick = true }
             )
             SmallButton(
-                text = selectedModel?.name ?: "选模型（必选）",
+                text = selectedModel?.name ?: Txt.TEST_MODEL_PICK_REQUIRED,
                 primary = selectedModel == null,
                 onClick = { showModelPick = true }
             )
             Spacer(Modifier.width(Spacing.xs))
             SmallButton(
-                text = if (toolsArmed) "工具：开(${toolCount})" else "工具：关",
+                text = if (toolsArmed) String.format(Locale.US, Txt.TEST_TOOLS_ON_FMT, toolCount) else Txt.TEST_TOOLS_OFF,
                 primary = toolsArmed,
                 enabled = !running,
                 onClick = {
@@ -465,13 +467,12 @@ fun TestChatScreen(onBack: () -> Unit) {
                     } else if (armPending) {
                         armSpec = RiskConfirmSpec(
                             level = RiskLevel.L2,
-                            action = "开启工具真实执行",
-                            consequence = "开启后模型调用的 run_command 等工具会真实作用于这台设备，" +
-                                "能读写本机文件、执行命令，不是模拟。",
+                            action = Txt.TEST_ARM_ACTION,
+                            consequence = Txt.TEST_ARM_CONSEQUENCE,
                             facts = listOf(
-                                "当前可见工具 " + PackageRegistry.activeTools().size + " 个",
-                                "ASK 档工具会被拦下并返回确认码，不算执行",
-                                "随时可以再点一次关闭"
+                                String.format(Locale.US, Txt.TEST_ARM_FACT_TOOL_COUNT_FMT, PackageRegistry.activeTools().size),
+                                Txt.TEST_ARM_FACT_ASK,
+                                Txt.TEST_ARM_FACT_TOGGLE_OFF
                             )
                         )
                     } else {
@@ -493,7 +494,7 @@ fun TestChatScreen(onBack: () -> Unit) {
             ) {
                 Column {
                     Text(
-                        text = if (toolsArmed) "⚠ 工具会真的执行" else "⚠ 再点一次确认开启工具",
+                        text = if (toolsArmed) Txt.TEST_WARN_ARMED else Txt.TEST_WARN_ARM_PENDING,
                         color = c.danger,
                         fontSize = FontSize.small,
                         fontWeight = FontWeight.SemiBold
@@ -501,11 +502,9 @@ fun TestChatScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(Spacing.xxs))
                     Text(
                         text = if (toolsArmed) {
-                            "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。" +
-                                "当前可见 $toolCount 个工具；ASK 档工具会被拦下并返回确认码，不算执行。"
+                            String.format(Locale.US, Txt.TEST_WARN_ARMED_DESC_FMT, toolCount)
                         } else {
-                            "开启后模型可以执行 run_command 等真实动作，可能改动磁盘内容。" +
-                                "确认要测就再点一次按钮。"
+                            Txt.TEST_WARN_ARM_PENDING_DESC
                         },
                         color = c.textMid,
                         fontSize = FontSize.caption
@@ -518,7 +517,7 @@ fun TestChatScreen(onBack: () -> Unit) {
         // 否则用户会以为是工具没生效。
         if (toolsArmed && selectedModel?.type == "anthropic") {
             Text(
-                text = "当前模型是 anthropic 协议，AgentLoop 对这类模型走纯对话分支，工具不会被执行（这是现有实现，本页不绕过）。",
+                text = Txt.TEST_ANTHROPIC_NOTE,
                 color = c.warning,
                 fontSize = FontSize.caption,
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -529,9 +528,8 @@ fun TestChatScreen(onBack: () -> Unit) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (turns.isEmpty()) {
                 EmptyState(
-                    title = "还没有对话",
-                    description = "选好模型后直接发消息。开启工具时，每次回复下方能展开工具调用详情：" +
-                        "工具名、入参、返回结果、耗时。",
+                    title = Txt.TEST_EMPTY_TITLE,
+                    description = Txt.TEST_EMPTY_DESC,
                     icon = "💬",
                     modifier = Modifier.fillMaxSize()
                 )
@@ -565,14 +563,14 @@ fun TestChatScreen(onBack: () -> Unit) {
                     AppTextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = "输入测试消息…",
+                        placeholder = Txt.TEST_INPUT_HINT,
                         singleLine = false,
                         minHeight = 56.dp
                     )
                 }
                 Spacer(Modifier.width(Spacing.sm))
                 SmallButton(
-                    text = if (running) "运行中" else "发送",
+                    text = if (running) Txt.TEST_RUNNING else Txt.TEST_SEND,
                     primary = true,
                     enabled = !running && input.isNotBlank(),
                     onClick = { send() }
@@ -580,8 +578,7 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = "试聊不写 Memory（退出即丢）；每个工具调用会落一条审计，" +
-                    "botId 标记为 test_chat，可在日志里筛出。",
+                text = Txt.TEST_MEMORY_NOTE,
                 color = c.textLow,
                 fontSize = FontSize.caption
             )
@@ -610,11 +607,13 @@ fun TestChatScreen(onBack: () -> Unit) {
 
     // ---------------- 选择弹窗 ----------------
     if (showPersonaPick) {
-        val options = listOf("不用人设" to "只用通用助手提示词") +
-            personas.map { it.name to "temperature ${it.temperature} · 上限 ${it.maxTokens} tokens" }
+        val options = listOf(Txt.TEST_PERSONA_NONE to Txt.TEST_PERSONA_NONE_DESC) +
+            personas.map {
+                it.name to String.format(Locale.US, Txt.TEST_PERSONA_META_FMT, it.temperature, it.maxTokens)
+            }
         val current = if (selectedPersona == null) 0 else personas.indexOf(selectedPersona) + 1
         PickDialog(
-            title = "选择人设（可空）",
+            title = Txt.TEST_PERSONA_PICK_TITLE,
             options = options,
             selectedIndex = current,
             onPick = { idx ->
@@ -628,8 +627,8 @@ fun TestChatScreen(onBack: () -> Unit) {
     if (showModelPick) {
         if (models.isEmpty()) {
             PickDialog(
-                title = "还没有模型",
-                options = listOf("（空）" to "请先到模型页添加"),
+                title = Txt.TEST_NO_MODEL_TITLE,
+                options = listOf(Txt.TEST_EMPTY_VALUE to Txt.TEST_NO_MODEL_HINT),
                 selectedIndex = -1,
                 onPick = { showModelPick = false },
                 onDismiss = { showModelPick = false }
@@ -638,7 +637,7 @@ fun TestChatScreen(onBack: () -> Unit) {
             val options = models.map { it.name to "${it.model} · ${it.type}" }
             val current = models.indexOfFirst { it.id == modelId }
             PickDialog(
-                title = "选择模型（必选）",
+                title = Txt.TEST_MODEL_PICK_TITLE,
                 options = options,
                 selectedIndex = current,
                 onPick = { idx ->
@@ -706,7 +705,7 @@ private fun AiBubble(turn: ChatTurn) {
             ) {
                 Column {
                     Text(
-                        text = "失败详情",
+                        text = Txt.TEST_ERROR_DETAIL_TITLE,
                         color = c.danger,
                         fontSize = FontSize.caption,
                         fontWeight = FontWeight.SemiBold
@@ -732,14 +731,15 @@ private fun AiBubble(turn: ChatTurn) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = (if (expanded) "▾ " else "▸ ") + "工具调用 ${turn.traces.size} 次",
+                    text = (if (expanded) "▾ " else "▸ ") +
+                        String.format(Locale.US, Txt.TEST_TRACE_COUNT_FMT, turn.traces.size),
                     color = c.brand,
                     fontSize = FontSize.small,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "合计 " + turn.traces.sumOf { it.durationMs } + " ms",
+                    text = String.format(Locale.US, Txt.TEST_TRACE_TOTAL_MS_FMT, turn.traces.sumOf { it.durationMs }),
                     color = c.textLow,
                     fontSize = FontSize.caption
                 )
@@ -756,7 +756,11 @@ private fun AiBubble(turn: ChatTurn) {
         if (turn.elapsedMs > 0L) {
             Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = "本轮总耗时 " + turn.elapsedMs + " ms" + if (hasTraces) "（含 " + turn.traces.size + " 次工具调用）" else "",
+                text = if (hasTraces) {
+                    String.format(Locale.US, Txt.TEST_ELAPSED_WITH_TOOLS_FMT, turn.elapsedMs, turn.traces.size)
+                } else {
+                    String.format(Locale.US, Txt.TEST_ELAPSED_FMT, turn.elapsedMs)
+                },
                 color = c.textLow,
                 fontSize = FontSize.caption
             )
@@ -803,7 +807,7 @@ private fun ToolTraceCard(trace: ToolTrace) {
         }
 
         Spacer(Modifier.height(Spacing.xs))
-        Text(text = "入参", color = c.textLow, fontSize = FontSize.micro)
+        Text(text = Txt.TEST_TRACE_ARGS, color = c.textLow, fontSize = FontSize.micro)
         Spacer(Modifier.height(Spacing.xxs))
         Box(
             modifier = Modifier
@@ -823,7 +827,7 @@ private fun ToolTraceCard(trace: ToolTrace) {
 
         Spacer(Modifier.height(Spacing.sm))
         Text(
-            text = if (trace.success) "返回结果" else "失败原因",
+            text = if (trace.success) Txt.TEST_TRACE_RESULT_OK else Txt.TEST_TRACE_RESULT_FAIL,
             color = c.textLow,
             fontSize = FontSize.micro
         )
@@ -846,7 +850,7 @@ private fun ToolTraceCard(trace: ToolTrace) {
                     if (trace.output.isNotBlank()) Spacer(Modifier.height(Spacing.xs))
                 }
                 Text(
-                    text = trace.output.ifBlank { "（空）" },
+                    text = trace.output.ifBlank { Txt.TEST_EMPTY_VALUE },
                     color = c.textMid,
                     fontSize = FontSize.micro,
                     fontFamily = FontFamily.Monospace
