@@ -217,7 +217,16 @@ fun AppNavHost(
             }
 
             composable(Routes.CAPABILITIES) {
-                CapabilitiesScreen(onBack = { navController.popBackStack() })
+                // 能力页是生态聚合页：入口都在这一页上，所以五个回调全要接线。
+                // 不接的话它们走默认空 lambda，点了没反应——这正是 B2 那一类漏传。
+                CapabilitiesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenExtensions = { navController.navigate(Routes.EXTENSIONS) },
+                    onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
+                    onOpenAuditLog = { navController.navigate(Routes.AUDIT_LOG) },
+                    onOpenMemory = { navController.navigate(Routes.MEMORY) },
+                    onOpenTestChat = { navController.navigate(Routes.TEST_CHAT) }
+                )
             }
 
             composable(Routes.TEST_CHAT) {

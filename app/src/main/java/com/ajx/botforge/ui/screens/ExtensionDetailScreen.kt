@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -519,7 +520,8 @@ private fun permissionLabel(tag: PermissionTag): String {
  *
  * ## 这是真执行，不是模拟
  *
- * 点「运行」会走 [PluginRunner.run]，也就是 `/system/bin/sh <entry>` 真起进程，
+ * 点「运行」会走 [PluginRunner.run]，按包声明的 runtime 真起脚本：默认走
+ * `/system/bin/sh <entry>`，声明 proot 的包走容器里的 bash。
  * 与 QQ 里收到指令时走的是同一条路径（同样的工作目录、同样的 BF_CFG_* 注入、
  * 同样的超时）。所以面板上的输出就是用户在聊天里会看到的输出。
  *
@@ -547,6 +549,9 @@ private fun permissionLabel(tag: PermissionTag): String {
 private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
     val c = botColors
     val scope = rememberCoroutineScope()
+    // runtime=proot 的包要靠 Context 才能起容器，试运行必须带上。
+    // 用 applicationContext：容器是常驻的，一条 120 秒的指令不该把 Activity 钉住。
+    val appCtx = LocalContext.current.applicationContext
 
     // 一次只跑一个：同时跑多个脚本会让输出串在一起，也容易撞上同一个
     // 临时文件。runningCmd 非空即锁住全部行。
@@ -622,7 +627,7 @@ private fun TryRunSection(pluginId: String, commands: List<ExtCommand>) {
                                     // 或者同 id 的另一个副本抢走了指令名。如实报告。
                                     null
                                 } else {
-                                    PluginRunner.run(real, emptyList())
+                                    PluginRunner.run(real, emptyList(), appCtx)
                                 }
                             }
                             runningCmd = null

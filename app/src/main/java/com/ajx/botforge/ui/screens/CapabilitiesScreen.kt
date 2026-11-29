@@ -79,9 +79,25 @@ import java.util.Locale
  * 这些调用背后有 SharedPreferences 读盘（包开关、单工具权限覆盖），
  * 所以整段读取放在 Dispatchers.IO 里，主线程只接收算好的快照；
  * 组合期不碰盘，列表再长也不会掉帧。
+ *
+ * ## 为什么入口也放在这一页
+ *
+ * 本页是「能力」在导航里的唯一落点，用户带着「还能装什么 / 能干什么 / 干过什么」
+ * 的问题进来，答案却分散在扩展中心、工具包与权限、审计日志、记忆、试聊五页。
+ * 把五个入口收在顶部，等于给这页补上「从看事实到去处理」的一步。
+ *
+ * 入口只做跳转、不在这里改任何状态，所以「本页只读」这条定位没有被破坏；
+ * 入口放在加载态判断之前，读盘慢时也能直接走，不必等列表出来。
  */
 @Composable
-fun CapabilitiesScreen(onBack: () -> Unit) {
+fun CapabilitiesScreen(
+    onBack: () -> Unit,
+    onOpenExtensions: () -> Unit = {},
+    onOpenToolPackages: () -> Unit = {},
+    onOpenAuditLog: () -> Unit = {},
+    onOpenMemory: () -> Unit = {},
+    onOpenTestChat: () -> Unit = {}
+) {
     val c = botColors
     var loading by remember { mutableStateOf(true) }
     var groups by remember { mutableStateOf<List<CapGroup>>(emptyList()) }
@@ -119,6 +135,60 @@ fun CapabilitiesScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.md)
         ) {
+            Spacer(Modifier.height(Spacing.md))
+
+            // 生态与工具：本页是「能力」这件事在导航里的唯一落点，所以入口也收在这里。
+            // 用户带着「机器人还能装什么 / 能干什么 / 干过什么」的问题进来，答案却分散在
+            // 扩展中心、工具包与权限、审计日志、记忆、试聊五页；把入口留在本页，
+            // 就不必让他先去设置里翻二级菜单再回头。
+            // 这些入口只做跳转、不改任何状态，本页「只读事实陈述」的定位不变。
+            SectionHeader(text = Txt.CAP_ENTRY_SECTION)
+            RowGroup {
+                ListRow(
+                    title = Txt.EXT_TITLE,
+                    subtitle = Txt.CAP_ENTRY_EXTENSIONS_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenExtensions)
+                    },
+                    onClick = onOpenExtensions
+                )
+                RowDivider()
+                ListRow(
+                    title = Txt.LINK_TOOLS,
+                    subtitle = Txt.CAP_ENTRY_TOOLPKG_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
+                    },
+                    onClick = onOpenToolPackages
+                )
+                RowDivider()
+                ListRow(
+                    title = Txt.TITLE_AUDIT,
+                    subtitle = Txt.CAP_ENTRY_AUDIT_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.AUDIT_ENTRY_ACTION, onClick = onOpenAuditLog)
+                    },
+                    onClick = onOpenAuditLog
+                )
+                RowDivider()
+                ListRow(
+                    title = Txt.TITLE_MEMORY,
+                    subtitle = Txt.CAP_ENTRY_MEMORY_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenMemory)
+                    },
+                    onClick = onOpenMemory
+                )
+                RowDivider()
+                ListRow(
+                    title = Txt.SET_TESTCHAT_TITLE,
+                    subtitle = Txt.CAP_ENTRY_TESTCHAT_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.SET_ACTION_TESTCHAT, onClick = onOpenTestChat)
+                    },
+                    onClick = onOpenTestChat
+                )
+            }
             Spacer(Modifier.height(Spacing.md))
 
             if (loading) {
@@ -189,9 +259,9 @@ fun CapabilitiesScreen(onBack: () -> Unit) {
 /**
  * 一个包（能力分组）的整块渲染：标题 + 包信息 + 逐个工具 + 可选脚注。
  *
- * 为什么抽成独立 @Composable 函数、内部用 for 而不是 forEach：
+ * 为什么抽成独立 @Composable 函数、内部用 for 而不是集合内联遍历：
  *
- * 原先这段写成 `groups.forEach { group -> RowGroup { tools.forEachIndexed { ... } } }`，
+ * 原先这段写成 `groups` 上的内联遍历套 `RowGroup`、再套 `tools` 的下标遍历，
  * 是三层嵌套的内联 lambda，最里层在调 ToolRow / RowDivider 这些 Composable。
  * 同类写法在 MemoryScreen 上已经被 CI 抓到过：
  * 「@Composable invocations can only happen from the context of a @Composable function」。

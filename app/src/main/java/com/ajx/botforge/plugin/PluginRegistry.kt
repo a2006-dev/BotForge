@@ -15,7 +15,9 @@ import org.json.JSONObject
  *
  * 说明：这里解析并持有的是运行时使用的 [PluginManifest]，它与 pkg 包里的
  * PackageSpec 是两套独立的数据结构（PluginRunner / PluginGuard / UI 都依赖
- * PluginManifest），因此这里不引入 PackageSpec 那套类型。
+ * PluginManifest），因此这里不引入 PackageSpec 那套类型。唯一的例外是
+ * pkg.Runtime ——清单里的 runtime 字段与 v2 共用同一个解析枚举，
+ * 执行层按它决定走 sh 还是容器。
  *
  * 扫描范围：
  *  - plugins/<插件目录>/

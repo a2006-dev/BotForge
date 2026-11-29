@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
@@ -36,23 +41,33 @@ import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
 import com.ajx.botforge.ui.components.RiskLevel
+import com.ajx.botforge.ui.components.RowDivider
+import com.ajx.botforge.ui.components.RowGroup
 import com.ajx.botforge.ui.components.SecondaryButton
+import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.data.BotForgeRepository
 import com.ajx.botforge.ui.theme.FontSize
+import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 群配置页
  *
  * 业务事实：群以 groupOpenId 为唯一键（旧版 GroupListActivity 的编辑逻辑就是
  * 按 openId indexOfFirst 后 copy 替换），因此这里沿用同一套规则。
+ *
+ * 页面顶部额外挂一个「已发现的群」区块，数据来自 GroupRegistry 的被动观察记录：
+ * 官方没有「列出全部群」接口，只能靠群消息事件把 group_openid 攒下来。
  */
 @Composable
 fun GroupListScreen(
@@ -68,6 +83,8 @@ fun GroupListScreen(
     var editing by remember { mutableStateOf<Config.GroupCfg?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Config.GroupCfg?>(null) }
+    var seen by remember { mutableStateOf<List<GroupRegistry.SeenGroup>>(emptyList()) }
+    var showClearSeen by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch {
@@ -80,7 +97,34 @@ fun GroupListScreen(
         }
     }
 
-    LaunchedEffect(botId) { reload() }
+    // 把一个观察到的群写进用户配置：默认启用、需要 @、冷却用 GroupCfg 默认值。
+    fun enableSeenGroup(g: GroupRegistry.SeenGroup) {
+        scope.launch {
+            try {
+                val gs = repo.findBot(botId)?.groups.orEmpty().toMutableList()
+                // 连点保护：写入前再按唯一键查一次
+                if (gs.none { it.groupOpenId == g.groupOpenId }) {
+                    gs.add(
+                        Config.GroupCfg(
+                            groupOpenId = g.groupOpenId,
+                            note = "",
+                            enabled = true,
+                            requireAt = true
+                        )
+                    )
+                    repo.saveGroups(botId, gs)
+                }
+                reload()
+            } catch (e: Exception) {
+                error = e.message ?: Txt.SAVE_FAILED
+            }
+        }
+    }
+
+    LaunchedEffect(botId) {
+        reload()
+        seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
         PageTopBar(
@@ -99,6 +143,13 @@ fun GroupListScreen(
         }
 
         val groups = bot?.groups.orEmpty()
+
+        DiscoveredGroupsBlock(
+            seen = seen,
+            groups = groups,
+            onEnable = { enableSeenGroup(it) },
+            onClear = { showClearSeen = true }
+        )
 
         if (groups.isEmpty()) {
             EmptyState(
@@ -174,6 +225,30 @@ fun GroupListScreen(
         )
     }
 
+    if (showClearSeen) {
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.GROUP_DISCOVERED_CLEAR,
+                consequence = Txt.GROUP_DISCOVERED_CLEAR_CONFIRM,
+                confirmWord = Txt.GROUP_DISCOVERED_CLEAR,
+                facts = listOf(
+                    "只删观察记录，已配置的群不受影响",
+                    "这些群再发一次消息就会重新出现"
+                )
+            ),
+            onDismiss = { showClearSeen = false },
+            onConfirm = {
+                showClearSeen = false
+                scope.launch {
+                    withContext(Dispatchers.IO) { GroupRegistry.clear(botId) }
+                    seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+                    reload()
+                }
+            }
+        )
+    }
+
     pendingDelete?.let { g ->
         val label = g.note.ifBlank { g.groupOpenId }
         RiskConfirmSheet(
@@ -200,6 +275,108 @@ fun GroupListScreen(
                 }
             }
         )
+    }
+}
+
+// 「已发现的群」区块：观察记录 → 一键启用。
+// 只是辅助信息，所以没有大空态图标；列表高度封顶后内部滚动，不挤压下方的群配置列表。
+@Composable
+private fun DiscoveredGroupsBlock(
+    seen: List<GroupRegistry.SeenGroup>,
+    groups: List<Config.GroupCfg>,
+    onEnable: (GroupRegistry.SeenGroup) -> Unit,
+    onClear: () -> Unit
+) {
+    val c = botColors
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md)) {
+        SectionHeader(text = Txt.GROUP_DISCOVERED_TITLE)
+        Text(
+            text = Txt.GROUP_DISCOVERED_DESC,
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal,
+            modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs)
+        )
+
+        if (seen.isEmpty()) {
+            Text(
+                text = Txt.GROUP_DISCOVERED_EMPTY,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal,
+                modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.xxs)
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 200.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                RowGroup {
+                    for ((i, g) in seen.withIndex()) {
+                        if (i > 0) RowDivider()
+                        DiscoveredRow(
+                            group = g,
+                            configured = groups.firstOrNull { it.groupOpenId == g.groupOpenId },
+                            onEnable = { onEnable(g) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                SmallButton(text = Txt.GROUP_DISCOVERED_CLEAR, onClick = onClear)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveredRow(
+    group: GroupRegistry.SeenGroup,
+    configured: Config.GroupCfg?,
+    onEnable: () -> Unit
+) {
+    val c = botColors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
+            Text(
+                text = configured?.note?.takeIf { it.isNotBlank() } ?: group.displayName(),
+                color = c.textHigh,
+                fontSize = FontSize.body,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = String.format(
+                    Locale.US,
+                    Txt.GROUP_DISCOVERED_ROW_FMT,
+                    group.messageCount,
+                    relativeTime(group.lastSeenAt)
+                ),
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+        }
+        if (configured != null) {
+            StatusBadge(text = Txt.GROUP_DISCOVERED_ADDED, tone = StatusTone.Neutral)
+        } else {
+            SmallButton(text = Txt.GROUP_DISCOVERED_ENABLE, primary = true, onClick = onEnable)
+        }
+    }
+}
+
+// 简陋的相对时间描述：只区分刚刚 / 分钟 / 小时 / 天，够用且不引入日期格式化类。
+private fun relativeTime(at: Long): String {
+    val diff = (System.currentTimeMillis() - at) / 1000L
+    return when {
+        diff < 60L -> "刚刚"
+        diff < 3600L -> (diff / 60L).toString() + " 分钟前"
+        diff < 86400L -> (diff / 3600L).toString() + " 小时前"
+        else -> (diff / 86400L).toString() + " 天前"
     }
 }
 

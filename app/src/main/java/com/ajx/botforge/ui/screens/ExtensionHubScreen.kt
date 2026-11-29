@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.ai.tool.PackageRegistry
+import com.ajx.botforge.pkg.PermissionTag
 import com.ajx.botforge.plugin.BfpackImporter
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.components.AppCard
@@ -241,6 +242,15 @@ fun ExtensionHubScreen(
                 )
             } else {
                 HubOverviewCard(snapshot = snapshot)
+
+                Spacer(Modifier.height(Spacing.sm))
+                Text(
+                    text = Txt.EXT_SOURCE_NOTE,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+                Spacer(Modifier.height(Spacing.xs))
 
                 PluginSection(
                     plugins = snapshot.plugins,
@@ -503,13 +513,25 @@ private fun PluginSection(
     }
 }
 
-/** 单个插件一行：名字 + （版本 · 指令数）。 */
+/** 单个插件一行：名字 + （版本 · 指令数）+ 风险徽标 + 能力标签。 */
 @Composable
 private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
     ListRow(
         title = plugin.name,
         subtitle = String.format(Locale.US, Txt.EXT_PLUGIN_ROW_FMT, plugin.version, plugin.commandCount),
-        onClick = onClick
+        onClick = onClick,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (plugin.highRisk > 0) {
+                    StatusBadge(
+                        text = String.format(Locale.US, Txt.EXT_RISK_BADGE_FMT, plugin.highRisk),
+                        tone = StatusTone.Danger
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                }
+                StatusBadge(text = Txt.EXT_CAP_COMMAND, tone = StatusTone.Neutral)
+            }
+        }
     )
 }
 
@@ -553,9 +575,9 @@ private fun PackageSection(packages: List<HubPackage>, onManage: () -> Unit) {
 }
 
 /**
- * 单个工具包一行：名字 + 工具数 + 启用状态。
+ * 单个工具包一行：名字 + 工具数 + 能力标签 + 来源标签 + 启用状态。
  *
- * 「内置」用 Info 而非 Success：它是来源标记，不是一种好状态。
+ * 「内置 / 本地导入」用 Info 而非 Success：它是来源标记，不是一种好状态。
  */
 @Composable
 private fun PackageRow(pkg: HubPackage) {
@@ -564,10 +586,13 @@ private fun PackageRow(pkg: HubPackage) {
         subtitle = String.format(Locale.US, Txt.EXT_PACKAGE_ROW_FMT, pkg.toolCount),
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (pkg.builtin) {
-                    StatusBadge(text = Txt.EXT_BADGE_BUILTIN, tone = StatusTone.Info)
-                    Spacer(Modifier.width(Spacing.xs))
-                }
+                StatusBadge(text = Txt.EXT_CAP_AI_TOOL, tone = StatusTone.Neutral)
+                Spacer(Modifier.width(Spacing.xs))
+                StatusBadge(
+                    text = if (pkg.builtin) Txt.EXT_SOURCE_BUILTIN else Txt.EXT_SOURCE_LOCAL,
+                    tone = StatusTone.Info
+                )
+                Spacer(Modifier.width(Spacing.xs))
                 StatusBadge(
                     text = if (pkg.enabled) Txt.EXT_ENABLED else Txt.EXT_DISABLED,
                     tone = if (pkg.enabled) StatusTone.Success else StatusTone.Neutral
@@ -587,11 +612,20 @@ private fun loadHub(): HubSnapshot {
     BuiltinTools.ensureRegistered()
 
     val plugins = PluginRegistry.all().map { manifest ->
+        var highRisk = 0
+        for (raw in manifest.permissions) {
+            val tag = PermissionTag.parse(raw)
+            // 未知标签按高危处理：parse 返回 null 表示清单里有不认识的权限，
+            // 此时它的风险不可知，宁可多报也不能漏报。
+            if (tag == null || tag.risk >= 2) highRisk++
+        }
         HubPlugin(
             id = manifest.id,
             name = manifest.name,
             version = manifest.version,
-            commandCount = manifest.commands.size
+            commandCount = manifest.commands.size,
+            permissions = manifest.permissions.size,
+            highRisk = highRisk
         )
     }
 
@@ -614,7 +648,17 @@ private data class HubPlugin(
     val id: String,
     val name: String,
     val version: String,
-    val commandCount: Int
+    val commandCount: Int,
+    /** 清单里声明的权限条目数（原始字符串，未必都认得）。 */
+    val permissions: Int,
+    /**
+     * 高危权限条目数。
+     *
+     * 高危指 [PermissionTag.risk] 大于等于 2（写存储、借 Shizuku、容器 root、敏感数据）。
+     * **未知标签也算高危**：解析不出来的权限风险不可知，未知即风险，宁可多报一条，
+     * 也不能因为一个拼错的标签就把风险徽标藏掉。
+     */
+    val highRisk: Int
 )
 
 /** 一个工具包的显示快照。 */

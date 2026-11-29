@@ -14,16 +14,16 @@ import java.io.File
  * 默认取 [ANDROID_SH]：绝大多数指令只是拼一段文本回消息，不值得为它拉起容器。
  * 用户没显式要 proot，就不该付这份代价。
  *
- * ## 现状：这一栏目前只是「声明」，还没有「分发」
+ * ## 声明如何生效
  *
- * 当前版本读到 [PROOT] 之后只会把它记进 [PackageSpec.runtime]，全仓库没有任何
- * 执行路径按它分流；真正跑脚本时仍然一律走 android_sh。也就是说清单里写
- * `runtime: "proot"` 在今天等于什么都没发生——它不会报错，也不会生效，
- * 是个沉默的陷阱。
+ * [PackageSpec.runtime] 是「声明」，分流在执行层。两种清单的现状不同，别混：
  *
- * 让执行层支持按包切换运行环境需要改执行分支，不在本模型的职责范围内；
- * 在此之前至少要做到「不静默」：读取层遇到 [PROOT] 会追加一条警告
- * （见 [runtimeWarnings]），把「你写的这行暂时无效」明确摆到用户面前。
+ *  - v1 `plugin.json`：这份文件就是 PluginRegistry 扫描的清单，
+ *    PluginManifest.runtime 从同一份 JSON 读，PluginRunner 按它选
+ *    `/system/bin/sh` 或容器里的 bash。**已生效**。
+ *  - v2 `manifest.json`：commands 还没有执行路径（只有 ai_tools 走了
+ *    PackageToolBridge），所以这一栏在 v2 上仍只是声明，
+ *    [runtimeWarnings] 那句提示仍适用于它。
  */
 enum class Runtime {
     ANDROID_SH,
@@ -31,11 +31,15 @@ enum class Runtime {
 
     companion object {
         /**
-         * runtime 声明为 [PROOT] 时要显示给用户的提示。
+         * 声明 [PROOT] 时要显示给用户的提示（针对 v2 清单）。
          *
          * 措辞刻意点明「实际仍以 android_sh 方式运行」：只说「暂不支持」，
          * 用户会以为包根本跑不起来；说清真相他才知道该按 android_sh 的
          * 可用环境去排查 command not found，而不是白等一个永远不来的容器。
+         *
+         * 执行期真正失败的提示不在这里：PluginRunner 在容器起不来时
+         * 自己拼一句「容器不可用…请先完成初始化」，因为只有那时才知道
+         * 是环境没就绪，而不是清单写错了。
          */
         const val WARNING_PROOT_NOT_APPLIED =
             "该包声明 runtime=proot，当前版本尚未实现按包切换运行环境，实际仍以 android_sh 方式运行。"
@@ -64,7 +68,10 @@ enum class Runtime {
  * 为什么抽成顶层纯函数，而不是把文案直接写在读取器里：
  * [PackageManifestReader] 要碰 org.json，在 JVM 单测里一碰就炸 not mocked，
  * 落在里面的文案永远测不到。文案放这里、读取器只负责追加，测试就能直接
- * 断言「声明 proot 会产出哪句话」，也就锁住了「改执行层之前不许删这条警告」。
+ * 断言「声明 proot 会产出哪句话」。
+ *
+ * 只被 v2 清单的读取路径调用。v1 `plugin.json` 的 runtime 是真的生效的
+ * （PluginRunner 按它分流），那边不调用本函数，否则会给用户一句假话。
  */
 fun runtimeWarnings(runtime: Runtime): List<String> = when (runtime) {
     Runtime.ANDROID_SH -> emptyList()

@@ -200,10 +200,10 @@ object PackageManifestReader {
 
         val runtime = Runtime.parse(json.optString("runtime", ""))
 
-        // runtime 目前没有消费者：执行层一律走 android_sh，不会按这里分流。
-        // 这个事实必须说出来，否则作者写了 runtime=proot 会以为已经切过去了，
-        // 然后在 android_sh 里对着 command not found 一脸茫然。
-        // 文案与判断都来自 [runtimeWarnings]，那是个可被 JVM 单测覆盖的纯函数。
+        // v2 清单的 commands 还没有执行路径（ai_tools 走 PackageToolBridge，
+// ui_actions 也没有消费者），所以这里的 proot 声明仍只是声明，必须说出来。
+// v1 plugin.json 不在这条路径上：它的 runtime 由 PluginRunner 真的分流。
+// 文案与判断都来自 [runtimeWarnings]，那是个可被 JVM 单测覆盖的纯函数。
         warnings.addAll(runtimeWarnings(runtime))
 
         val spec = PackageSpec(
@@ -262,7 +262,12 @@ object PackageManifestReader {
             api = json.optInt("api", 1),
             author = json.optString("author", ""),
             description = json.optString("description", ""),
-            runtime = Runtime.ANDROID_SH,
+            // runtime 必须从清单里读，不能写死 android_sh：执行器（PluginRunner）
+            // 现在按这个字段分流，写死会让导入预览显示 android_sh、实际却跑在容器里，
+            // 两处结论对不上是最难查的一类问题。
+            // 这里也不追加 runtimeWarnings：那句文案说的是「尚未实现、实际仍按
+            // android_sh 跑」，对已经生效的 v1 指令包就是错的。
+            runtime = Runtime.parse(json.optString("runtime", "")),
             origin = Origin.V1_PLUGIN,
             commands = commands,
             dir = dir

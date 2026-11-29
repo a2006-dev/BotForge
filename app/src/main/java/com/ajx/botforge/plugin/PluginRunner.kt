@@ -1,20 +1,41 @@
 package com.ajx.botforge.plugin
 
+import android.content.Context
 import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.pkg.Runtime
+import com.ajx.botforge.term.HiddenExec
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
  * 插件脚本执行器
  *
- * 只依赖 Android 自带的 sh（toybox），不需要 rootfs / proot。
- * 这样插件层可以独立于 Term 层工作，proot 留给「需要 python 的插件」作可选依赖。
+ * 两种运行环境，由包自己声明（[PluginManifest.runtime]）：
+ *  - android_sh：直接交给系统 sh（toybox），不起容器，冷启动几十毫秒；
+ *  - proot：交给 Term 层的 [HiddenExec]，在容器里用 bash 跑，能用到
+ *    python / node / curl 这类只存在于 rootfs 的工具。
+ *
+ * ## 为什么不自己拼 proot 命令行
+ *
+ * proot 的 argv（绑定、loader、环境变量）全在 TerminalEnvironment 里，
+ * 那边的注释记着「三处各写一遍，结果漏了一处」的教训。这里只把一段命令
+ * 文本交给 HiddenExec，容器怎么起由它决定；唯一要知道的是它的 command
+ * 最终会写进容器内的 `bash -i`，所以命令里可以照常写 export / 管道。
  */
 object PluginRunner {
 
     /** QQ 单条消息保守上限 */
     private const val MAX_OUTPUT = 1800
+
+    /**
+     * 容器起不来时补在输出前面的引导。
+     *
+     * 内联而没有进 Txt.kt：本轮 Txt 已被锁定，不允许新增条目；而且这句
+     * 是执行期的失败提示，与「超时」「退出码」这类运行时文案放在一起更好找。
+     */
+    private const val CONTAINER_DOWN_HINT =
+        "容器不可用，这个包声明了 runtime=proot。请先到 设置 → 终端环境 完成初始化。\n"
 
     data class Result(val ok: Boolean, val output: String)
 
@@ -22,28 +43,43 @@ object PluginRunner {
      * 执行插件指令。
      *
      * @param args 指令后面的参数，已按空格切分（会作为 $1、$2… 传给脚本）
+     * @param context 只有 runtime=proot 的包需要它：容器要靠 Context 拿 filesDir
+     *        与 native 库。声明成可空是为了让不关心运行环境的调用点不必造一个
+     *        Context；真遇到 proot 包又没传，会明确失败而不是悄悄退回 android_sh。
      */
-    fun run(cmd: PluginCommand, args: List<String>): Result {
+    fun run(cmd: PluginCommand, args: List<String>, context: Context? = null): Result {
         val manifest = PluginRegistry.manifestOf(cmd) ?: return Result(false, "插件未加载")
         val script = File(manifest.dir, cmd.entry)
 
         if (!script.exists()) return Result(false, "入口脚本不存在：${cmd.entry}")
         if (!script.isFile) return Result(false, "入口不是文件：${cmd.entry}")
 
+        // 这里是「声明」与「生效」之间唯一的分叉点：包写 proot 就走容器，
+        // 其余（包括没写这一栏的老包）维持原行为。
+        if (manifest.runtime == Runtime.PROOT) {
+            return runInProot(context, manifest, cmd, script, args)
+        }
+        return runWithSystemSh(manifest, cmd, script, args)
+    }
+
+    // ------------------------------------------------------------ android_sh
+
+    /** 原来的执行路径：/system/bin/sh <script> <args>，不经容器。 */
+    private fun runWithSystemSh(
+        manifest: PluginManifest,
+        cmd: PluginCommand,
+        script: File,
+        args: List<String>
+    ): Result {
         var proc: Process? = null
         return try {
             val pb = ProcessBuilder(listOf("/system/bin/sh", script.absolutePath) + args)
             pb.directory(manifest.dir)
             pb.redirectErrorStream(true)
-            // 工作目录限定在插件自己的目录，减少误伤范围
-            pb.environment()["BF_PLUGIN_DIR"] = manifest.dir.absolutePath
-            pb.environment()["BF_PLUGIN_ID"] = manifest.id
-            pb.environment()["BF_ARGS"] = args.joinToString(" ")
-            // 包配置注入：表单里填的每一项变成 BF_CFG_<KEY>。
-            // 用环境变量而不是写进脚本，是因为脚本会被复制/分享，
-            // 而 Token 不该跟着走；同时避免拼接命令行导致注入。
-            for ((k, v) in PackagePrefs.packageConfig(manifest.id)) {
-                pb.environment()["BF_CFG_$k"] = v
+            // 工作目录限定在插件自己的目录，减少误伤范围。
+            // 环境变量与 proot 分支同源，保证两个环境里脚本看到的东西一致。
+            for ((k, v) in envPairs(manifest, args, manifest.dir.absolutePath)) {
+                pb.environment()[k] = v
             }
 
             proc = pb.start()
@@ -78,13 +114,8 @@ object PluginRunner {
 
             reader.join(1000)
             val exit = proc.exitValue()
-            val raw = synchronized(sb) { sb.toString() }.trim()
+            val body = clip(synchronized(sb) { sb.toString() }.trim())
 
-            val body = when {
-                raw.isEmpty() -> "（无输出）"
-                raw.length > MAX_OUTPUT -> raw.take(MAX_OUTPUT) + "\n…（已截断）"
-                else -> raw
-            }
             if (exit == 0) Result(true, body) else Result(false, "退出码 $exit\n$body")
         } catch (e: Exception) {
             Logger.w("Plugin", "执行失败 ${cmd.command}: ${e.message}")
@@ -92,5 +123,170 @@ object PluginRunner {
         } finally {
             try { proc?.destroy() } catch (_: Exception) {}
         }
+    }
+
+    // ------------------------------------------------------------ proot
+
+    /**
+     * 在容器里跑脚本。
+     *
+     * 命令由三部分组成，全部经 [shellQuote] 转义：
+     *  1. `export K='v'` —— 容器里没有 ProcessBuilder 的 environment，
+     *     环境变量只能这样带进去；
+     *  2. `bash '<script>' <args>` —— 显式点名 bash。容器里的默认 shell 是
+     *     proot 的登录 bash，但脚本可能带 `#!/system/bin/sh` 之类容器内不存在的
+     *     shebang，直接执行会失败；用 bash 显式跑就没有这个问题；
+     *  3. 工作目录由 HiddenExec 的 workdir 负责（它会自己 cd 过去）。
+     */
+    private fun runInProot(
+        context: Context?,
+        manifest: PluginManifest,
+        cmd: PluginCommand,
+        script: File,
+        args: List<String>
+    ): Result {
+        if (context == null) {
+            // 不静默回落到 sh：那会让作者以为 python/curl 可用，然后在
+            // command not found 里排查半天。宁可明确报错。
+            return Result(false, "该包声明 runtime=proot，但调用方没有传入上下文，无法启动容器。")
+        }
+        // 收成非空局部变量：下面要把它带进 buildString 的 lambda，
+        // 靠参数的可空性做智能转换在闭包里读起来太绕。
+        val ctx = context
+
+        // 路径都要换成容器内路径：proot 只把外部存储绑到 /sdcard，
+        // 宿主的 /storage/emulated/0/Android/data/... 在容器里不存在，
+        // 直接传绝对路径会得到「No such file or directory」。
+        val guestDir = containerPath(ctx, manifest.dir)
+        val guestScript = containerPath(ctx, script)
+
+        val command = buildString {
+            for ((k, v) in envPairs(manifest, args, guestDir)) {
+                append("export ").append(k).append('=').append(shellQuote(v)).append('\n')
+            }
+            append("bash ").append(shellQuote(guestScript))
+            for (a in args) {
+                append(' ').append(shellQuote(a))
+            }
+            append('\n')
+        }
+
+        val r = HiddenExec.run(
+            ctx,
+            command,
+            timeoutSec = cmd.timeout.toLong(),
+            // 工作目录也要是容器内路径：HiddenExec 把 workdir 拼成
+            // `cd '<workdir>'` 交容器 bash 展开，宿主路径在那儿不存在。
+            workdir = guestDir
+        )
+
+        val rawOut = r.output.trim()
+        if (r.ok) return Result(true, clip(rawOut))
+
+        val reason = r.error?.trim().orEmpty()
+        if (looksLikeContainerDown(reason)) {
+            // 容器没起来时不带「（无输出）」：那句会稀释真正要看的原因。
+            return Result(false, CONTAINER_DOWN_HINT + reason)
+        }
+
+        // 脚本自己失败：原因和输出都可能有、也可能只有一个，别拼出空行。
+        val detail = when {
+            reason.isEmpty() -> clip(rawOut)
+            rawOut.isEmpty() -> reason
+            else -> "$reason\n${clip(rawOut)}"
+        }
+        // 不能用 android_sh 分支那句「已终止」：HiddenExec 超时只是放弃等待，
+        // 容器里的进程还在跑（它自己的 error 里会说清楚）。照抄会让人以为杀干净了。
+        if (r.timedOut) return Result(false, "执行超时（${cmd.timeout}s）\n$detail")
+        return Result(false, "退出码 ${r.exitCode}\n$detail")
+    }
+
+    /**
+     * 判定「容器根本没起来」而不是「脚本自己失败了」。
+     *
+     * 只看关键字：HiddenExec 的失败文案是这几种之一（启动 shell 失败 /
+     * 环境未就绪 / 连续失败进入冷却）。列举而非穷举，宁可漏判成普通失败，
+     * 也不要把脚本的 stderr 里恰好出现这些词的输出误当成环境问题。
+     */
+    private fun looksLikeContainerDown(reason: String): Boolean {
+        if (reason.isEmpty()) return false
+        return reason.contains("启动 shell 失败") ||
+            reason.contains("未就绪") ||
+            reason.contains("冷却") ||
+            reason.contains("熔断") ||
+            reason.contains("not ready")
+    }
+
+    // ------------------------------------------------------------ 公共小工具
+
+    /**
+     * 要注入的环境变量。
+     *
+     * 两个分支共用同一份，避免「sh 里能读到 BF_CFG_*、容器里读不到」这种
+     * 只在 proot 包上出现、极难复现的差异。
+     *
+     * 包配置用环境变量而不是写进脚本，是因为脚本会被复制/分享，而 Token
+     * 不该跟着走；同时避免把值拼进命令行导致注入。
+     */
+    private fun envPairs(
+        manifest: PluginManifest,
+        args: List<String>,
+        pluginDirPath: String
+    ): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>(4)
+        out.add("BF_PLUGIN_DIR" to pluginDirPath)
+        out.add("BF_PLUGIN_ID" to manifest.id)
+        out.add("BF_ARGS" to args.joinToString(" "))
+        for ((k, v) in PackagePrefs.packageConfig(manifest.id)) {
+            // KEY 会拼进 `export K='v'`：带空格或引号就会拼出另一条命令。
+            // 清单侧已经校验过，这里再挡一次，因为 PackagePrefs 的存储
+            // 不保证只由清单写入。
+            if (!isEnvKey(k)) continue
+            out.add("BF_CFG_$k" to v)
+        }
+        return out
+    }
+
+    /** [A-Za-z0-9_]+ 且非空 */
+    private fun isEnvKey(k: String): Boolean {
+        if (k.isEmpty()) return false
+        for (ch in k) {
+            val ok = ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_'
+            if (!ok) return false
+        }
+        return true
+    }
+
+    /**
+     * 宿主路径 → 容器内路径。
+     *
+     * 插件目录在外部私有存储，proot 只把 `/storage/emulated/0` 绑到 `/sdcard`
+     * （隔离模式下 /sdcard 指向工作区，见 TerminalEnvironment.buildCommand）。
+     * 容器里看不到宿主那条 `/storage/emulated/0/...` 之外的路径，所以凡是
+     * 交给 HiddenExec 的脚本路径与工作目录都得走这个映射。
+     *
+     * 映射不出来就原样返回：宁可让容器自己报 No such file（失败信息里带着
+     * 完整路径，用户能拿去找），也不要在这里编一个假路径。
+     */
+    private fun containerPath(context: Context, file: File): String {
+        val path = file.absolutePath
+        val ext = context.getExternalFilesDir(null)?.absolutePath
+        if (ext != null && (path == ext || path.startsWith("$ext/"))) {
+            val rel = path.removePrefix(ext).trimStart('/')
+            return "/sdcard/Android/data/${context.packageName}/files/$rel"
+        }
+        val sd = "/storage/emulated/0"
+        if (path == sd || path.startsWith("$sd/")) return "/sdcard" + path.removePrefix(sd)
+        return path
+    }
+
+    /** 单引号包裹，内部单引号替换为 '\''，保证原样传给 shell。 */
+    private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    /** 空输出给一句占位，超长截断，两个分支一致。 */
+    private fun clip(raw: String): String = when {
+        raw.isEmpty() -> "（无输出）"
+        raw.length > MAX_OUTPUT -> raw.take(MAX_OUTPUT) + "\n…（已截断）"
+        else -> raw
     }
 }

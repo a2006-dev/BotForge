@@ -1,5 +1,6 @@
 package com.ajx.botforge.plugin
 
+import com.ajx.botforge.pkg.Runtime
 import org.json.JSONObject
 import java.io.File
 
@@ -51,6 +52,14 @@ data class PluginManifest(
      * 认不出的标签也原样留着，让用户看到「这个包声明了某个我们不认识的东西」。
      */
     val permissions: List<String> = emptyList(),
+    /**
+     * 这个包要在哪种环境里跑，执行器按它分流（见 [PluginRunner.run]）。
+     *
+     * 给默认值 [Runtime.ANDROID_SH] 有两个原因：一是 v1 清单里本来没有这一栏，
+     * 不写就得按老行为跑；二是让只关心指令的构造点不必多写一个参数。
+     * JSON 里的写法则宽容解析（[Runtime.parse]），拼错回落默认而不是拒包。
+     */
+    val runtime: Runtime = Runtime.ANDROID_SH,
     /** 插件所在目录，运行时填充，不来自 JSON */
     val dir: File
 ) {
@@ -129,6 +138,9 @@ data class PluginManifest(
                     license = json.optString("license", "").trim(),
                     homepage = json.optString("homepage", "").trim(),
                     permissions = parsePermissions(json),
+                    // 声明 runtime 才有意义：执行器按这个字段分流（见 PluginRunner）。
+                    // 缺省即 android_sh，与加这个字段之前的行为一致。
+                    runtime = Runtime.parse(json.optString("runtime", "")),
                     dir = dir
                 )
             } catch (e: Exception) {

@@ -1307,4 +1307,70 @@ object Txt {
     /** 分区标题：连通性测试 */
     const val MODELEDIT_SECTION_TEST = "连通性"
 
+    // ------------------------------------------------------------ 本轮新增（M3/M4 收尾）
+    // 命名统一 M4_ 前缀：本文件会被多路并行改动，前缀隔离是唯一可靠的分区手段。
+    // 这里只放「本轮新增页面/行」用的字符串，已存在的常量一律复用不重写。
+
+    /** 已发现群区块标题（机器人页 → 群配置） */
+    const val GROUP_DISCOVERED_TITLE = "已发现的群"
+
+    /** 已发现群区块说明 */
+    const val GROUP_DISCOVERED_DESC = "机器人在下面这些群里收到过消息。点「启用」直接建一条群配置，" +
+        "不需要再手抄 group_openid。"
+
+    /** 已发现群的「启用」按钮 */
+    const val GROUP_DISCOVERED_ENABLE = "启用"
+
+    /** 已发现群已经在配置里时的标记 */
+    const val GROUP_DISCOVERED_ADDED = "已配置"
+
+    /** 已发现群一行的副标题格式：群 openid 尾 6 位 · N 条消息 · 最近活跃时间 */
+    const val GROUP_DISCOVERED_ROW_FMT = "%d 条消息 · %s"
+
+    /** 已发现群为空时的说明 */
+    const val GROUP_DISCOVERED_EMPTY = "还没有观察到任何群。把机器人拉进群、在群里发一条消息，这里就会出现。"
+
+    /** 已发现群的观察记录清理按钮 */
+    const val GROUP_DISCOVERED_CLEAR = "清除观察记录"
+
+    /** 已发现群清理的确认文案 */
+    const val GROUP_DISCOVERED_CLEAR_CONFIRM = "只删「观察到过哪些群」这份记录，不影响上面已配置的群。" +
+        "清除后这些群会从列表消失，直到它们再发一次消息。"
+
+    /** 扩展中心：来源标签（本地导入） */
+    const val EXT_SOURCE_LOCAL = "本地导入"
+
+    /** 扩展中心：来源标签（内置） */
+    const val EXT_SOURCE_BUILTIN = "内置"
+
+    /** 扩展中心：来源标签说明 */
+    const val EXT_SOURCE_NOTE = "来源只说明包从哪来，不代表可信度。目前只能本地导入，没有远程源。"
+
+    /** 扩展中心：能力标签——QQ 指令 */
+    const val EXT_CAP_COMMAND = "指令"
+
+    /** 扩展中心：能力标签——AI 工具 */
+    const val EXT_CAP_AI_TOOL = "AI工具"
+
+    /** 扩展中心：插件的风险徽标文字（有高危权限声明时） */
+    const val EXT_RISK_BADGE_FMT = "%d 项高危权限"
+
+    /** 能力页（M3.1）：生态聚合入口组标题 */
+    const val CAP_ENTRY_SECTION = "生态与工具"
+
+    /** 能力页：扩展中心入口说明的用途行 */
+    const val CAP_ENTRY_EXTENSIONS_DESC = "导入、查看、卸载扩展包；插件与工具包在这里合流"
+
+    /** 能力页：工具包与权限入口 */
+    const val CAP_ENTRY_TOOLPKG_DESC = "改包开关、逐个工具切 ALLOW / ASK / DENY"
+
+    /** 能力页：审计日志入口 */
+    const val CAP_ENTRY_AUDIT_DESC = "按决策、来源、发起人筛选每一次高危工具调用"
+
+    /** 能力页：记忆管理入口 */
+    const val CAP_ENTRY_MEMORY_DESC = "按会话查看占用、预览与单条删除"
+
+    /** 能力页：应用内试聊入口 */
+    const val CAP_ENTRY_TESTCHAT_DESC = "不开 QQ 也能测人设、模型与工具调用"
+
 }

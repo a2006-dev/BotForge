@@ -581,7 +581,7 @@ object MessageHandler {
                 }
                 true
             }
-            else -> handlePlugin(bot, ev, text, cmd)
+            else -> handlePlugin(ctx, bot, ev, text, cmd)
         }
     }
 
@@ -715,6 +715,7 @@ object MessageHandler {
      *  - confirm 为 true 的指令需要二次确认（当前先提示，不执行）
      */
     private fun handlePlugin(
+        ctx: Context,
         bot: Config.Bot,
         ev: BotClient.Event,
         text: String,
@@ -827,7 +828,7 @@ object MessageHandler {
 
         // 参数：指令名之后的部分按空白切分
         val args = text.trim().split(Regex("\\s+")).drop(1)
-        val r = PluginRunner.run(pc, args)
+        val r = PluginRunner.run(pc, args, ctx)
         PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, pc.command, r.ok, r.output)
         val body = if (r.ok) r.output else "❌ ${r.output}"
         reply(bot, ev, body)
