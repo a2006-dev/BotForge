@@ -126,9 +126,9 @@ object BfpackImporter {
         /**
          * 运行时标识：android_sh 或 proot。
          *
-         * 这是**清单里声明的值**。v1 指令包声明 proot 会真的进容器（见
-         * PluginRunner）；v2 清单的 commands 还没有执行路径，声明 proot 仍按
-         * android_sh 跑，这种情况下读取层会追加一条警告，界面必须把它一起显示，
+         * 这是**清单里声明的值**。v1 指令包与 v2 清单的 `commands`、`ui_actions`
+         * 都已按它真的分流（见 PluginRunner）；仍不读 runtime 的只有 `ai_tools`，
+         * 那种情况下读取层会追加一条警告，界面必须把它一起显示，
          * 不能只亮这个字符串让用户以为已经跑在容器里。
          */
         val runtime: String = "android_sh"

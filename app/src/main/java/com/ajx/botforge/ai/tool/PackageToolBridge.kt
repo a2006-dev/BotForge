@@ -70,7 +70,23 @@ object PackageToolBridge {
             return 0
         }
 
-        val dirs = root.listFiles() ?: return 0
+        // 扫描范围必须与 PluginRegistry.reload 一致，否则会出现「插件列表里有这个包、
+        // 但它的 AI 工具没注册」的半截状态。reload 扫两处：根目录，以及 packages/
+        // 子目录（M2 的兼容位置，不存在时静默跳过）。
+        val dirs = ArrayList<File>()
+        val top = root.listFiles()
+        if (top != null) {
+            for (f in top) dirs.add(f)
+        }
+        val nested = File(root, "packages")
+        if (nested.isDirectory) {
+            val sub = nested.listFiles()
+            if (sub != null) {
+                for (f in sub) dirs.add(f)
+            }
+        }
+        if (dirs.isEmpty()) return 0
+
         val scanned = LinkedHashSet<String>()
         var pkgCount = 0
         var toolCount = 0
@@ -90,16 +106,27 @@ object PackageToolBridge {
             val spec = read.spec
             if (spec.aiTools.isEmpty()) continue
 
-            // 内置包不能被社区包顶掉：install 按 id 覆盖，同名会连 defs 一起换掉，
-            // 等于「装个同名包」就能抽掉 core 的全部工具。
-            if (PackageRegistry.find(spec.id)?.builtin == true) {
+            // 内置包与 ALWAYS_ON 不能被社区包顶掉：install 按 id 覆盖，同名会连
+            // defs 一起换掉，等于「装个同名包」就能抽掉 core 的全部工具。
+            if (spec.id in PackageRegistry.ALWAYS_ON ||
+                PackageRegistry.find(spec.id)?.builtin == true
+            ) {
                 Logger.w("PkgTool", "扩展包 ${spec.id} 与内置包同名，已跳过")
                 continue
             }
 
+            // 工具名必须全局唯一：AgentLoop 把 tools 直接塞进 OpenAI 的 tools 数组，
+            // 重名会让服务端 400，模型连一个工具都拿不到。社区包声明 run_command
+            // 这类内置名是完全可能的，所以在这里让位给已有包，而不是让它炸掉整张表。
+            val taken = takenToolNames(exceptPkgId = spec.id)
             val defs = ArrayList<ToolDef>(spec.aiTools.size)
             for (aiTool in spec.aiTools) {
+                if (aiTool.name in taken) {
+                    Logger.w("PkgTool", "扩展包 ${spec.id} 的工具 ${aiTool.name} 与已有工具重名，已跳过")
+                    continue
+                }
                 defs.add(buildDef(spec, aiTool))
+                taken.add(aiTool.name)
             }
 
             PackageRegistry.install(
@@ -113,6 +140,7 @@ object PackageToolBridge {
                     category = "扩展包"
                 )
             )
+            enableIfUnstated(spec.id)
             scanned.add(spec.id)
             pkgCount++
             toolCount += defs.size
@@ -140,6 +168,46 @@ object PackageToolBridge {
 
         Logger.i("PkgTool", "扩展包 AI 工具：$pkgCount 个包 / $toolCount 个工具")
         return pkgCount
+    }
+
+    /**
+     * 收集已被其它包占用的工具名。
+     *
+     * @param exceptPkgId 重新扫描同一个包时要排除它自己，否则它上次注册的工具
+     *   会把这次的新声明判成重名，包就再也刷不新了。
+     */
+    private fun takenToolNames(exceptPkgId: String): MutableSet<String> {
+        val out = HashSet<String>()
+        val pkgs = PackageRegistry.all()
+        for (pkg in pkgs) {
+            if (pkg.id == exceptPkgId) continue
+            for (def in pkg.defs) {
+                out.add(def.tool.name)
+            }
+        }
+        return out
+    }
+
+    /**
+     * 社区包默认启用，但只在用户从未表态时。
+     *
+     * 为什么必须显式做：`PackageRegistry.isEnabled` 里 `val default = pkg.builtin`，
+     * 对 `builtin = false` 的包默认值是**关闭**。照 builtin=false 原样注册，
+     * 工具确实进了注册表，但 `activeTools()` 会把整包跳过——模型仍然看不见，
+     * 这次注入等于白做。而 `builtin = true` 又会让用户关不掉，与「社区包可关」冲突。
+     *
+     * 为什么不能无条件 `setEnabled(id, true)`：那会把用户在设置页明确关掉的包
+     * 在下次启动时重新打开，等于用户管不了。
+     *
+     * 探测「用户是否表态过」：`PackagePrefs.packageEnabled(id, default)` 在 key
+     * 不存在时直接返回 default，所以拿 true / false 各问一次——两次相同说明 key
+     * 已存在（用户表过态），两次不同说明从未写过。这个探测只读，不改任何状态。
+     */
+    private fun enableIfUnstated(pkgId: String) {
+        val asOn = PackagePrefs.packageEnabled(pkgId, true)
+        val asOff = PackagePrefs.packageEnabled(pkgId, false)
+        if (asOn == asOff) return
+        PackageRegistry.setEnabled(pkgId, true)
     }
 
     // ------------------------------------------------------------ 单个工具
@@ -227,8 +295,8 @@ object PackageToolBridge {
                 env["BF_PACKAGE_ID"] = packageId
                 env["BF_PACKAGE_DIR"] = workDir.absolutePath
 
-                // 先落到局部 val 再赋给 proc：proc 是可空的 var，
-                // 后面还要在 finally 里兜底销毁，这里用非空局部变量避免智能转换的不确定性。
+                // 先落到局部 val 再赋给 proc：proc 是可空 var，还要在 finally 里兜底
+                // 销毁，用非空局部变量可以避开对可空 var 智能转换的不确定性。
                 val p = pb.start()
                 proc = p
                 p.outputStream.close()   // 工具不需要 stdin

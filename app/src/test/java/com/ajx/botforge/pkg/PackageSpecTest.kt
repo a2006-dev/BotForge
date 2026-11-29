@@ -434,7 +434,7 @@ class PackageSpecTest {
     @Test
     fun `v1 的 timeoutSec 迁移后不丢值`() {
         // v1 tools/ToolManifest.kt 里 tool.json 的 timeoutSec 默认 60，
-        // 而旧执行层（tools/ToolPackage.kt）是直接拿它当进程超时的。
+        // 而旧执行层（tools/ToolPackageRunner.kt）是直接拿它当进程超时的。
         // 迁移时若丢掉这个字段，作者调好的 20 秒会被悄悄当成 60 秒跑，
         // 因此模型层必须有对应字段，且默认值与 v1 对齐（不能是 0：0 秒等于立刻超时）。
         assertEquals(
@@ -468,8 +468,8 @@ class PackageSpecTest {
 
     @Test
     fun `声明 proot 但没有 commands 会产出未生效警告`() {
-        // v2 的 commands 已按 runtime 分流，但 ai_tools 仍固定拉 /system/bin/sh、
-        // ui_actions 还没有执行路径。只有这两类能力的包写 proot 就是无效声明，
+        // v2 的 commands 与 ui_actions 都已按 runtime 分流，但 ai_tools 仍固定
+        // 拉 /system/bin/sh。只有这一类能力的包写 proot 就是无效声明，
         // 必须说出来，否则用户会以为脚本跑在容器里。
         val warnings = runtimeWarnings(Runtime.PROOT, hasCommands = false)
         assertEquals("这种包必须且只产出一条警告", 1, warnings.size)
@@ -503,6 +503,12 @@ class PackageSpecTest {
         assertTrue(
             "commands 已按 runtime 分流，声明 proot 是有效的，不该再告警",
             runtimeWarnings(Runtime.PROOT, hasCommands = true).isEmpty()
+        )
+        // 面板动作走的也是同一个 PluginRunner，同样按 runtime 分流；
+        // 只有 ui_actions 的 proot 包不该再被报成「实际仍以 android_sh 运行」。
+        assertTrue(
+            "ui_actions 已按 runtime 分流，只有面板动作的 proot 包不该再告警",
+            runtimeWarnings(Runtime.PROOT, hasCommands = false, hasUiActions = true).isEmpty()
         )
     }
 

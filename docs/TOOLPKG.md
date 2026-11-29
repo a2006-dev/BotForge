@@ -279,6 +279,14 @@ plugins/
 
 v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一条动作，`id` 固定为 `run`（见第 8 节）。
 
+执行方式：扩展详情页「面板动作」区块点「执行」即调 `PluginRunner.runUiAction()`，与指令共用同一个 `execute()`——同一个 `CommandHost.runtime` 分流、同一份 `envPairs`、同一份超时与输出截断。表单字段按 `BF_PARAM_<name>` 注入（与 v1 `tools/ToolPackageRunner` 的注入名一致），因此脚本这样读：
+
+```sh
+echo "目标 $BF_PARAM_target，模式 $BF_PARAM_mode"
+```
+
+`name` 必须匹配 `[A-Za-z0-9_]+`，否则该字段被跳过（同 `BF_CFG_*` 的规则）。`BF_ARGS` 对面板动作恒为空串。`timeoutSec` 在执行层钳到 `1..120`，与指令共用 `PackageCommand` 的边界。
+
 ### 4.4 permissions：权限声明
 
 ```json
@@ -318,7 +326,7 @@ v1 的 `tool.json` 包在兼容路径上会被整包折叠成这个形态的一�
 > - v1 `plugin.json`：**已生效**。`PluginManifest.parse()` 从同一份 JSON 读 `runtime`，`PluginRunner.run()` 按它分流——`ANDROID_SH` 走 `/system/bin/sh`，`PROOT` 交给 `term/HiddenExec` 在容器里用 `bash` 跑
 > - v2 `manifest.json`：**`commands` 已生效**。`PackageSpec.runtime` 由 `BfpackImporter.preview()` 带进确认页；`commands` 经 `plugin/PackageCommandBridge.kt` 转成 `PluginCommand` 后进入 `PluginRegistry` 的指令索引，与 v1 指令共用同一个 `PluginRunner`，因此 `runtime=proot` 真的会在容器里执行。
 >
->   但 `ai_tools` 与 `ui_actions` 不在这条线上：前者由 `ai/tool/PackageToolBridge.kt` 直接拉 `/system/bin/sh`，后者至今没有执行路径。所以一个**没有 `commands`** 的包写了 `proot`，仍然是无效声明，读取时会追加一条 `Runtime.WARNING_PROOT_NO_COMMANDS`：「该包声明 runtime=proot，但它没有 commands，只有 AI 工具或面板动作；这两类当前不读 runtime，实际仍以 android_sh 方式运行。」
+>   但 `ai_tools` 不在这条线上：它由 `ai/tool/PackageToolBridge.kt` 直接拉 `/system/bin/sh`。`ui_actions` 已经接上分流——详情页的「面板动作」区块走 `PluginRunner.runUiAction()`，与指令共用同一个 `execute()`。所以一个**只有 `ai_tools`、没有 `commands` 也没有 `ui_actions`** 的包写了 `proot`，仍然是无效声明，读取时会追加一条 `Runtime.WARNING_PROOT_NO_COMMANDS`：「该包声明 runtime=proot，但它没有 commands，也没有 ui_actions，只有 AI 工具；AI 工具当前不读 runtime，实际仍以 android_sh 方式运行。」
 > - v1 `tool.json`：迁移时固定 `PROOT`，并且不套用上面那句话——`proot` 是迁移规则给的，不是作者写的，详情页去找一行不存在的声明只会更糊涂
 
 ### 5.1 声明 `proot` 的包需同时满足的前提
@@ -668,5 +676,5 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 
 - 读取层不检查入口脚本是否存在（类注释声称会产生警告，代码未实现）
 - `PermissionDecl.reason` 为空时不补默认文案（模型注释声称读取层会补）
-- `PackageUiAction.timeoutSec` 在 v2 `ui_actions` 与 v1 `tool.json` 两条路径上都会读，但都原样保存、不做钳制：清单里写 `0` 就是 0 秒
-- `PackageSpec.runtime` 对两类清单都有执行层消费者：`plugin.json` 的 `runtime` 与 `manifest.json` 的 `commands` 都经 `PluginRunner` 按 `CommandHost.runtime` 分流；`proot` 声明只在「这个包没有 `commands`」时才产出 `Runtime.WARNING_PROOT_NO_COMMANDS`（因为 `ai_tools` / `ui_actions` 还没接分流）
+- `PackageUiAction.timeoutSec` 在 v2 `ui_actions` 与 v1 `tool.json` 两条路径上都会读，但模型层都原样保存、不做钳制：清单里写 `0` 就是 0 秒。钳制发生在执行层（`PluginRunner.runUiAction` 会 `coerceIn(1, 120)`），因此实际跑起来不会是 0 秒
+- `PackageSpec.runtime` 对两类清单都有执行层消费者：`plugin.json` 的 `runtime`、`manifest.json` 的 `commands` 与 `ui_actions` 都经 `PluginRunner` 按 `CommandHost.runtime` 分流；`proot` 声明只在「这个包既没有 `commands` 也没有 `ui_actions`」时才产出 `Runtime.WARNING_PROOT_NO_COMMANDS`（因为 `ai_tools` 还没接分流）

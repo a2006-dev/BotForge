@@ -304,7 +304,7 @@ object PluginRunner {
         out.add("BF_PLUGIN_DIR" to pluginDirPath)
         out.add("BF_PLUGIN_ID" to host.id)
         out.add("BF_ARGS" to args.joinToString(" "))
-        // 面板动作的表单字段：BF_PARAM_<name>，与 v1 tools/ToolPackage 的注入名
+        // 面板动作的表单字段：BF_PARAM_<name>，与 v1 tools/ToolPackageRunner 的注入名
         // 完全一致。v1 tool.json 迁移过来的那条 ui_action，脚本里写的就是这个名，
         // 换一套名字等于让老脚本在迁移后全部读不到参数。
         for ((rawKey, v) in paramValues) {

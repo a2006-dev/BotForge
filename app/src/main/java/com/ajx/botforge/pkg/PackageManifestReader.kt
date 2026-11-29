@@ -318,7 +318,7 @@ object PackageManifestReader {
         val displayName = json.optString("name", id).ifBlank { id }
         val entry = json.optString("entry", DEFAULT_ENTRY_RUN).ifBlank { DEFAULT_ENTRY_RUN }
         val params = readParams(json.optJSONArray("params"))
-        // 与 v1 解析侧同一默认值（tools/ToolPackage.kt 读的也是 60），
+        // 与 v1 解析侧同一默认值（tools/ToolPackageRunner.kt 读的也是 60），
         // 缺失时不给 0 之类的哨兵值：0 秒会在执行层被当成「立刻超时」。
         val timeoutSec = json.optInt("timeoutSec", PackageUiAction.DEFAULT_TIMEOUT_SEC)
 
@@ -340,7 +340,7 @@ object PackageManifestReader {
         // 「该包声明 runtime=proot」那句文案，否则会误导用户去找一行并不存在的声明。
         // 也不能说「面板动作可以在这里直接执行」：tool.json 目录不带 manifest.json，
         // PluginRegistry 只扫 plugin.json / manifest.json，这类包仍由工具页
-        // （tools/ToolPackage）执行，不会出现在扩展详情页。按实际路径说。
+        // （tools/ToolPackageRunner）执行，不会出现在扩展详情页。按实际路径说。
         warnings.add(
             "v1 工具包已按 proot 迁移为一条面板动作，仍由工具页执行；" +
                 "执行前需要先用 设置 → 终端环境 完成初始化。"

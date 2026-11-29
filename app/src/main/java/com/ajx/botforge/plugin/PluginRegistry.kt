@@ -122,7 +122,7 @@ object PluginRegistry {
         loaded = true
         Logger.i(
             "Plugin",
-            "已加载 ${plugins.size} 个插件、${v2Groups.size} 个 v2 包，${commandIndex.size} 条指令"
+            "已加载 ${plugins.size} 个插件、${v2Specs.size} 个 v2 包，${commandIndex.size} 条指令"
         )
     }
 
@@ -221,8 +221,11 @@ object PluginRegistry {
             cmdOwner[cmd.command] = host
             indexed.add(cmd)
         }
-        // 一条指令都没进来（全被占了）时仍然要留下 spec：这个包可能还有
-        // 面板动作要在详情页执行，而它们与指令名无关，不受冲突影响。
+        // 一条指令都没进来（全被占了）、而且没有面板动作时，仍然保持旧行为：
+        // 不记这个包。此时它对任何入口都不可执行，留在 loadedIds 里还会挡住
+        // 后面同 id 的另一份副本——那是「指令能不能触发」的行为变化，不在本次范围。
+        if (indexed.isEmpty() && spec.uiActions.isEmpty()) return
+
         loadedIds.add(spec.id)
         v2Specs[spec.id] = spec
         if (indexed.isEmpty()) return
