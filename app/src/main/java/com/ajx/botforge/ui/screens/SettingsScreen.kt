@@ -42,6 +42,9 @@ import androidx.core.content.FileProvider
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.ConfigBundle
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.theme.FontSize
@@ -106,6 +109,9 @@ fun SettingsScreen(
     var searchTrigger by remember { mutableStateOf("model") }
     var wsIsolation by remember { mutableStateOf(false) }
     var storageIsolation by remember { mutableStateOf(false) }
+    // 非空时弹「容器存储隔离」风险确认。点开关只填这个 state，
+    // 真正的 storageIsolation / Config.storageIsolation 在 onConfirm 里才写。
+    var storageRiskSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     // 配置备份结果。null = 还没操作过，此时不渲染结果条。
     var bundleResult by remember { mutableStateOf<ConfigBundle.Result?>(null) }
     // 导出成功时落盘的文件名，用来告诉用户分享出去的是哪一份。
@@ -441,8 +447,35 @@ fun SettingsScreen(
                     desc = Txt.SET_STORAGE_DESC,
                     checked = storageIsolation
                 ) { v ->
-                    storageIsolation = v
-                    Config.storageIsolation = v
+                    // 不在这里写 Config：先把「切到哪个方向」打包成 L4 风险说明，
+                    // 由调用方末尾的 RiskConfirmSheet 收集核对词，确认后才真正落盘。
+                    storageRiskSpec = if (v) {
+                        RiskConfirmSpec(
+                            level = RiskLevel.L4,
+                            action = "开启容器存储隔离",
+                            consequence = "开启后容器里将看不到 /storage/emulated/0，" +
+                                "所有把宿主路径写死在脚本里的读写都会立刻报 No such file；" +
+                                "依赖共享存储取放文件的脚本在隔离下无法工作。",
+                            confirmWord = "容器存储隔离",
+                            facts = listOf(
+                                "模式将从「共享存储（可读写）」切换为「仅应用私有工作区」",
+                                "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
+                            )
+                        )
+                    } else {
+                        RiskConfirmSpec(
+                            level = RiskLevel.L4,
+                            action = "关闭容器存储隔离",
+                            consequence = "关闭后整个共享存储会以读写方式重新挂回容器，" +
+                                "容器里任何脚本都能改动 /storage/emulated/0 下的文件，" +
+                                "包括照片、下载与其它应用的目录。",
+                            confirmWord = "容器存储隔离",
+                            facts = listOf(
+                                "模式将从「仅应用私有工作区」切换为「共享存储（可读写）」",
+                                "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
+                            )
+                        )
+                    }
                 }
                 SettingDivider()
                 // 配置备份与分享包（任务书 §2.3.4）。
@@ -613,6 +646,25 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(Spacing.xl))
         }
+    }
+
+    // 容器存储隔离的确认闸门。放在整页渲染完之后，和其它页面的接线方式一致：
+    // 开关点击只填 storageRiskSpec，确认后才真正改本地状态与 Config。
+    val spec = storageRiskSpec
+    if (spec != null) {
+        RiskConfirmSheet(
+            spec = spec,
+            onConfirm = {
+                // 这里才是唯一的写入口：先落到 Compose 状态让开关位置跟着变，
+                // 再写 SharedPreferences，下次开终端会话时 TerminalEnvironment 会读它决定挂载。
+                // 目标值取 storageIsolation 的反面：弹窗期间它不会被别处改动（模态，无其它入口）。
+                val next = !storageIsolation
+                storageIsolation = next
+                Config.storageIsolation = next
+                storageRiskSpec = null
+            },
+            onDismiss = { storageRiskSpec = null }
+        )
     }
 }
 
