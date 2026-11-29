@@ -63,7 +63,8 @@ import java.util.Locale
 /**
  * 记忆管理页（任务书 3.3.4）。
  *
- * 三件事：列出全部本地会话记忆、展开预览最近对话、按会话或整体清理。
+ * 四件事：列出全部本地会话记忆、展开预览最近对话、删除预览里的单条对话、
+ * 按会话或整体清理。
  *
  * ## 数据来源
  *
@@ -74,7 +75,8 @@ import java.util.Locale
  * [Memory] 目前**没有**「列出全部会话」的公开方法（`dir()` / `fileOf()` 都是 private），
  * 所以这里用 [scanSessions] 直接读同一个目录，只读、不改格式、不动 key 规则。
  * 这是一处临时读口，等存储层补上 `Memory.listSessions()` 后整段替换即可。
- * 清理动作则完全走 [Memory] 已有的 `clear(ctx, key)`，不写入也不搬移文件。
+ * 删除动作则完全走 [Memory] 已有的 `deleteTurn(ctx, key, index)` 与
+ * `clear(ctx, key)`，不写入也不搬移文件。
  *
  * ## 线程
  *
@@ -93,6 +95,7 @@ fun MemoryScreen(onBack: () -> Unit) {
     var previews by remember { mutableStateOf<Map<String, List<Memory.Turn>>>(emptyMap()) }
     var previewLoading by remember { mutableStateOf("") }
     var pendingOne by remember { mutableStateOf<MemSession?>(null) }
+    var pendingTurn by remember { mutableStateOf<PendingTurn?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
     var reloadTick by remember { mutableIntStateOf(0) }
 
@@ -177,7 +180,10 @@ fun MemoryScreen(onBack: () -> Unit) {
                         previewLoading = previewLoading,
                         timeFmt = fmt,
                         onToggle = { toggle(it) },
-                        onClear = { pendingOne = it }
+                        onClear = { pendingOne = it },
+                        onDeleteTurn = { s, index, turn ->
+                            pendingTurn = PendingTurn(s, index, turn)
+                        }
                     )
                 }
 
@@ -197,6 +203,59 @@ fun MemoryScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(Spacing.xxl))
             }
         }
+    }
+
+    pendingTurn?.let { pending ->
+        // 删除单条对话：L2。它确实不可撤销，但影响面只有一个会话里的一条消息，
+        // 用 L3 的「输入会话短标识」核对会明显拖慢逐条清理，风险与操作成本不匹配。
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L2,
+                // 没进 Txt.kt：删除单条是本次新增的入口，Txt 里只有整会话/全部的文案；
+                // 为它单开常量需要改动 Txt.kt（本次明确不动）。
+                action = "删除这条对话",
+                consequence = "仅从本会话记忆里移除这一条，不影响其它会话。" +
+                    "模型之后不再记得这条内容，删除后无法恢复。",
+                facts = listOf(
+                    Txt.MEM_FACT_BOT + "：" + pending.session.botName,
+                    Txt.MEM_FACT_PEER + "：" + pending.session.peerLabel,
+                    "第 " + (pending.index + 1) + " 条 · " +
+                        (if (pending.turn.role == "user") Txt.MEM_ROLE_USER else Txt.MEM_ROLE_BOT),
+                    pending.turn.content.replace("\n", " ").take(60)
+                )
+            ),
+            onConfirm = {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        // 渲染到点确认之间，文件可能又被追加了新消息，记录的下标会整体前移。
+                        // 先认「记录的下标上还是不是同一条」，是就直接删；不是再按内容重新定位。
+                        // 都找不到就不动文件 —— 宁可这一条删不掉，也不能误删邻行。
+                        val all = Memory.load(ctx, pending.session.key)
+                        val at = if (all.getOrNull(pending.index) == pending.turn) {
+                            pending.index
+                        } else {
+                            all.indexOf(pending.turn)
+                        }
+                        if (at >= 0) Memory.deleteTurn(ctx, pending.session.key, at)
+                    }
+                    // 删完原地重读预览 + 重扫会话：条数、占用、最后更新跟着变，
+                    // 但不置 loading —— 逐条删除时整页闪一下「加载中」很扎眼。
+                    val turns = withContext(Dispatchers.IO) {
+                        Memory.recent(ctx, pending.session.key, PREVIEW_LIMIT)
+                    }
+                    // 删空了 [Memory.deleteTurn] 会连文件一起删掉，这里同步丢掉预览缓存，
+                    // 免得会话被重新建出来后还命中这份空列表。
+                    previews = if (turns.isEmpty()) {
+                        previews - pending.session.key
+                    } else {
+                        previews + (pending.session.key to turns)
+                    }
+                    sessions = withContext(Dispatchers.IO) { scanSessions(ctx) }
+                    pendingTurn = null
+                }
+            },
+            onDismiss = { pendingTurn = null }
+        )
     }
 
     pendingOne?.let { session ->
@@ -249,7 +308,7 @@ fun MemoryScreen(onBack: () -> Unit) {
                 val keys = sessions.map { it.key }
                 scope.launch {
                     withContext(Dispatchers.IO) {
-                        keys.forEach { Memory.clear(ctx, it) }
+                        for (k in keys) Memory.clear(ctx, k)
                     }
                     previews = emptyMap()
                     expandedKey = ""
@@ -266,21 +325,21 @@ fun MemoryScreen(onBack: () -> Unit) {
 /**
  * 一个机器人下的全部会话区块。
  *
- * 为什么单独抽成一个 @Composable 函数，而不是就地写在 forEach 里：
- * 原先 SectionHeader / SessionCard / Spacer 直接写在 `grouped.forEach { }`
+ * 为什么单独抽成一个 @Composable 函数，而不是就近写进分组遍历的内联 lambda 里：
+ * 原先 SectionHeader / SessionCard / Spacer 直接写在 `grouped` 的遍历回调
  * 这个内联 lambda 中，CI 在 Spacer 一行报
  * 「@Composable invocations can only happen from the context of a @Composable function」。
  * 内联 lambda 本应保留 composable 上下文，但把渲染逻辑塞进两层嵌套 lambda
  * 依赖的是编译器的上下文推断，而不是显式的函数契约 —— 一旦出错，
  * 报错点还会落在最不起眼的那个 Spacer 上，完全指不到根因。
  *
- * 另外这里用 for 循环而不是 forEach：报错正发生在 forEach 的 lambda 内部，
+ * 另外这里用 for 循环而不是逐个元素的高阶遍历：报错正发生在那个 lambda 内部，
  * 说明该内联 lambda 没有被当成 composable 上下文。for 循环是普通语句，
  * 不涉及 lambda 推断，能绕开这个坑。
  *
  * 抽成函数后，参数表把「需要哪些状态、能改哪些状态」写死了：
  * 这里只读 expandedKey / previews / previewLoading，所有写操作
- * 都以 onToggle / onClear 回调交回上层。会话本身不可变，
+ * 都以 onToggle / onClear / onDeleteTurn 回调交回上层。会话本身不可变，
  * 区块内部不再持有任何可变状态。
  */
 @Composable
@@ -292,7 +351,8 @@ private fun BotGroupSection(
     previewLoading: String,
     timeFmt: SimpleDateFormat,
     onToggle: (MemSession) -> Unit,
-    onClear: (MemSession) -> Unit
+    onClear: (MemSession) -> Unit,
+    onDeleteTurn: (MemSession, Int, Memory.Turn) -> Unit
 ) {
     SectionHeader(
         botName + " · " + String.format(Locale.US, Txt.MEM_BOT_COUNT_FMT, sessions.size)
@@ -305,7 +365,8 @@ private fun BotGroupSection(
             previewLoading = previewLoading == session.key,
             timeText = if (session.lastTs > 0L) timeFmt.format(Date(session.lastTs)) else Txt.UNKNOWN,
             onToggle = { onToggle(session) },
-            onClear = { onClear(session) }
+            onClear = { onClear(session) },
+            onDeleteTurn = { index, turn -> onDeleteTurn(session, index, turn) }
         )
         Spacer(Modifier.height(Spacing.sm))
     }
@@ -345,7 +406,8 @@ private fun SessionCard(
     previewLoading: Boolean,
     timeText: String,
     onToggle: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onDeleteTurn: (Int, Memory.Turn) -> Unit
 ) {
     val c = botColors
     Column(
@@ -434,8 +496,17 @@ private fun SessionCard(
                         .padding(Spacing.sm),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    for (turn in turns) {
-                        TurnLine(turn)
+                    // 预览取的是最近 PREVIEW_LIMIT 条，是整段记忆的后缀，
+                    // 所以删单条要用「总数 - 预览长度 + 预览内序号」换回文件里的真实下标。
+                    // 夹到 0 是为了防扫描之后又有新消息写盘、让这个差值变成负数；
+                    // 真出现错位时，确认弹窗里的重新定位会兜住。
+                    val offset = maxOf(0, session.messages - turns.size)
+                    for ((position, turn) in turns.withIndex()) {
+                        TurnLine(
+                            turn = turn,
+                            index = offset + position,
+                            onDelete = { at -> onDeleteTurn(at, turn) }
+                        )
                     }
                 }
             }
@@ -443,9 +514,23 @@ private fun SessionCard(
     }
 }
 
-/** 一条对话：角色 + 内容。内容过长时截断，避免单条撑满整页。 */
+/**
+ * 一条对话：角色 + 内容 + 单条删除入口。
+ * 内容过长时截断，避免单条撑满整页。
+ *
+ * [index] 是这条在会话文件里的真实下标（0 为最早一条），直接回传给 [onDelete]，
+ * 让「哪一条」这件事只由 [SessionCard] 的遍历决定一次，不在这里重算。
+ *
+ * 删除入口用 [SmallButton] 放在行尾，而不是把整行做成可点击：
+ * 整行点击会与「展开/收起」的点击区混淆，也容易在滚动时误触。
+ * 按钮固定贴着内容右侧，内容仍由 weight(1f) 吃掉剩余宽度，行高不变。
+ */
 @Composable
-private fun TurnLine(turn: Memory.Turn) {
+private fun TurnLine(
+    turn: Memory.Turn,
+    index: Int,
+    onDelete: (Int) -> Unit
+) {
     val c = botColors
     val isUser = turn.role == "user"
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -465,6 +550,8 @@ private fun TurnLine(turn: Memory.Turn) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        Spacer(Modifier.width(Spacing.xs))
+        SmallButton(text = Txt.DELETE, onClick = { onDelete(index) })
     }
 }
 
@@ -478,6 +565,18 @@ private fun MemDivider() {
             .background(c.line)
     )
 }
+
+/**
+ * 待确认删除的单条对话。
+ *
+ * [index] 是 [Memory.deleteTurn] 要的文件内下标（0 为最早一条），
+ * 由 [SessionCard] 用「总数 - 预览长度 + 预览内序号」换算出，不是预览里的位置。
+ */
+private data class PendingTurn(
+    val session: MemSession,
+    val index: Int,
+    val turn: Memory.Turn
+)
 
 /**
  * 会话元信息。`key` 是磁盘文件名去掉 `.json`，
