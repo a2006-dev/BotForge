@@ -1,16 +1,15 @@
 /*
  * ============================================================================
- * ⚠ 消歧（勿混用）：本文件是 v1 `tool.json` 的遗留结构，与
- *   `com.ajx.botforge.ai.tool.ToolPackage` 无关；v2 请用 `com.ajx.botforge.pkg.PackageSpec`。
+ * v1 `tool.json` 的遗留结构。这里的 ToolManifest / ToolParam / ToolResult 是磁盘
+ * 清单 `plugins/<id>/tool.json` 的映射，只被 `com.ajx.botforge.tools.ToolPackageRunner`
+ * 与 `ui.screens.ToolScreen` 使用。
  *
- * 这里的 ToolManifest / ToolParam / ToolResult 是磁盘清单
- * `plugins/<id>/tool.json` 的映射，只被 `com.ajx.botforge.tools.ToolPackage`
- * 与 `ui.screens.ToolScreen` 使用。名字相近但互不相干的是
- * `com.ajx.botforge.ai.tool` 下的 ToolPackage / ToolDef / ToolPermission
- * （LLM 工具权限模型）。
+ * 与 `com.ajx.botforge.ai.tool` 下的 ToolPackage / ToolDef / ToolPermission（LLM 工具
+ * 权限模型）互不相干。
  *
- * v2 的参数声明请用 `com.ajx.botforge.pkg.PackageParam`（字段刻意与本文件的
- * ToolParam 对齐，迁移不缺字段）。
+ * v2 请用 `com.ajx.botforge.pkg.PackageSpec`；v2 的参数声明用
+ * `com.ajx.botforge.pkg.PackageParam`（字段刻意与本文件的 ToolParam 对齐，
+ * 迁移不缺字段）。
  * ============================================================================
  */
 package com.ajx.botforge.tools
@@ -52,7 +51,7 @@ data class ToolManifest(
     val homepage: String = "",
     /** 许可证标识，如 MIT / Apache-2.0 */
     val license: String = "",
-    /** 兼容的清单格式版本，与 [ToolPackage.API_VERSION] 比对 */
+    /** 兼容的清单格式版本，与 [ToolPackageRunner.API_VERSION] 比对 */
     val api: Int = 1,
     /** 参数声明，供界面自动生成输入框 */
     val params: List<ToolParam> = emptyList(),

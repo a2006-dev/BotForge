@@ -1,19 +1,15 @@
 /*
  * ============================================================================
- * ⚠ 消歧（勿混用）：本文件是 `com.ajx.botforge.ai.tool` 下的 v2 运行时模型，
- *   与同名的 `com.ajx.botforge.tools.ToolPackage` 无关；
- *   磁盘清单（v1 tool.json / v2 包清单）请用 `com.ajx.botforge.pkg.PackageSpec`。
+ * v2 运行时模型：`com.ajx.botforge.ai.tool.ToolPackage` 是 data class，描述
+ * 「用户能整体开关的一组 LLM 工具」及其权限，由 PackageRegistry 注册后
+ * 经 activeTools() 交给 AgentLoop。
  *
- * 名字撞车但语义完全不同：
- *  - 本文件（com.ajx.botforge.ai.tool.ToolPackage）是 data class，描述
- *    「用户能整体开关的一组 LLM 工具」及其权限，由 PackageRegistry 注册后
- *    经 activeTools() 交给 AgentLoop。
- *  - `com.ajx.botforge.tools.ToolPackage` 是同名的单例 object，负责扫描
- *    `plugins/<id>/tool.json`、生成 App 内参数表单、在 proot 里跑 `run.sh`，
- *    只服务于 `ui.screens.ToolScreen`（首页「工具集」）。
+ * 磁盘清单（v1 tool.json / v2 包清单）不在这里：v1 用
+ * `com.ajx.botforge.tools.ToolManifest`（配合 ToolPackageRunner），v2 用
+ * `com.ajx.botforge.pkg.PackageSpec`。
  *
- * 两者无任何代码依赖。新增能力请用 v2（`pkg/PackageSpec`），不要往
- * `com.ajx.botforge.tools` 那套 v1 结构里加。
+ * 新增能力请用 v2（`pkg/PackageSpec`），不要往 `com.ajx.botforge.tools` 那套
+ * v1 结构里加。
  * ============================================================================
  */
 package com.ajx.botforge.ai.tool

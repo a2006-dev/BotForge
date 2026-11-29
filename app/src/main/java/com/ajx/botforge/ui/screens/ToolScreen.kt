@@ -29,7 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ajx.botforge.tools.ToolManifest
-import com.ajx.botforge.tools.ToolPackage
+import com.ajx.botforge.tools.ToolPackageRunner
 import com.ajx.botforge.tools.ToolResult
 import com.ajx.botforge.ui.components.AppCard
 import com.ajx.botforge.ui.components.EmptyState
@@ -81,7 +81,7 @@ fun ToolScreen(onBack: () -> Unit) {
     fun runTool(tool: ToolManifest, args: Map<String, String>) {
         busy[tool.id] = true
         scope.launch {
-            val r = ToolPackage.run(context, tool, args)
+            val r = ToolPackageRunner.run(context, tool, args)
             results[tool.id] = r
             busy[tool.id] = false
         }
@@ -89,8 +89,8 @@ fun ToolScreen(onBack: () -> Unit) {
 
     suspend fun reload() {
         loading = true
-        ToolPackage.ensureSample(context)
-        list = ToolPackage.scan(context)
+        ToolPackageRunner.ensureSample(context)
+        list = ToolPackageRunner.scan(context)
         loading = false
     }
 

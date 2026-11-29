@@ -1,17 +1,12 @@
 /*
  * ============================================================================
- * ⚠ 消歧（勿混用）：本文件是 v1 `tool.json` 的遗留结构，与
- *   `com.ajx.botforge.ai.tool.ToolPackage` 无关；v2 请用 `com.ajx.botforge.pkg.PackageSpec`。
+ * v1 `tool.json` 的遗留路径：扫描 `plugins/<id>/tool.json`、按清单生成 App 内参数
+ * 表单、在 proot 里跑 `run.sh`。新增能力请用 v2
+ * （`com.ajx.botforge.pkg.PackageSpec` / `PackageManifestReader`），不要再往这里加。
  *
- * 名字撞车但语义完全不同：
- *  - 本文件（com.ajx.botforge.tools.ToolPackage）是单例 object，负责扫描
- *    `plugins/<id>/tool.json`、按清单生成 App 内参数表单、在 proot 里跑 `run.sh`。
- *    它唯一的消费者是 `ui.screens.ToolScreen`（首页「工具集」→ Routes.TOOLS）。
- *  - `com.ajx.botforge.ai.tool.ToolPackage` 是 data class，描述「用户能整体开关的
- *    一组 LLM 工具」及其权限，由 `PackageRegistry` 注册后交给 AgentLoop。
- *
- * 两者无任何代码依赖，数据结构也不同：前者是磁盘清单 + 脚本执行器，后者是运行时
- * 注册项。新增能力请用 v2（`pkg/PackageSpec`），不要再往这里加。
+ * 与 `com.ajx.botforge.ai.tool.ToolPackage`（「用户能整体开关的一组 LLM 工具」的
+ * 运行时注册项，data class）无关，两者无代码依赖、数据结构也不同。本类唯一的
+ * 消费者是 `ui.screens.ToolScreen`（首页「工具集」→ Routes.TOOLS）。
  * ============================================================================
  */
 package com.ajx.botforge.tools
@@ -42,7 +37,7 @@ import org.json.JSONObject
  * 清单里的 `risky` 字段用于在启用前提示；应用不做沙箱隔离，这一点在
  * 文档与界面里都明确写出，避免给出虚假的安全感。
  */
-object ToolPackage {
+object ToolPackageRunner {
 
     /** 当前清单格式版本。清单 api 高于此值的工具包不予加载。 */
     const val API_VERSION = 1
