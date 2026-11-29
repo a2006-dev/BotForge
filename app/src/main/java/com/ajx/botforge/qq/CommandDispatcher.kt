@@ -329,6 +329,20 @@ object CommandDispatcher {
             return true
         }
 
+        // 人物维度闸门：群在白名单里只说明「这个群允许跑插件」，不代表群里
+        // 任何人都能触发。PluginGuard.check 的群聊分支只判群（它没有管理员
+        // 概念），发言者还必须是主人或本群管理员。判据与 Agent 工具链路的
+        // ContextBuilder.botAllowedTools 保持一致，避免两条路两套规则。
+        //
+        // 私聊不在这里判：私聊白名单本身就是人维度（allowedUsers），再加一道
+        // 会让被 /allow 授权的人反而用不了自己的白名单。
+        if (ev.scene == "group" && !AuthStore.isPrivileged(ev.userOpenId, ev.groupOpenId)) {
+            val why = "你需要是主人或本群管理员才能触发插件指令"
+            PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, pc.command, false, why)
+            ReplySender.reply(bot, ev, "⛔ $why\n发送 /whoami 查看你的 openid 与角色")
+            return true
+        }
+
         if (!pc.allows(ev.scene)) {
             ReplySender.reply(bot, ev, "指令 /${pc.command} 不允许在${if (ev.scene == "group") "群聊" else "私聊"}中使用。")
             return true

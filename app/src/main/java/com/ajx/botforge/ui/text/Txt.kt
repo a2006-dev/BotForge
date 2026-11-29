@@ -352,6 +352,7 @@ object Txt {
     const val GROUP_UNTITLED = "未命名群"
     const val GROUP_COOLDOWN_FMT = "冷却 %ds"
     const val GROUP_OPENID_REQUIRED = "group_openid 为必填项"
+    const val GROUP_OPENID_DUPLICATE_FMT = "group_openid「%s」已被另一条群配置占用（备注「%s」），请换一个 ID"
     const val GROUP_OPENID_LABEL = "group_openid"
     const val GROUP_OPENID_PLACEHOLDER = "群会话 openid"
     const val GROUP_NOTE_LABEL = "备注名"
@@ -360,6 +361,15 @@ object Txt {
     const val GROUP_COOLDOWN_PLACEHOLDER = "单位 秒"
     const val GROUP_TOGGLE_ENABLED = "启用"
     const val GROUP_TOGGLE_REQUIRE_AT = "仅响应 @ 消息"
+
+    // ---------------------------------------------------------------- 群事件提示（GROUP_ADD_ROBOT / GROUP_DEL_ROBOT）
+    /** 事件里带到了 group_openid */
+    const val GROUP_EVENT_OPENID_FMT = "%s，群 openid: %s"
+    /** 事件里缺 group_openid：如实说缺失，不显示空串、不拿成员 openid 顶替 */
+    const val GROUP_EVENT_NO_OPENID_FMT = "%s，事件未带群 openid（群标识缺失）"
+    /** 有无群 openid 都要带的操作者字段，单独成句 */
+    const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 openid: %s"
+    const val GROUP_EVENT_OP_MEMBER_MISSING = "操作者 openid 缺失"
 
     // ---------------------------------------------------------------- 日志
     const val LOG_TITLE = "运行日志"

@@ -18,6 +18,8 @@ import androidx.security.crypto.MasterKey
  */
 object SecretStore {
 
+    // 明文降级文件名。改这里时必须同步 res/xml/backup_rules.xml 与 res/xml/data_extraction_rules.xml
+    // 中 exclude 的 path（= "botforge_secrets.xml"），否则明文密钥会被系统备份带走。
     private const val PLAIN_FILE = "botforge_secrets"
     private const val ENC_FILE = "botforge_secrets_enc"
 

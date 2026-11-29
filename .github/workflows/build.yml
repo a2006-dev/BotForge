@@ -143,6 +143,94 @@ jobs:
             exit 1
           fi
 
+      # 内容检查只证明「文件都在」，不证明「包是发布签名」。
+      # Build release 是可选的（失败被 || echo 吞掉），未配置 keystore 时
+      # assembleRelease 仍会成功，只是产出 app-release-unsigned.apk（未签名）。
+      # 未签名/仅 debug 证书的包混进上传产物，就无法覆盖安装、也不能发布。
+      # 这里对 out/ 每个 APK 真跑 apksigner verify --verbose --print-certs：
+      #   任何 APK 验签失败（未签名 / 签名损坏） -> job 失败
+      #   release 仍是 debug 证书（CN=Android Debug） -> 签名有效但「不可发布」，
+      #     打 ::warning，不判失败：证书是合法的，只是不能拿去做发布
+      #   release 用自定义 keystore 签名 -> 打印证书 CN，标记本 job 有可发布产物
+      # 「Build release」step 本身保持可选；若它没产出 release 包，本 step 不会
+      # 因此失败，只在末尾 ::warning 说明本次没有可发布产物。
+      - name: Verify APK signatures
+        run: |
+          set -u
+          # SDK 根来自 Setup Android SDK 写进 $GITHUB_ENV 的 ANDROID_HOME/ANDROID_SDK_ROOT。
+          # build-tools 由 AGP 在 assemble 阶段按 compileSdk 落到 $SDK/build-tools/<ver>/，
+          # 仓库自身不显式安装；版本号不硬编码：多版本共存时按版本号倒序取第一个带
+          # 可执行 apksigner 的目录（$SDK 只有 build-tools/<ver>/apksigner 这一处布局）。
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER=""
+          # 版本号倒序（34.0.0 > 9.0.0），取第一个真正可执行的 apksigner。
+          # sort -V 是 GNU coreutils 的版本排序；万一环境不支持则退回字典序，
+          # 仍然只在同一次查找里挑一个能执行的二进制。
+          dirs=$(ls -1d "$SDK"/build-tools/*/ 2>/dev/null || true)
+          sorted=$(printf '%s\n' "$dirs" | sort -V -r 2>/dev/null || printf '%s\n' "$dirs" | sort -r)
+          for d in $sorted; do
+            if [ -x "${d}apksigner" ]; then
+              APKSIGNER="${d}apksigner"
+              break
+            fi
+          done
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::找不到 apksigner（SDK=$SDK）"
+            ls -1 "$SDK/build-tools" 2>/dev/null || echo "(no build-tools dir)"
+            exit 1
+          fi
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" version || true
+
+          fail=0
+          count=0
+          releasable=0
+          for apk in out/*.apk; do
+            [ -e "$apk" ] || continue
+            count=$((count + 1))
+            echo "=============== $apk ==============="
+            report=apksig.log
+            if ! "$APKSIGNER" verify --verbose --print-certs "$apk" > "$report" 2>&1; then
+              echo "::error title=APK 签名校验失败::$apk 未通过 apksigner 验签（未签名或签名损坏）"
+              sed -n '1,60p' "$report"
+              rm -f "$report"
+              fail=1
+              continue
+            fi
+            sed -n '1,20p' "$report"
+
+            cn=$(sed -n 's/.*certificate DN: //p' "$report" | head -1)
+            echo "  证书 DN: ${cn:-未解析到}"
+            case "$apk" in
+              *release*)
+                if printf '%s' "$cn" | grep -q 'CN=Android Debug'; then
+                  echo "::warning title=release 包为 debug 签名::$apk 使用 CN=Android Debug 证书，此包不可发布"
+                else
+                  echo "::notice title=release 包签名正常::$apk 证书 ${cn:-未知}"
+                  echo "release 包已用自定义 keystore 签名（证书 DN: ${cn:-未知}）"
+                  releasable=1
+                fi
+                ;;
+              *)
+                echo "  ok   debug 包签名有效（证书 DN: ${cn:-未知}）"
+                ;;
+            esac
+            rm -f "$report"
+          done
+
+          if [ "$count" -eq 0 ]; then
+            echo "::error::out/ 下没有 APK 可校验"
+            exit 1
+          fi
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::APK 签名校验未通过"
+            exit 1
+          fi
+          if [ "$releasable" -ne 1 ]; then
+            echo "::warning::本次没有可发布的 release 包（未产出 release 或仍为 debug 签名），上传产物仅供测试安装"
+          fi
+          echo "APK 签名校验完成"
+
       - name: Verify APK contents
         run: |
           set -u

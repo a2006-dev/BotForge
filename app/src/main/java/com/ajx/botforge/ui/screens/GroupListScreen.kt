@@ -217,6 +217,7 @@ fun GroupListScreen(
         GroupEditorDialog(
             botId = botId,
             existing = editing,
+            originalGroupOpenId = editing?.groupOpenId,
             onDismiss = { showEditor = false },
             onSaved = {
                 showEditor = false
@@ -440,6 +441,7 @@ private fun GroupCard(
 private fun GroupEditorDialog(
     botId: String,
     existing: Config.GroupCfg?,
+    originalGroupOpenId: String?,
     onDismiss: () -> Unit,
     onSaved: () -> Unit
 ) {
@@ -474,8 +476,25 @@ private fun GroupEditorDialog(
                     requireAt = requireAt,
                     cooldownSec = cd.coerceAtLeast(0)
                 )
-                val idx = gs.indexOfFirst { it.groupOpenId == oid }
-                if (idx >= 0) gs[idx] = item else gs.add(item)
+                // 编辑模式按「原始 ID」定位旧记录：用户改了 groupOpenId 也能替换掉原条目，
+                // 新增模式（originalGroupOpenId == null）没有旧记录，index 为 -1。
+                val oldIdx = originalGroupOpenId?.let { orig ->
+                    gs.indexOfFirst { it.groupOpenId == orig }
+                } ?: -1
+                // 冲突检查：新 ID 不能落在「其他」条目上，否则会写出两条指向同一群但 ID 不同的配置。
+                val conflictIdx = gs.indexOfFirst { it.groupOpenId == oid }
+                if (conflictIdx >= 0 && conflictIdx != oldIdx) {
+                    saving = false
+                    val other = gs[conflictIdx]
+                    error = String.format(
+                        Locale.US,
+                        Txt.GROUP_OPENID_DUPLICATE_FMT,
+                        oid,
+                        other.note.ifBlank { Txt.GROUP_UNTITLED }
+                    )
+                    return@launch
+                }
+                if (oldIdx >= 0) gs[oldIdx] = item else gs.add(item)
                 repo.saveGroups(botId, gs)
                 saving = false
                 onSaved()

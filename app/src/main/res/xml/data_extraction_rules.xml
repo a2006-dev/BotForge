@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (API 31+) 备份/迁移规则，见 AndroidManifest 的 android:dataExtractionRules。
+  只排除 SecretStore 的明文降级文件，其余配置照常参与云备份与设备迁移。
+  注意：path 必须与 SecretStore.PLAIN_FILE（"botforge_secrets"）+ ".xml" 逐字一致。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="botforge_secrets.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="botforge_secrets.xml" />
+    </device-transfer>
+</data-extraction-rules>

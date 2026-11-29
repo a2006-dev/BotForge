@@ -2,6 +2,7 @@ package com.ajx.botforge.qq
 
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.ui.text.Txt
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
@@ -548,11 +549,29 @@ class BotClient(
         }
     }
 
+    /**
+     * GROUP_ADD_ROBOT / GROUP_DEL_ROBOT。
+     *
+     * 事件里的 `op_member_openid` 是「执行把机器人拉入/移出操作的那个群成员」的 OpenID，
+     * 不是群标识：按群 openid 登记群目录时若拿它顶替，会把操作者当成群存进去。
+     * 因此两个字段各读各的，group_openid 缺失就是缺失，文案如实说明，不做回退。
+     */
     private fun onGroupAdd(obj: JSONObject, action: String) {
         val d = obj.optJSONObject("d") ?: return
-        val gid = d.optString("group_openid").ifEmpty { d.optString("op_member_openid") }
-        Logger.i("Bot", "★ $action：group_openid = $gid")
-        if (gid.isNotEmpty()) reportStatus("$action，群 openid: $gid")
+        val groupOpenId = d.optString("group_openid")
+        val opMemberOpenId = d.optString("op_member_openid")
+
+        val idText = if (groupOpenId.isNotEmpty())
+            String.format(Txt.GROUP_EVENT_OPENID_FMT, action, groupOpenId)
+        else
+            String.format(Txt.GROUP_EVENT_NO_OPENID_FMT, action)
+        val opText = if (opMemberOpenId.isNotEmpty())
+            String.format(Txt.GROUP_EVENT_OP_MEMBER_FMT, opMemberOpenId)
+        else
+            Txt.GROUP_EVENT_OP_MEMBER_MISSING
+
+        Logger.i("Bot", "★ $idText；$opText")
+        reportStatus("$idText；$opText")
     }
 
     private fun onFriendAdd(obj: JSONObject) {

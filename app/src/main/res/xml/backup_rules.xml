@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 及以下的自动备份规则，见 AndroidManifest 的 android:fullBackupContent。
+  Android 12+ 会忽略本文件，改由 data_extraction_rules.xml 生效。
+
+  只排除 SecretStore 的明文降级文件 botforge_secrets.xml
+  （其他配置照常备份；allowBackup 保持 true）。
+  注意：path 必须与 SecretStore.PLAIN_FILE（"botforge_secrets"）+ ".xml" 逐字一致。
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="botforge_secrets.xml" />
+</full-backup-content>
