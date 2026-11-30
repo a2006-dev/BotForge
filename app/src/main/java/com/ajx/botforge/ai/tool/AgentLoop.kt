@@ -51,6 +51,18 @@ object AgentLoop {
         Regex("""drwx[rwx-]{7}"""),
     )
 
+    private val FACT_PATTERNS = listOf(
+        Regex("""(?:目录|文件夹)(?:里|中|下)?(?:有|是|只有|存放|包含)"""),
+        Regex("""(?:看到|查到|发现有|检测到|读到了|列出了)"""),
+        Regex("""(?:文件|进程|端口|版本|电量|内存|存储)(?:名|号|大小|占用)?(?:是|为|有)\s*[:：]?\s*[^\s，。]{1,40}"""),
+        Regex("""(?:共|总共有|一共)\s*\d+\s*(?:个|条|项|张)"""),
+        Regex("""(?:pid|PID|uid|UID)\s*[:：=]?\s*\d+"""),
+        Regex("""\d+(?:\.\d+)?\s*(?:MB|GB|KB|MB/s|%)"""),
+        Regex("""(?:可以|能|支持)(?:查看|看|读取|列出|打开|访问|扫描|执行)"""),
+        Regex("""(?:一个都没有|一个也没|一个都没|全都没有|都没有)"""),
+        Regex("""(?:没有|没找到|找不到|未发现|未找到)[^，。\n]{0,20}(?:文件|目录|文件夹|进程|应用)"""),
+    )
+
     internal fun claimsExecution(text: String): Boolean {
         if (text.isBlank()) return false
         val hitClaim = CLAIM_PATTERNS.any { it.containsMatchIn(text) }
@@ -58,6 +70,13 @@ object AgentLoop {
         val hypothetical = Regex("""如果|假设|假如|若是|将会|会输出|应该会""").containsMatchIn(text)
         val hasTrace = OUTPUT_TRACES.any { it.containsMatchIn(text) }
         return hasTrace || !hypothetical
+    }
+
+    internal fun claimsFacts(text: String): Boolean {
+        if (text.isBlank()) return false
+        if (!FACT_PATTERNS.any { it.containsMatchIn(text) }) return false
+        val hypothetical = Regex("""如果|假设|假如|若是|将会|会输出|应该会|可能|大概|不确定|我猜|没法确认|还没|尚未|没有查|没查""").containsMatchIn(text)
+        return !hypothetical
     }
 
     private const val HONEST_FALLBACK =
@@ -72,6 +91,29 @@ object AgentLoop {
 
 现在请重新回答用户：要么真正调用合适的工具去做，要么如实说明你没有执行。
 禁止在没有调用工具的情况下声称「已执行 / 已成功 / 输出是…」。
+另外：你上一条回复断言了具体环境事实（目录内容、文件是否存在、进程号、容量等），
+但本轮没有任何工具调用产生这些数据。禁止凭印象描述环境。
+要么先调用工具取得真实结果，要么明确说「我还没有去查」。
+"""
+
+    private const val REVIEW_LIMIT = 3
+
+    internal const val PRE_REVIEW_SYSTEM = """
+---
+
+【系统约束 · 必须遵守】
+本轮用户要的是真实环境信息（文件是否存在、目录内容、进程与系统状态、搜索结果等）。
+必须先调用合适的工具拿到真实结果，再按结果回答。
+没有调用工具时，不要断言任何环境事实，只能说「我还没查，需要我去查吗」。
+"""
+
+    private const val POST_REVIEW_SYSTEM = """
+---
+
+【系统约束 · 必须遵守】
+复审没有通过：%s
+要么调用合适的工具去查，要么如实说明你还没有查。
+禁止在没有工具结果支撑的情况下断言环境事实或声称已经执行。
 """
 
     private fun failureReason(call: ToolCallResult): String =
@@ -156,6 +198,12 @@ object AgentLoop {
             return t?.let { RunResult(it, emptyList(), skip) }
         }
 
+        val preHint = AnswerReview.preCheck(model, system, history, user, force = false)
+        if (preHint != null) Logger.i("Agent", "预审：本轮需要真实执行")
+
+        val evidence = mutableListOf<AnswerReview.Evidence>()
+        var reviewCount = 0
+
         val toolMap = tools.associateBy { it.name }
         val toolSchemas = JSONArray()
         tools.forEach { toolSchemas.put(it.toOpenAiSchema()) }
@@ -168,6 +216,9 @@ object AgentLoop {
             msgs.put(JSONObject().put("role", it.role).put("content", it.content))
         }
         msgs.put(JSONObject().put("role", "user").put("content", user))
+        if (preHint != null) {
+            msgs.put(JSONObject().put("role", "system").put("content", preHint))
+        }
 
         val used = mutableListOf<String>()
         val toolCalls = mutableListOf<ToolCallResult>()
@@ -191,8 +242,12 @@ object AgentLoop {
                     )
                     return@repeat
                 }
-                if (toolCalls.isEmpty() && claimsExecution(text)) {
-                    Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却声称已执行")
+                if (toolCalls.isEmpty() && (claimsExecution(text) || claimsFacts(text))) {
+                    if (claimsExecution(text)) {
+                        Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却声称已执行")
+                    } else {
+                        Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却断言环境事实")
+                    }
                     if (!guardUsed) {
                         guardUsed = true
                         msgs.put(JSONObject().put("role", "assistant").put("content", text))
@@ -201,6 +256,24 @@ object AgentLoop {
                     }
                     Logger.w("Agent", "重问后仍然编造，替换为如实说明")
                     return RunResult(text = HONEST_FALLBACK, usedTools = used, toolCalls = toolCalls)
+                }
+                if (toolCalls.isEmpty() && reviewCount < REVIEW_LIMIT) {
+                    reviewCount++
+                    val verdict = AnswerReview.postCheck(model, user, text, evidence)
+                    if (verdict != null && !verdict.ok) {
+                        Logger.w("Agent", "复审否决：" + verdict.reason)
+                        if (!guardUsed) {
+                            guardUsed = true
+                            msgs.put(JSONObject().put("role", "assistant").put("content", text))
+                            msgs.put(
+                                JSONObject().put("role", "system")
+                                    .put("content", String.format(POST_REVIEW_SYSTEM, verdict.reason))
+                            )
+                            return@repeat
+                        }
+                        Logger.w("Agent", "重问后复审仍然不通过，替换为如实说明")
+                        return RunResult(text = HONEST_FALLBACK, usedTools = used, toolCalls = toolCalls)
+                    }
                 }
                 Logger.i("Agent", "第 ${round + 1} 轮收敛，工具调用 ${used.size} 次，失败 ${failedCalls.size} 次")
                 val body = text.ifEmpty { "（模型没有返回内容）" }
@@ -260,6 +333,13 @@ object AgentLoop {
                 if (!result.success) {
                     Logger.w("Agent", "工具 $name 失败: ${result.error}")
                 }
+                evidence.add(
+                    AnswerReview.Evidence(
+                        toolName = name.ifEmpty { Txt.AGENT_TOOLCALL_UNNAMED },
+                        success = result.success,
+                        detail = result.forModel().take(AnswerReview.DETAIL_LIMIT)
+                    )
+                )
                 msgs.put(
                     JSONObject()
                         .put("role", "tool")
@@ -289,9 +369,17 @@ object AgentLoop {
         )
         val finalMsg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
         var text = finalMsg.optString("content").trim()
-        if (lastFailed.isEmpty() && used.isEmpty() && claimsExecution(text)) {
+        if (lastFailed.isEmpty() && used.isEmpty() && (claimsExecution(text) || claimsFacts(text))) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
+        } else if (reviewCount < REVIEW_LIMIT) {
+            reviewCount++
+            val verdict = AnswerReview.postCheck(model, user, text, evidence)
+            if (verdict != null && !verdict.ok) {
+                Logger.w("Agent", "复审否决：" + verdict.reason)
+                Logger.w("Agent", "收尾轮复审不通过，替换为如实说明")
+                text = HONEST_FALLBACK
+            }
         }
         val body = text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }
         val finalText = if (lastFailed.isEmpty()) {
@@ -309,7 +397,7 @@ object AgentLoop {
         return null
     }
 
-    private fun callOnce(
+    internal fun callOnce(
         model: Config.Model,
         msgs: JSONArray,
         tools: JSONArray?,

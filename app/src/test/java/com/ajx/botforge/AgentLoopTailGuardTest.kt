@@ -66,8 +66,9 @@ class AgentLoopTailGuardTest {
     @Test
     fun `收尾轮仍然带着工具定义`() {
         val src = readAgentLoop()
-        val idx = src.indexOf("private fun callOnce(")
-        assertTrue("找不到 callOnce", idx >= 0)
+        val m = Regex("""(?:private|internal)\s+fun\s+callOnce\(""").find(src)
+        assertTrue("找不到 callOnce", m != null)
+        val idx = m?.range?.first ?: -1
         val seg = src.substring(idx)
         assertTrue(
             "callOnce 不应无条件剥离 tools：部分反代在末尾才给工具",
@@ -115,6 +116,20 @@ class AgentLoopTailGuardTest {
             0,
             offenders.size
         )
+    }
+
+    @Test
+    fun `环境事实断言必须被识别为编造`() {
+        assertTrue(com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("目录里只有个 .cache"))
+        assertTrue(com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("能看 HeyBox、Scan"))
+        assertTrue(com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("pid 19902"))
+    }
+
+    @Test
+    fun `假设与未查询不该被误判`() {
+        assertEquals(false, com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("如果目录里没有，我再查"))
+        assertEquals(false, com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("我还没有去查"))
+        assertEquals(false, com.ajx.botforge.ai.tool.AgentLoop.claimsFacts("可能不在这个目录"))
     }
 
     @Test
