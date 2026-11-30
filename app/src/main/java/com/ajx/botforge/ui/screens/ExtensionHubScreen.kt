@@ -80,7 +80,8 @@ fun ExtensionHubScreen(
     onBack: () -> Unit,
     onOpenPlugin: () -> Unit,
     onOpenToolPackages: () -> Unit,
-    onOpenDetail: (String) -> Unit = {}
+    onOpenDetail: (String) -> Unit = {},
+    onOpenMarket: () -> Unit = {}
 ) {
     val c = botColors
     val ctx = LocalContext.current
@@ -169,16 +170,23 @@ fun ExtensionHubScreen(
             subtitle = Txt.EXT_SUBTITLE,
             onBack = onBack,
             actions = {
-                SmallButton(
-                    text = if (busy) "读取中" else Txt.SET_ACTION_IMPORT,
-                    enabled = !busy,
-                    onClick = {
-                        notice = null
-                        pickLauncher.launch(
-                            arrayOf("application/zip", "application/octet-stream", "*/*")
-                        )
-                    }
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SmallButton(
+                        text = Txt.MARKET_ENTRY,
+                        onClick = onOpenMarket
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                    SmallButton(
+                        text = if (busy) "读取中" else Txt.SET_ACTION_IMPORT,
+                        enabled = !busy,
+                        onClick = {
+                            notice = null
+                            pickLauncher.launch(
+                                arrayOf("application/zip", "application/octet-stream", "*/*")
+                            )
+                        }
+                    )
+                }
             }
         )
 

@@ -32,6 +32,7 @@ import com.ajx.botforge.ui.screens.ModelListScreen
 import com.ajx.botforge.ui.screens.PersonaEditScreen
 import com.ajx.botforge.ui.screens.PersonaListScreen
 import com.ajx.botforge.ui.screens.PermissionsScreen
+import com.ajx.botforge.ui.screens.PluginMarketScreen
 import com.ajx.botforge.ui.screens.PluginScreen
 import com.ajx.botforge.ui.screens.SettingsScreen
 import com.ajx.botforge.ui.screens.TerminalScreen
@@ -279,8 +280,13 @@ fun AppNavHost(
                     onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
                     onOpenDetail = { pluginId ->
                         navController.navigate(Routes.extensionDetail(pluginId))
-                    }
+                    },
+                    onOpenMarket = { navController.navigate(Routes.PLUGIN_MARKET) }
                 )
+            }
+
+            composable(Routes.PLUGIN_MARKET) {
+                PluginMarketScreen(onBack = { navController.popBackStack() })
             }
 
             composable(

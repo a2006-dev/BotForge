@@ -26,6 +26,8 @@ object Routes {
 
     const val EXTENSIONS = "extensions"
 
+    const val PLUGIN_MARKET = "plugin_market"
+
     const val EXTENSION_DETAIL = "extensions/detail"
 
     const val TEST_CHAT = "tools/test_chat"

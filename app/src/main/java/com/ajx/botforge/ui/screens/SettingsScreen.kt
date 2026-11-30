@@ -427,36 +427,6 @@ fun SettingsScreen(
                         SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
                     }
                 }
-                SettingDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenTestChat)
-                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = Txt.SET_TESTCHAT_TITLE,
-                            color = c.textHigh,
-                            fontSize = FontSize.body,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = Txt.SET_TESTCHAT_DESC,
-                            color = c.textLow,
-                            fontSize = FontSize.caption
-                        )
-                    }
-                    SmallButton(text = Txt.SET_ACTION_TESTCHAT, onClick = onOpenTestChat)
-                }
-                SettingDivider()
-                ActionRow(
-                    title = Txt.TITLE_MEMORY,
-                    desc = Txt.SET_MEMORY_ENTRY_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenMemory
-                )
             }
 
             SectionHeader(Txt.SET_SECTION_TOOLS_SECURITY)
@@ -476,34 +446,11 @@ fun SettingsScreen(
                 )
                 SettingDivider()
                 ActionRow(
-                    title = Txt.EXT_TITLE,
-                    desc = Txt.EXT_ENTRY_DESC,
-                    action = Txt.EXT_ENTRY_ACTION,
-                    onClick = onOpenExtensions
+                    title = Txt.SET_SECTION_ECOSYSTEM,
+                    desc = Txt.CAP_ENTRY_DESC,
+                    action = Txt.CAP_ENTRY_ACTION,
+                    onClick = onOpenCapabilities
                 )
-                SettingDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenCapabilities)
-                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = Txt.TITLE_CAPABILITIES,
-                            color = c.textHigh,
-                            fontSize = FontSize.body,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = Txt.CAP_ENTRY_DESC,
-                            color = c.textLow,
-                            fontSize = FontSize.caption
-                        )
-                    }
-                    SmallButton(text = Txt.CAP_ENTRY_ACTION, onClick = onOpenCapabilities)
-                }
                 SettingDivider()
                 ToggleRow(
                     title = Txt.SET_WS_TITLE,
