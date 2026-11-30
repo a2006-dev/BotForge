@@ -32,6 +32,7 @@ object PluginBridge {
         "bot.info",
         "reply.text",
         "reply.card",
+        "reply.image",
         "group.kick",
         "group.mute",
         "group.unmute",
@@ -181,6 +182,7 @@ object PluginBridge {
                 "bot.info" -> botInfo(ctx).toString()
                 "reply.text" -> replyText(bot, ctx, args)
                 "reply.card" -> replyCard(bot, ctx, args)
+                "reply.image" -> replyImage(bot, ctx, args)
                 "group.kick" -> {
                     needGroup(ctx)
                     okOf(QqApi.kickGroupMembers(bot, ctx.groupOpenId, args.optString("members")))
@@ -264,6 +266,28 @@ object PluginBridge {
             else -> false
         }
         if (!ok) throw IllegalStateException("消息发送失败")
+        return ""
+    }
+
+    private fun replyImage(bot: Config.Bot, ctx: Ctx, args: JSONObject): String {
+        val path = args.optString("path").trim()
+        if (path.isEmpty()) throw IllegalStateException("path 不能为空")
+        val f = java.io.File(path)
+        if (!f.isFile) throw IllegalStateException("文件不存在：$path")
+        if (f.length() > 10L * 1024 * 1024) throw IllegalStateException("图片超过 10MB，发不出去")
+        val target = if (ctx.scene == "group") ctx.groupOpenId else ctx.userOpenId
+        if (target.isEmpty()) throw IllegalStateException("缺少发送目标")
+        val bytes = f.readBytes()
+        val ok = QqApi.sendImage(
+            bot = bot,
+            scene = ctx.scene,
+            targetOpenId = target,
+            fileName = f.name,
+            bytes = bytes,
+            msgId = ctx.messageId.ifEmpty { null },
+            msgSeq = 1
+        )
+        if (!ok) throw IllegalStateException("图片发送失败")
         return ""
     }
 

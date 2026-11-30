@@ -201,7 +201,7 @@ object Txt {
 
     const val PLUGIN_LOADED_FMT = "%d 个已加载"
     const val PLUGIN_EMPTY_TITLE = "未发现插件"
-    const val PLUGIN_EMPTY_DESC = "插件目录：Android/data/com.ajx.botforge/files/plugins/\n" +
+    const val PLUGIN_EMPTY_DESC = "插件目录：/data/data/com.ajx.botforge/files/plugins\n" +
             "每个插件为一个子目录，目录内需包含 plugin.json。\n" +
             "首次启动时自动生成 hello 示例插件。"
     const val PLUGIN_API_INCOMPATIBLE = "API 不兼容"
@@ -210,6 +210,9 @@ object Txt {
 
     const val PLUGIN_DETAIL_ENTRY = "详情"
     const val PLUGIN_DELETE = "删除"
+    const val PLUGIN_ENABLED = "已启用"
+    const val PLUGIN_DISABLED = "已停用"
+    const val PLUGIN_DISABLED_HINT = "停用后指令不再响应，机器人也看不到它"
     const val PLUGIN_DELETE_TITLE = "删除插件"
     const val PLUGIN_DELETE_CONFIRM_FMT = "将删除插件「%s」（%s）的本地目录，包含其全部脚本与配置，此操作无法撤销。"
     const val PLUGIN_DELETED_FMT = "已删除插件「%s」。"
@@ -456,7 +459,7 @@ object Txt {
 
     const val TOOL_SECURITY_NOTE = "工具包脚本以应用自身权限运行，可读写共享存储与应用私有目录。应用不提供沙箱隔离，启用前请确认来源可信。"
 
-    const val TOOL_DIR_NOTE = "工具包目录：Android/data/com.ajx.botforge/files/plugins"
+    const val TOOL_DIR_NOTE = "工具包目录：/data/data/com.ajx.botforge/files/plugins"
 
     const val TOOL_EMPTY_TITLE = "尚无工具包"
 

@@ -97,7 +97,8 @@ Bot   ▸ B站起来了，进程 pid 19902，Starting 返回正常
 ### 管控
 - 工具按"包"分组，整包可关（核心包固定开启，包内工具仍可逐个禁用）
 - 每个工具三档：允许 / 需确认 / 禁用
-- 插件可进入详情页查看权限声明，支持导入与删除
+- 插件在能力中心一页里管完：开关、看权限、进详情、删除，不再单独开第二个插件页
+- 插件开关关掉后指令立刻失效，模型提示词里也不再出现它
 - 设置页即改即生效
 - 所有跳转到其他页面的入口只在「能力 → 生态与工具」一处，设置页只放设置项
   （扩展、工具包、本地工具、审计、记忆、试聊六条通道）
@@ -267,8 +268,15 @@ Release 包由 CI 构建：推送 `v*` 标签会触发构建并把 APK 发布到
 - [x] 上下文压缩 —— `ai/MemoryCompactor` 把超出上限的早期轮次折成一条 `system` 摘要，
       尾部保留最近 60 条原文，不再静默丢弃最早的轮次
 - [ ] 记忆本地检索
-- [ ] 插件索引与一键安装
+- [x] 插件索引与一键安装 —— 扩展中心顶部「插件市场」读 `BotForge-Plugins` 的 `index.json`，下载后校验 `sha256` 再安装
 - [x] v2 包在注册中心真正生效 —— `plugin/PluginRegistry.scanV2Dir()` 读取含 `manifest.json` 的目录并登记其指令与 UI 动作，`ai/tool/PackageToolBridge.syncFrom()` 注册其 `ai_tools`
+- [x] 插件目录对容器可见 —— 插件放在应用私有目录 `files/plugins`，proot 启动时把
+      整个应用数据目录挂到容器的 `/data/data/com.ajx.botforge`，模型在容器里直接
+      `ls /data/data/com.ajx.botforge/files/plugins`。公共存储 `/sdcard` 在
+      Android 11+ 需要 `MANAGE_EXTERNAL_STORAGE`，本应用没申请，写不进去
+- [x] 插件单独开关 —— 能力中心逐条切换，关掉后指令立刻失效，提示词里也不出现
+- [x] 搜索结果走 WebView 真渲染 —— `ai/WebSearchView.kt` 用系统 WebView 打开必应并在页面内
+      提取 `li.b_algo`，裸 HTTP 被识别为爬虫时仍能拿到结果；失败自动回退到 HTTP 直连
 
 ---
 
@@ -282,7 +290,9 @@ Release 包由 CI 构建：推送 `v*` 标签会触发构建并把 APK 发布到
 
 **非 arm64 架构能否运行？** 不能。内置 Linux 环境仅提供 `arm64-v8a`。
 
-**插件从哪来？** 扩展中心顶部的「插件市场」直接读取 `BotForge-Plugins` 仓库索引，选中后下载 `.bfpack`、校验 `sha256`、解析清单并展示权限声明，确认才安装。也可以本地导入 `.bfpack` 文件。
+**插件从哪来？** 扩展中心顶部的「插件市场」直接读取 `BotForge-Plugins` 仓库索引，选中后下载 `.bfpack`、校验 `sha256`、解析清单并展示权限声明，确认才安装。也可以本地导入 `.bfpack` 文件。插件装好后落在应用私有目录 `files/plugins`，在容器里对应 `/data/data/com.ajx.botforge/files/plugins`，模型能直接看到这个目录。
+
+**插件装了但机器人说没有？** 插件目录必须在容器里可见。1.10.1 起插件放在应用私有目录 `files/plugins`，容器启动时通过 proot 绑定挂到 `/data/data/com.ajx.botforge`，模型用 `ls /data/data/com.ajx.botforge/files/plugins` 就能看到。旧版本位于 `Android/data/com.ajx.botforge/files/plugins`，升级后首次启动会自动迁移一次。如果仍然看不到，发 `/reload-plugins` 让注册表重新扫描。
 
 **模型是否会虚报执行结果？** AgentLoop 有两道校验。规则层：工具未实际调用成功时，模型不能声称成功，也不能断言目录内容、文件是否存在、进程号这类环境事实；检出后先追问一轮，仍未改正则替换为如实说明。模型层：用户消息被判定为索要真实环境信息时，先注入一条「先查再答」的约束；回复产出前再由模型对草稿与工具记录做一次复审，不通过同样打回重问。
 

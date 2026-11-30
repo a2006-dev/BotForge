@@ -1,6 +1,7 @@
 package com.ajx.botforge.plugin
 
 import android.content.Context
+import com.ajx.botforge.ai.tool.PackagePrefs
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.pkg.PackageManifestReader
 import com.ajx.botforge.pkg.PackageSpec
@@ -25,13 +26,70 @@ object PluginRegistry {
 
     fun init(ctx: Context) {
         ctxRef = ctx.applicationContext
-        val ext = ctx.getExternalFilesDir("plugins")
-        pluginDir = if (ext != null) ext else File(ctx.filesDir, "plugins")
+        pluginDir = resolvePluginDir(ctx.applicationContext)
         pluginDir?.mkdirs()
         ensureExamples()
         runCatching { migrateLegacyLayout(pluginDir) }
             .onFailure { Logger.w("Plugin", "目录迁移失败（不影响加载）: ${it.message}") }
     }
+
+    /**
+     * 插件目录必须同时满足两件事：应用能读写，proot 容器里也能看见。
+     * 公共存储 /sdcard 在 Android 11+ 要 MANAGE_EXTERNAL_STORAGE，本应用没有这个权限，
+     * 所以固定放私有目录：容器启动时已把 /data/user/0/<pkg> 绑到 /data/data/<pkg>，
+     * 模型在容器里能直接看到 /data/data/com.ajx.botforge/files/plugins。
+     */
+    private fun resolvePluginDir(ctx: Context): File {
+        val dir = File(ctx.filesDir, "plugins")
+        dir.mkdirs()
+        runCatching { migrateFromExternal(ctx, dir) }
+            .onFailure { Logger.w("Plugin", "迁移旧插件目录失败: ${it.message}") }
+        return dir
+    }
+
+    /** 插件目录在容器里的路径，供提示词和运行器共用 */
+    fun containerDir(): String {
+        val pkg = ctxRef?.packageName ?: "com.ajx.botforge"
+        return "/data/data/$pkg/files/plugins"
+    }
+
+    /** 老版本把插件放在容器看不见的 Android/data 下，这里搬一次，免得用户重装 */
+    private fun migrateFromExternal(ctx: Context, dest: File) {
+        val old = ctx.getExternalFilesDir("plugins") ?: return
+        if (!old.isDirectory) return
+        val children = old.listFiles() ?: return
+        var moved = 0
+        for (f in children) {
+            if (!f.isDirectory) continue
+            if (f.name.startsWith(".")) continue
+            if (f.name == "packages") {
+                val sub = f.listFiles() ?: continue
+                val destPkg = File(dest, "packages")
+                destPkg.mkdirs()
+                for (s in sub) {
+                    if (!s.isDirectory || s.name.startsWith(".")) continue
+                    val target = File(destPkg, s.name)
+                    if (target.exists()) continue
+                    if (copyDir(s, target)) moved++
+                }
+                continue
+            }
+            val target = File(dest, f.name)
+            if (target.exists()) continue
+            if (copyDir(f, target)) moved++
+        }
+        if (moved > 0) Logger.i("Plugin", "已从旧目录迁移 $moved 个插件到 ${dest.absolutePath}")
+    }
+
+    private fun copyDir(src: File, dest: File): Boolean = runCatching {
+        dest.mkdirs()
+        val items = src.listFiles() ?: return@runCatching false
+        for (f in items) {
+            val t = File(dest, f.name)
+            if (f.isDirectory) copyDir(f, t) else f.copyTo(t, overwrite = true)
+        }
+        true
+    }.getOrDefault(false)
 
     fun rootDir(): File? = pluginDir
 
@@ -152,20 +210,35 @@ object PluginRegistry {
         if (!loaded) reload()
         val out = ArrayList<CommandGroup>(plugins.size + v2Groups.size)
         for (p in plugins) {
+            if (!enabled(p.id)) continue
             out.add(CommandGroup(p.id, p.name, p.version, p.commands, p.description))
         }
-        out.addAll(v2Groups)
+        for (g in v2Groups) {
+            if (!enabled(g.id)) continue
+            out.add(g)
+        }
         return out
+    }
+
+    /** 插件被关掉后，它的指令应当消失，而不是继续能触发 */
+    fun enabled(id: String): Boolean = PackagePrefs.pluginEnabled(id)
+
+    fun setEnabled(id: String, on: Boolean) {
+        PackagePrefs.setPluginEnabled(id, on)
     }
 
     fun find(command: String): PluginCommand? {
         if (!loaded) reload()
-        return commandIndex[command.lowercase().removePrefix("/")]
+        val key = command.lowercase().removePrefix("/")
+        val cmd = commandIndex[key] ?: return null
+        val owner = cmdOwner[key]?.id
+        if (owner != null && !enabled(owner)) return null
+        return cmd
     }
 
     fun hostOf(cmd: PluginCommand): CommandHost? = cmdOwner[cmd.command]
 
-    fun commandNames(): List<String> = commandIndex.keys.toList()
+    fun commandNames(): List<String> = groups().flatMap { g -> g.commands.map { it.command } }
 
     fun specOf(id: String): PackageSpec? {
         if (!loaded) reload()

@@ -256,11 +256,12 @@ object ContextBuilder {
 
     fun dataPaths(ctx: Context): String {
         val sb = StringBuilder()
+        val guest = "/data/data/" + ctx.packageName + "/files"
         sb.append(Txt.PROMPT_DATA_OPEN).append('\n')
         sb.append(Txt.PROMPT_DATA_HEAD).append('\n')
-        sb.append(String.format(Txt.PROMPT_DATA_FILES_FMT, ctx.filesDir.absolutePath)).append('\n')
-        val root = PluginRegistry.rootDir()?.absolutePath
-        if (!root.isNullOrBlank()) {
+        sb.append(String.format(Txt.PROMPT_DATA_FILES_FMT, guest)).append('\n')
+        val root = PluginRegistry.containerDir()
+        if (root.isNotBlank()) {
             sb.append(String.format(Txt.PROMPT_DATA_PLUGIN_FMT, root)).append('\n')
         }
         sb.append(Txt.PROMPT_DATA_SHARED).append('\n')

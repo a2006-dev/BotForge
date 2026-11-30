@@ -10,6 +10,32 @@
 
 ---
 
+## [1.10.1]
+
+`versionCode 51`。
+
+### 新增
+
+- **插件单独开关**。能力中心的插件列表每行右侧一个开关，关掉后该插件的指令立刻不再响应，
+  提示词里也不再出现它的指令。开关状态与「AI 工具包」的启用状态是两套独立设置，互不影响。
+- **`/表情发 [心情]`**。表情包插件 1.1.0 起按心情直接发图：脚本从文件名/标签里匹配
+  「开心、无语、生气、委屈、震惊、摆烂」等心情，避开最近用过的，再经桥接的
+  `reply.image` 发到当前会话。没接桥接时降级为输出候选路径。
+- **搜索结果走 WebView 真渲染**。`ai/WebSearchView.kt` 用系统 WebView 打开必应，
+  在页面内提取 `li.b_algo`，避免裸 HTTP 被识别为爬虫；失败回退直连 Bing 与搜狗。
+
+### 修复
+
+- **插件装了但机器人看不到**。此前插件放在 `Android/data/...` 或 `/sdcard/BotForge/plugins`，
+  前者容器无权限，后者需要 `MANAGE_EXTERNAL_STORAGE`（本应用未申请）而写不进去。
+  1.10.1 起固定放应用私有 `files/plugins`，proot 启动时把数据目录挂到容器的
+  `/data/data/com.ajx.botforge`，模型 `ls /data/data/com.ajx.botforge/files/plugins` 即可看到。
+  旧目录内容在首次启动时自动迁移一次。
+- **插件页重复**。能力中心已有插件列表与开关，删除独立的 `PluginScreen` 与 `Routes.PLUGINS`，
+  本地导入改在能力中心顶部按钮完成。
+
+---
+
 ## [1.9.3]
 
 `versionCode 49`。

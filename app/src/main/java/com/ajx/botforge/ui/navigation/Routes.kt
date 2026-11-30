@@ -15,7 +15,6 @@ object Routes {
     const val MODEL_EDIT = "models/edit"
     const val LOGS = "logs"
     const val SETTINGS = "settings"
-    const val PLUGINS = "plugins"
     const val PLUGIN_DETAIL = "plugins/detail"
     const val ABOUT = "about"
     const val PERMISSIONS = "permissions"

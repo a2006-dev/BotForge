@@ -34,7 +34,6 @@ import com.ajx.botforge.ui.screens.PersonaEditScreen
 import com.ajx.botforge.ui.screens.PersonaListScreen
 import com.ajx.botforge.ui.screens.PermissionsScreen
 import com.ajx.botforge.ui.screens.PluginMarketScreen
-import com.ajx.botforge.ui.screens.PluginScreen
 import com.ajx.botforge.ui.screens.SettingsScreen
 import com.ajx.botforge.ui.screens.TerminalScreen
 import com.ajx.botforge.ui.screens.TestChatScreen
@@ -241,13 +240,6 @@ fun AppNavHost(
                 )
             }
 
-            composable(Routes.PLUGINS) {
-                PluginScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenDetail = { id -> navController.navigate(Routes.extensionDetail(id)) }
-                )
-            }
-
             composable(Routes.ABOUT) {
                 AboutScreen(onBack = { navController.popBackStack() })
             }
@@ -291,7 +283,6 @@ fun AppNavHost(
             composable(Routes.EXTENSIONS) {
                 ExtensionHubScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenPlugin = { navController.navigate(Routes.PLUGINS) },
                     onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
                     onOpenDetail = { pluginId ->
                         navController.navigate(Routes.extensionDetail(pluginId))

@@ -54,9 +54,20 @@ object PackagePrefs {
         if (!ready()) return
         val ed = sp.edit()
         ed.remove("pkg_enabled_$pkgId")
+        ed.remove("plugin_enabled_$pkgId")
         sp.all.keys.filter {
             it.startsWith("tool_perm_${pkgId}__") || it.startsWith("pkg_cfg_${pkgId}__")
         }.forEach { ed.remove(it) }
         ed.apply()
+    }
+
+    fun pluginEnabled(id: String): Boolean {
+        if (!ready()) return true
+        return sp.getBoolean("plugin_enabled_$id", true)
+    }
+
+    fun setPluginEnabled(id: String, on: Boolean) {
+        if (!ready()) return
+        sp.edit().putBoolean("plugin_enabled_$id", on).apply()
     }
 }

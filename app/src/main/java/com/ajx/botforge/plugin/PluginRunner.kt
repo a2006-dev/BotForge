@@ -258,6 +258,11 @@ object PluginRunner {
 
     private fun containerPath(context: Context, file: File): String {
         val path = file.absolutePath
+        val dataDir = context.applicationInfo.dataDir
+        if (path == dataDir || path.startsWith("$dataDir/")) {
+            val rel = path.removePrefix(dataDir).trimStart('/')
+            return "/data/data/${context.packageName}/$rel"
+        }
         val ext = context.getExternalFilesDir(null)?.absolutePath
         if (ext != null && (path == ext || path.startsWith("$ext/"))) {
             val rel = path.removePrefix(ext).trimStart('/')

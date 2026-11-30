@@ -360,7 +360,7 @@ echo "目标 $BF_PARAM_target，模式 $BF_PARAM_mode"
 
 后面才是 `HiddenExec` 给出的真实原因。之所以不静默回落到系统 `sh`：回落之后脚本能起，但依赖容器的命令全是 `command not found`，作者会去翻自己的脚本，而不是先看环境有没有装。
 
-**不要写死宿主路径。** proot 只把外部存储绑到 `/sdcard`，插件目录在容器里的等价路径是 `/sdcard/Android/data/<包名>/files/plugins/<包 id>`。执行器负责换算脚本路径、工作目录与 `BF_PLUGIN_DIR`；换算不出来就原样交出去，让容器自己报 `No such file`（失败信息里带着完整路径，便于排查）。脚本引用同目录的资源用相对路径即可，写死 `/storage/emulated/0/...` 在容器里必然找不到。
+**不要写死宿主路径。** 执行器会把应用私有目录换算到容器里的 `/data/data/<包名>/`，插件目录因而是 `/data/data/<包名>/files/plugins/<包 id>`；外部存储仍是 `/sdcard`。脚本引用同目录资源用相对路径即可，写死 `/storage/emulated/0/...` 在容器里必然找不到。
 
 **脚本由 `bash` 显式执行，不吃 shebang。** 执行器拼的命令是 `bash '<脚本>' <参数...>`，因此 `#!/system/bin/sh` 这类容器内不存在的 shebang 不会导致失败。反过来也意味着脚本会按 bash 解释，别依赖其他 shell 才有的行为。
 

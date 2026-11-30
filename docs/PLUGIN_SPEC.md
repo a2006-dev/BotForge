@@ -9,7 +9,7 @@
 | 统一包清单（v2） | `manifest.json`，当前版本 `2` |
 | 包封装格式 | `.bfpack`（标准 zip） |
 | 脚本执行方式 | Android 系统 `sh` 或 proot 容器 |
-| 插件根目录 | `Android/data/com.ajx.botforge/files/plugins/` |
+| 插件根目录 | 应用私有 `files/plugins/`，容器内可见于 `/data/data/com.ajx.botforge/files/plugins/` |
 
 ---
 

@@ -314,7 +314,7 @@ object BuiltinTools {
         override val description = "列出手机上已安装的 BotForge 插件及其可用指令。"
         override val parameters: JSONObject = noParams()
         override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
-            val list = PluginRegistry.all()
+            val list = PluginRegistry.groups()
             if (list.isEmpty()) return ToolResult.ok("当前没有安装任何插件。")
             val sb = StringBuilder("已安装 ${list.size} 个插件：\n")
             for (p in list) {

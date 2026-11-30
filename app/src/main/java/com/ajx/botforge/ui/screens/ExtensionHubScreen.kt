@@ -78,7 +78,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ExtensionHubScreen(
     onBack: () -> Unit,
-    onOpenPlugin: () -> Unit,
     onOpenToolPackages: () -> Unit,
     onOpenDetail: (String) -> Unit = {},
     onOpenMarket: () -> Unit = {}
@@ -229,7 +228,19 @@ fun ExtensionHubScreen(
 
                 PluginSection(
                     plugins = snapshot.plugins,
-                    onManage = onOpenPlugin,
+                    onToggleEnabled = { pkgId, on ->
+                        snapshot = snapshot.copy(
+                            plugins = snapshot.plugins.map {
+                                if (it.id == pkgId) it.copy(enabled = on) else it
+                            }
+                        )
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                PluginRegistry.setEnabled(pkgId, on)
+                            }
+                            reloadTick++
+                        }
+                    },
                     onOpenDetail = onOpenDetail
                 )
 
@@ -420,7 +431,7 @@ private fun HubOverviewCard(snapshot: HubSnapshot) {
 @Composable
 private fun PluginSection(
     plugins: List<HubPlugin>,
-    onManage: () -> Unit,
+    onToggleEnabled: (String, Boolean) -> Unit,
     onOpenDetail: (String) -> Unit
 ) {
     val c = botColors
@@ -448,23 +459,20 @@ private fun PluginSection(
                 val plugin = plugins[index]
                 PluginRow(
                     plugin = plugin,
+                    onToggleEnabled = onToggleEnabled,
                     onClick = { onOpenDetail(plugin.id) }
                 )
             }
         }
     }
-
-    Spacer(Modifier.height(Spacing.md))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center
-    ) {
-        SmallButton(text = Txt.EXT_MANAGE_PLUGIN, onClick = onManage)
-    }
 }
 
 @Composable
-private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
+private fun PluginRow(
+    plugin: HubPlugin,
+    onToggleEnabled: (String, Boolean) -> Unit,
+    onClick: () -> Unit
+) {
     val subtitle = if (plugin.commandCount == 0 && plugin.uiActionCount > 0) {
         String.format(Locale.US, Txt.EXT_PLUGIN_ROW_UI_FMT, plugin.version, plugin.uiActionCount)
     } else {
@@ -483,10 +491,17 @@ private fun PluginRow(plugin: HubPlugin, onClick: () -> Unit) {
                     )
                     Spacer(Modifier.width(Spacing.xs))
                 }
-                StatusBadge(
-                    text = if (plugin.commandCount > 0) Txt.EXT_CAP_COMMAND else Txt.EXT_CAP_UI_ACTION,
-                    tone = StatusTone.Neutral
-                )
+                Box(
+                    modifier = Modifier
+                        .toggleable(
+                            value = plugin.enabled,
+                            role = Role.Switch,
+                            onValueChange = { on -> onToggleEnabled(plugin.id, on) }
+                        )
+                        .padding(Spacing.xxs)
+                ) {
+                    TrackSwitch(checked = plugin.enabled)
+                }
             }
         }
     )
@@ -626,7 +641,8 @@ private fun loadHub(): HubSnapshot {
                 commandCount = manifest.commands.size,
                 uiActionCount = 0,
                 permissions = manifest.permissions.size,
-                highRisk = highRisk
+                highRisk = highRisk,
+                enabled = PluginRegistry.enabled(manifest.id)
             )
         )
     }
@@ -644,7 +660,8 @@ private fun loadHub(): HubSnapshot {
                 commandCount = spec.commands.size,
                 uiActionCount = spec.uiActions.size,
                 permissions = spec.permissions.size,
-                highRisk = highRisk
+                highRisk = highRisk,
+                enabled = PluginRegistry.enabled(spec.id)
             )
         )
     }
@@ -670,7 +687,8 @@ private data class HubPlugin(
     val commandCount: Int,
     val uiActionCount: Int,
     val permissions: Int,
-    val highRisk: Int
+    val highRisk: Int,
+    val enabled: Boolean = true
 )
 
 private data class HubPackage(

@@ -302,7 +302,7 @@ object CommandDispatcher {
                     bot, ev,
                     String.format(
                         Locale.US, Txt.CMD_PLUGIN_EMPTY_FMT,
-                        PluginRegistry.rootDir()?.absolutePath ?: "-"
+                        PluginRegistry.containerDir()
                     )
                 )
             } else {
@@ -471,7 +471,7 @@ object CommandDispatcher {
                 }
             }
             sb.append("\n").append(Txt.HELP_PLUGIN_DIR).append("\n")
-                .append(PluginRegistry.rootDir()?.absolutePath ?: "-")
+                .append(PluginRegistry.containerDir())
         }
         return sb.toString().trim()
     }

@@ -13,10 +13,27 @@ object WebSearch {
         "bing.com", "microsoft.com", "msn.com", "go.microsoft.com", "support.microsoft"
     )
     fun search(query: String, limit: Int = 5): List<Item> {
+        val ctx = ctxProvider()
+        if (ctx != null) {
+            val viaView = runCatching { WebSearchView.search(ctx, query, limit) }.getOrElse {
+                Logger.w("Search", "WebView 检索异常: ${it.message}")
+                emptyList()
+            }
+            if (viaView.isNotEmpty()) return rank(viaView)
+            Logger.w("Search", "WebView 无结果，改试直连")
+        }
         val r = searchBing(query, limit)
         if (r.isNotEmpty()) return r
         Logger.w("Search", "Bing 无结果，改试搜狗")
         return searchSogou(query, limit)
+    }
+
+    /** 由 App 启动时注入，避免核心层直接依赖 Application */
+    @Volatile
+    private var ctxProvider: () -> android.content.Context? = { null }
+
+    fun install(ctx: android.content.Context) {
+        ctxProvider = { ctx.applicationContext }
     }
     private fun http(url: String, referer: String? = null): String? {
         var conn: HttpURLConnection? = null

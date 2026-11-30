@@ -589,6 +589,11 @@ object TerminalEnvironment {
         bind("/sys")
         bind(tmp.absolutePath, "/dev/shm")
 
+        // 应用私有目录挂进容器：插件、桥接脚本都在 files/ 下，模型要能直接看到
+        val appDataGuest = "/data/data/$pkg"
+        File(rootfs, appDataGuest.removePrefix("/")).mkdirs()
+        bind(dataDir, appDataGuest)
+
         val cfg = com.ajx.botforge.data.Config
         if (!cfg.storageIsolation) {
             bind("/storage/emulated/0", "/sdcard")

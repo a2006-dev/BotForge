@@ -9,7 +9,7 @@ import org.json.JSONObject
 object ToolPackageRunner {
     const val API_VERSION = 1
     fun dir(context: Context): File =
-        File(context.getExternalFilesDir(null) ?: context.filesDir, "plugins").apply { mkdirs() }
+        File(context.filesDir, "plugins").apply { mkdirs() }
     suspend fun scan(context: Context): List<ToolManifest> = withContext(Dispatchers.IO) {
         val root = dir(context)
         val list = mutableListOf<ToolManifest>()
@@ -106,6 +106,11 @@ object ToolPackageRunner {
         )
     }
     fun toContainerPath(context: Context, file: File): String {
+        val dataDir = context.applicationInfo.dataDir
+        if (file.absolutePath == dataDir || file.absolutePath.startsWith("$dataDir/")) {
+            val rel = file.absolutePath.removePrefix(dataDir).trimStart('/')
+            return "/data/data/${context.packageName}/$rel"
+        }
         val ext = context.getExternalFilesDir(null)
         if (ext != null && file.absolutePath.startsWith(ext.absolutePath)) {
             val rel = file.absolutePath.removePrefix(ext.absolutePath).trimStart('/')

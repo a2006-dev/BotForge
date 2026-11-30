@@ -26,6 +26,7 @@ class App : Application() {
             com.ajx.botforge.plugin.PluginRegistry.rootDir()
         )
         com.ajx.botforge.ui.data.UiPrefs.load()
+        com.ajx.botforge.ai.WebSearch.install(this)
         com.ajx.botforge.data.Logger.i("App", "BotForge 启动 v${BuildConfig.VERSION_NAME}")
         val appCtx = this
         Thread {
