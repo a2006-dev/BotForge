@@ -170,7 +170,7 @@ object PluginBridge {
             if (target.isEmpty() || command.isEmpty()) return error("package 与 command 不能为空")
             val out = PluginRelay.invoke(ctx, target, command, args.optString("args"))
             if (out == null) return error("调用失败：$target")
-            return done(JSONObject().put("output", out))
+            return done(JSONObject().put("output", out).toString())
         }
         if (action == "plugin.list") {
             return done(JSONObject().put("packages", PluginRelay.listPackageIds()).toString())

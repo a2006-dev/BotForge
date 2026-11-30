@@ -41,7 +41,9 @@ import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.ConfigBundle
 import com.ajx.botforge.data.ConfigLoadError
 import com.ajx.botforge.data.SecretStore
+import com.ajx.botforge.ui.components.AppTextField
 import com.ajx.botforge.ui.components.BotDialog
+import com.ajx.botforge.ui.components.MultilineField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
