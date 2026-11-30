@@ -53,7 +53,8 @@ class AuditConcurrencyTest {
     }
 
     private fun asSession(ctx: AuditContext, block: () -> Unit) {
-        AskGate.withSession(ctx.scene, ctx.userOpenId.orEmpty(), "") { block() }
+        val group = if (ctx.scene == "group") "group-" + ctx.botId else ""
+        AskGate.withSession(ctx.scene, ctx.userOpenId.orEmpty(), group) { block() }
     }
 
     @Test
