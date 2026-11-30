@@ -51,6 +51,14 @@ object PluginBridge {
 
     fun dirOf(hostDir: File): File = File(hostDir, DIR_NAME)
 
+    fun env(hostDir: File): List<Pair<String, String>> {
+        val dir = dirOf(hostDir).absolutePath
+        return listOf(
+            ENV_DIR to dir,
+            ENV_HELPER to (dir + "/" + HELPER_NAME)
+        )
+    }
+
     fun prepare(context: Context, hostDir: File): File? {
         val dir = dirOf(hostDir)
         if (!dir.exists() && !dir.mkdirs()) {
