@@ -72,14 +72,9 @@ fun SettingsScreen(
     onReloadBots: () -> Unit,
     onOpenTerminal: () -> Unit = {},
     onOpenToolPackages: () -> Unit = {},
-    onOpenTestChat: () -> Unit = {},
-    onOpenMemory: () -> Unit = {},
     onOpenCapabilities: () -> Unit = {},
-    onOpenAuditLog: () -> Unit = {},
-    onOpenExtensions: () -> Unit = {},
     onOpenPersonas: () -> Unit = {},
     onOpenModels: () -> Unit = {},
-    onOpenTools: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
     onExportConfig: (() -> Unit)? = null,
     onImportConfig: (() -> Unit)? = null
@@ -432,13 +427,6 @@ fun SettingsScreen(
             SectionHeader(Txt.SET_SECTION_TOOLS_SECURITY)
             SettingGroup {
                 ActionRow(
-                    title = Txt.LINK_TOOLS,
-                    desc = Txt.LINK_TOOLS_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenTools
-                )
-                SettingDivider()
-                ActionRow(
                     title = Txt.LINK_PERMISSIONS,
                     desc = Txt.LINK_PERMISSIONS_DESC,
                     action = Txt.SET_ACTION_MANAGE,
@@ -509,13 +497,6 @@ fun SettingsScreen(
                         body = Txt.SET_SECRET_STORE_WARN_PUT_BODY_FMT.format(putFailure.label, putFailure.reason)
                     )
                 }
-                SettingDivider()
-                ActionRow(
-                    title = Txt.TITLE_AUDIT,
-                    desc = Txt.AUDIT_ENTRY_DESC,
-                    action = Txt.AUDIT_ENTRY_ACTION,
-                    onClick = onOpenAuditLog
-                )
             }
 
             SectionHeader(Txt.SET_SECTION_TERMINAL)

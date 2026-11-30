@@ -1139,6 +1139,8 @@ object Txt {
     const val CAP_ENTRY_EXTENSIONS_DESC = "导入、查看、卸载扩展包；插件与工具包在这里合流"
 
     const val CAP_ENTRY_TOOLPKG_DESC = "改包开关、逐个工具切 ALLOW / ASK / DENY"
+    const val CAP_ENTRY_TOOLRUN_DESC = "填写参数直接跑本地工具包，看每次的返回与耗时"
+    const val CAP_ENTRY_TOOLRUN_ACTION = "运行"
 
     const val CAP_ENTRY_AUDIT_DESC = "按决策、来源、发起人筛选每一次高危工具调用"
 

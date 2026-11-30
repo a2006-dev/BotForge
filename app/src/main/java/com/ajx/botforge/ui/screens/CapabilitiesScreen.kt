@@ -50,6 +50,7 @@ fun CapabilitiesScreen(
     onBack: () -> Unit,
     onOpenExtensions: () -> Unit = {},
     onOpenToolPackages: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
     onOpenAuditLog: () -> Unit = {},
     onOpenMemory: () -> Unit = {},
     onOpenTestChat: () -> Unit = {}
@@ -109,6 +110,15 @@ fun CapabilitiesScreen(
                         SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
                     },
                     onClick = onOpenToolPackages
+                )
+                RowDivider()
+                ListRow(
+                    title = Txt.LINK_TOOLS,
+                    subtitle = Txt.CAP_ENTRY_TOOLRUN_DESC,
+                    trailing = {
+                        SmallButton(text = Txt.CAP_ENTRY_TOOLRUN_ACTION, onClick = onOpenTools)
+                    },
+                    onClick = onOpenTools
                 )
                 RowDivider()
                 ListRow(

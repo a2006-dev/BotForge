@@ -216,12 +216,8 @@ fun AppNavHost(
                     onReloadBots = onReloadBots,
                     onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
                     onOpenCapabilities = { navController.navigate(Routes.CAPABILITIES) },
-                    onOpenTestChat = { navController.navigate(Routes.TEST_CHAT) },
-                    onOpenMemory = { navController.navigate(Routes.MEMORY) },
-                    onOpenExtensions = { navController.navigate(Routes.EXTENSIONS) },
                     onOpenPersonas = { navController.navigate(Routes.PERSONAS) },
                     onOpenModels = { navController.navigate(Routes.MODELS) },
-                    onOpenTools = { navController.navigate(Routes.TOOLS) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenTerminal = { navController.navigate(Routes.TERMINAL) }
                 )
@@ -255,6 +251,7 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenExtensions = { navController.navigate(Routes.EXTENSIONS) },
                     onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
+                    onOpenTools = { navController.navigate(Routes.TOOLS) },
                     onOpenAuditLog = { navController.navigate(Routes.AUDIT_LOG) },
                     onOpenMemory = { navController.navigate(Routes.MEMORY) },
                     onOpenTestChat = { navController.navigate(Routes.TEST_CHAT) }
