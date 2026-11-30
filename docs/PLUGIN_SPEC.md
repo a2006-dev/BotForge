@@ -515,3 +515,60 @@ echo "这条消息由插件 $(basename "$BF_PLUGIN_DIR") 在本机执行。"
 | 中间含空格的 `id` 可通过校验 | 校验只覆盖六个条件，无字符白名单 |
 
 实现位置与证据：`docs/KNOWN_RISKS.md` R1、R2、R9、R10；`plugin/CommandDispatcher.kt`（`confirm` 分支）；`pkg/PackageSpec.kt`（`WARNING_PROOT_NO_COMMANDS` 第 49 至 51 行）。
+## 14. 宿主能力桥接
+
+脚本运行时可以回调宿主执行受限操作，包括群成员管理、入群审批、消息撤回和卡片发送。这些能力不把 access token 交给脚本，也不暴露任何 Kotlin 对象；脚本只能通过受控队列提交请求，由宿主进程代发 HTTP 调用。
+
+### 14.1 注入的变量
+
+只有通过机器人事件触发的执行（QQ 指令、卡片按钮点击）才会建立桥接。从 App 面板试跑、AI 工具调用不建立桥接，此时 `BF_BRIDGE_DIR` 不存在。
+
+| 变量 | 含义 |
+| --- | --- |
+| `BF_BRIDGE_DIR` | 桥接目录绝对路径，请求与响应文件都在这里 |
+| `BF_BRIDGE_SH` | 辅助函数库路径，`source` 它之后可用 `bf_call` |
+
+### 14.2 调用方式
+
+```sh
+. "$BF_BRIDGE_SH"
+bf_call bot.info '{}'
+bf_call group.mute '{"members":"A1B2","seconds":600}'
+```
+
+`bf_call` 同步阻塞至多约 20 秒，把宿主返回的 JSON 打到标准输出。返回结构固定为：
+
+```json
+{"ok": true, "data": {"appId": "...", "name": "..."}}
+{"ok": false, "error": "原因"}
+```
+
+`data` 是接口原始返回，能解析为对象时直接内联，否则为字符串。失败时 `error` 为可直接展示的中文原因，包括成员数超限、接口未开通、缺少上下文等。
+
+### 14.3 能力清单
+
+| action | 参数 | 说明 |
+| --- | --- | --- |
+| `bot.info` | 无 | 返回当前机器人 appId、名称、场景、会话 openid、消息 id、触发文本与可用能力列表 |
+| `reply.text` | `text` | 在当前会话回一条纯文本，自动续用触发消息 |
+| `reply.card` | `markdown`、`plain`、`keyboard` | 发送 markdown 卡片；`markdown` 为空时退化为纯文本；`keyboard` 为按钮结构 |
+| `group.kick` | `members` | 移出群成员，逗号分隔，单次 1 至 20 人 |
+| `group.mute` | `members`、`seconds` | 禁言，单次 1 至 10 人，`seconds` 取值 1 至 2592000，默认 600 |
+| `group.unmute` | `members` | 解除禁言，单次 1 至 10 人 |
+| `group.recall` | `message_id` | 撤回群消息，省略时撤回触发消息。QQ 限 2 分钟内且需管理员 |
+| `group.join_list` | `cursor`、`limit` | 拉取待审批入群申请，`limit` 最大 100，默认 20 |
+| `group.join_review` | `member_openid`、`join_request_id`、`op`、`reject_reason` | 审批入群申请，`op` 取 `approve` 或 `decline` |
+
+`group.*` 系列只在群聊场景可用，且要求机器人是该群管理员并已在开放平台开通对应接口；接口未开通时 `error` 会带回 QQ 返回的状态码与原因。
+
+### 14.4 卡片按钮回调
+
+`reply.card` 的 `keyboard` 使用 QQ 内联键盘结构，按钮 `action.type` 取 `2` 时点击结果以用户消息形式回传。宿主同时处理 `INTERACTION_CREATE` 事件：收到按钮交互后先 ACK，再把 `button_data` 当作一条普通指令交给同一套指令分发，因此插件可以给卡片按钮配自己的子指令完成审批动作。
+
+按钮数据结构：
+
+```json
+{"content":{"rows":[{"buttons":[{"id":"approve","render_data":{"label":"同意","visited_label":"已同意","style":1},"action":{"type":2,"permission":{"type":2},"data":"/审批同意 12345","enter":true,"unsupport_tips":"请直接回复 /审批同意 12345"}}]}]}}
+```
+
+实现位置：`plugin/PluginBridge.kt`（能力表与调度）、`app/src/main/assets/plugin_bridge.sh`（`bf_call`）、`plugin/PluginRunner.kt`（会话级启停）、`qq/QqApi.kt`（接口封装）、`qq/BotClient.kt`（`onInteractionCreate`）、`qq/CommandDispatcher.kt`（上下文注入）。

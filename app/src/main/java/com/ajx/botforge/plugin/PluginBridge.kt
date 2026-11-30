@@ -140,8 +140,18 @@ object PluginBridge {
     private fun error(reason: String): String =
         JSONObject().put("ok", false).put("error", reason).toString()
 
-    private fun done(data: String): String =
-        JSONObject().put("ok", true).put("data", data).toString()
+    private fun done(data: String): String {
+        val out = JSONObject().put("ok", true)
+        val parsed = runCatching { JSONObject(data) }.getOrNull()
+        if (parsed != null) {
+            out.put("data", parsed)
+        } else if (data.isEmpty()) {
+            out.put("data", JSONObject())
+        } else {
+            out.put("data", data)
+        }
+        return out.toString()
+    }
 
     fun call(ctx: Ctx, action: String, args: JSONObject): String {
         val bot = ctx.bot ?: return error("当前没有关联的机器人")
