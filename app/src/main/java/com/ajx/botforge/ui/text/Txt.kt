@@ -1774,4 +1774,24 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val DASH_ACTION_DISMISS = "忽略"
 
+    const val EDIT_LEAVE_TITLE = "放弃未保存的修改"
+    const val EDIT_LEAVE_MESSAGE = "当前表单存在尚未保存的修改，离开后这些修改将无法恢复。"
+    const val EDIT_LEAVE_DISCARD = "放弃修改"
+    const val EDIT_LEAVE_KEEP_EDITING = "继续编辑"
+
+    const val GROUP_ROW_BUSY = "处理中"
+
+    const val MODELEDIT_TESTED_AT_FMT = "测试于 %s · %s"
+    const val MODELEDIT_FETCHED_AT_FMT = "列表获取于 %s"
+    const val MODELEDIT_TEST_STALE = "结果已过期：接口地址、模型标识、协议或参数已改动，请重新测试"
+    const val MODELEDIT_FETCH_STALE = "当前配置已改动，重新获取可确保列表对应新地址"
+    const val MODELEDIT_KEY_CLEAR = "清除密钥"
+    const val MODELEDIT_KEY_CLEAR_TITLE = "清除已保存的密钥"
+    const val MODELEDIT_KEY_CLEAR_BODY = "清除后该模型在磁盘上的密钥槽位会被删除，重新填写密钥前无法发起请求。"
+    const val MODELEDIT_KEY_CLEAR_FAILED = "清除密钥失败"
+
+
+    const val SWITCH_STATE_ON = "已开启"
+    const val SWITCH_STATE_OFF = "已关闭"
+
 }

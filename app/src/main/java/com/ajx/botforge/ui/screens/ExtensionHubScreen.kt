@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.BuiltinTools
@@ -550,7 +553,11 @@ private fun PackageRow(pkg: HubPackage, onToggleEnabled: (String, Boolean) -> Un
                 } else {
                     Box(
                         modifier = Modifier
-                            .clickable { onToggleEnabled(pkg.id, !pkg.enabled) }
+                            .toggleable(
+                                value = pkg.enabled,
+                                role = Role.Switch,
+                                onValueChange = { on -> onToggleEnabled(pkg.id, on) }
+                            )
                             .padding(Spacing.xxs)
                     ) {
                         TrackSwitch(checked = pkg.enabled)
@@ -567,6 +574,9 @@ private fun TrackSwitch(checked: Boolean) {
     Box(
         modifier = Modifier
             .size(width = 44.dp, height = 26.dp)
+            .semantics {
+                stateDescription = if (checked) Txt.SWITCH_STATE_ON else Txt.SWITCH_STATE_OFF
+            }
             .background(
                 if (checked) c.brand else c.bg4,
                 RoundedCornerShape(Radius.full)

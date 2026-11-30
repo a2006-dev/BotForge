@@ -2,6 +2,7 @@ package com.ajx.botforge.ui.screens
 
 import com.ajx.botforge.ui.text.Txt
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.FormField
+import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.MultilineField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
@@ -62,7 +64,31 @@ fun PersonaEditScreen(
     var temperature by remember { mutableStateOf("0.8") }
     var maxTokens by remember { mutableStateOf("400") }
 
+    var initialSnapshot by remember { mutableStateOf<String?>(null) }
+    var showLeaveConfirm by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+
     val isNew = personaId.isEmpty()
+
+    fun snapshotOf(): String = listOf(
+        name,
+        prompt,
+        tone,
+        address,
+        if (memoryEnabled) "1" else "0",
+        memoryDepth,
+        temperature,
+        maxTokens
+    ).joinToString("|")
+
+    val dirty = initialSnapshot != null && initialSnapshot != snapshotOf()
+
+    fun tryLeave() {
+        if (saving) return
+        if (dirty) showLeaveConfirm = true else onBack()
+    }
+
+    BackHandler(enabled = dirty || saving) { tryLeave() }
 
     LaunchedEffect(personaId) {
         if (personaId.isNotEmpty()) {
@@ -70,6 +96,7 @@ fun PersonaEditScreen(
                 val p = repo.findPersona(personaId)
                 if (p == null) {
                     error = "人设不存在"
+                    loadFailed = true
                 } else {
                     name = p.name
                     prompt = p.prompt
@@ -82,11 +109,13 @@ fun PersonaEditScreen(
                 }
             } catch (e: Exception) {
                 error = e.message ?: "读取失败"
+                loadFailed = true
             }
         }
+        initialSnapshot = snapshotOf()
     }
 
-    val canSave = name.isNotBlank() && prompt.isNotBlank() && !saving
+    val canSave = name.isNotBlank() && prompt.isNotBlank() && !saving && !loadFailed
 
     fun doSave() {
         if (!canSave) return
@@ -109,6 +138,7 @@ fun PersonaEditScreen(
                     )
                 )
                 saving = false
+                initialSnapshot = snapshotOf()
                 onSaved()
             } catch (e: Exception) {
                 saving = false
@@ -121,7 +151,7 @@ fun PersonaEditScreen(
         PageTopBar(
             title = if (isNew) Txt.PERSONA_NEW else Txt.PERSONA_EDIT,
             subtitle = if (isNew) null else name,
-            onBack = onBack
+            onBack = { tryLeave() }
         )
 
         Column(
@@ -240,9 +270,25 @@ fun PersonaEditScreen(
                 text = Txt.CANCEL,
                 modifier = Modifier.fillMaxWidth(),
                 color = c.textMid,
-                onClick = onBack
+                enabled = !saving,
+                onClick = { tryLeave() }
             )
             Spacer(Modifier.height(Spacing.xl))
         }
+    }
+
+    if (showLeaveConfirm) {
+        ConfirmDialog(
+            title = Txt.EDIT_LEAVE_TITLE,
+            message = Txt.EDIT_LEAVE_MESSAGE,
+            confirmText = Txt.EDIT_LEAVE_DISCARD,
+            dismissText = Txt.EDIT_LEAVE_KEEP_EDITING,
+            danger = true,
+            onConfirm = {
+                showLeaveConfirm = false
+                onBack()
+            },
+            onDismiss = { showLeaveConfirm = false }
+        )
     }
 }

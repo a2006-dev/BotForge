@@ -2,6 +2,7 @@ package com.ajx.botforge.ui.screens
 
 import com.ajx.botforge.ui.text.Txt
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,19 +46,26 @@ import com.ajx.botforge.ai.ApiPool
 import com.ajx.botforge.ai.ModelProbe
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.components.FormField
+import com.ajx.botforge.ui.components.BotDialog
+import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PasswordField
 import com.ajx.botforge.ui.components.PrimaryButton
+import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.components.TextButton
 import com.ajx.botforge.ui.data.BotForgeRepository
 import com.ajx.botforge.ui.theme.FontSize
+import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +75,12 @@ private val MODEL_TYPES = listOf(
     "anthropic" to "Anthropic",
     "llama" to "llama.cpp"
 )
+
+private fun probeSignature(m: Config.Model): String =
+    listOf(m.baseUrl, m.model, m.type, m.timeout.toString(), m.maxTokens.toString()).joinToString("|")
+
+private fun clockOf(at: Long): String =
+    if (at <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
 
 @Composable
 fun ModelEditScreen(
@@ -92,17 +106,53 @@ fun ModelEditScreen(
 
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
+    var testedSignature by remember { mutableStateOf("") }
+    var testedAt by remember { mutableStateOf(0L) }
 
     var fetching by remember { mutableStateOf(false) }
     var fetched by remember { mutableStateOf<List<ModelProbe.ModelInfo>>(emptyList()) }
     var fetchMsg by remember { mutableStateOf<String?>(null) }
+    var fetchedSignature by remember { mutableStateOf("") }
+    var fetchedAt by remember { mutableStateOf(0L) }
     var showPicker by remember { mutableStateOf(false) }
+
+    var clearingKey by remember { mutableStateOf(false) }
+    var showClearKey by remember { mutableStateOf(false) }
 
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
 
     var advancedExpanded by remember { mutableStateOf(false) }
 
+    var initialSnapshot by remember { mutableStateOf<String?>(null) }
+    var showLeaveConfirm by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+
     val isNew = modelId.isEmpty()
+
+    fun snapshotOf(): String {
+        val poolPart = pool.joinToString(";") {
+            it.id + "," + it.apiKey + "," + it.baseUrl + "," + it.model
+        }
+        return listOf(
+            name,
+            baseUrl,
+            apiKey,
+            model,
+            type,
+            timeout,
+            maxTokens,
+            poolPart
+        ).joinToString("|")
+    }
+
+    val dirty = initialSnapshot != null && initialSnapshot != snapshotOf()
+
+    fun tryLeave() {
+        if (saving) return
+        if (dirty) showLeaveConfirm = true else onBack()
+    }
+
+    BackHandler(enabled = dirty || saving) { tryLeave() }
 
     LaunchedEffect(modelId) {
         if (modelId.isNotEmpty()) {
@@ -110,6 +160,7 @@ fun ModelEditScreen(
                 val m = repo.findModel(modelId)
                 if (m == null) {
                     error = Txt.MODELEDIT_NOT_FOUND
+                    loadFailed = true
                 } else {
                     name = m.name
                     baseUrl = m.baseUrl
@@ -123,11 +174,13 @@ fun ModelEditScreen(
                 }
             } catch (e: Exception) {
                 error = e.message ?: Txt.READ_FAILED
+                loadFailed = true
             }
         }
+        initialSnapshot = snapshotOf()
     }
 
-    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() && !saving
+    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() && !saving && !loadFailed
 
     fun draftModel(): Config.Model = Config.Model(
         id = if (modelId.isNotEmpty()) modelId else "draft",
@@ -141,22 +194,42 @@ fun ModelEditScreen(
         pool = emptyList()
     )
 
+    val sig = probeSignature(draftModel())
+    val testStale = testResult != null && testedSignature.isNotEmpty() && testedSignature != sig
+    val fetchStale = fetchedSignature.isNotEmpty() && fetchedSignature != sig
+
     fun doTest() {
         if (testing) return
         testing = true
         testResult = null
+        testedSignature = ""
+        testedAt = 0L
+        val draft = draftModel()
+        val testedSig = probeSignature(draft)
         scope.launch {
-            val draft = draftModel()
-            val effective = if (draft.apiKey.isEmpty()) {
-                withContext(Dispatchers.IO) {
-                    if (modelId.isNotEmpty()) repo.findModel(modelId)?.apiKey.orEmpty() else ""
+            try {
+                val effective = if (draft.apiKey.isEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        if (modelId.isNotEmpty()) repo.findModel(modelId)?.apiKey.orEmpty() else ""
+                    }
+                } else draft.apiKey
+                val r = withContext(Dispatchers.IO) {
+                    ModelProbe.ping(draft.copy(apiKey = effective))
                 }
-            } else draft.apiKey
-            val r = withContext(Dispatchers.IO) {
-                ModelProbe.ping(draft.copy(apiKey = effective))
+                testResult = r
+                testedSignature = testedSig
+                testedAt = System.currentTimeMillis()
+            } catch (e: Exception) {
+                testResult = ModelProbe.PingResult(
+                    ok = false,
+                    latencyMs = 0L,
+                    message = "异常：" + (e.message ?: e.javaClass.simpleName)
+                )
+                testedSignature = testedSig
+                testedAt = System.currentTimeMillis()
+            } finally {
+                testing = false
             }
-            testResult = r
-            testing = false
         }
     }
 
@@ -166,20 +239,59 @@ fun ModelEditScreen(
         fetchMsg = null
         fetched = emptyList()
         showPicker = false
+        fetchedSignature = ""
+        fetchedAt = 0L
+        val draft = draftModel()
+        val fetchSig = probeSignature(draft)
         scope.launch {
-            val draft = draftModel()
-            val effective = if (draft.apiKey.isEmpty()) {
-                withContext(Dispatchers.IO) {
-                    if (modelId.isNotEmpty()) repo.findModel(modelId)?.apiKey.orEmpty() else ""
+            try {
+                val effective = if (draft.apiKey.isEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        if (modelId.isNotEmpty()) repo.findModel(modelId)?.apiKey.orEmpty() else ""
+                    }
+                } else draft.apiKey
+                val r = withContext(Dispatchers.IO) {
+                    ModelProbe.listModels(draft.copy(apiKey = effective))
                 }
-            } else draft.apiKey
-            val r = withContext(Dispatchers.IO) {
-                ModelProbe.listModels(draft.copy(apiKey = effective))
+                fetched = r.models
+                fetchMsg = r.message
+                showPicker = r.ok && r.models.isNotEmpty()
+                fetchedSignature = fetchSig
+                fetchedAt = System.currentTimeMillis()
+            } catch (e: Exception) {
+                fetchMsg = "请求失败：" + (e.message ?: e.javaClass.simpleName)
+                fetchedSignature = fetchSig
+                fetchedAt = System.currentTimeMillis()
+            } finally {
+                fetching = false
             }
-            fetched = r.models
-            fetchMsg = r.message
-            showPicker = r.ok && r.models.isNotEmpty()
-            fetching = false
+        }
+    }
+
+    fun doClearKey() {
+        if (modelId.isEmpty()) return
+        if (clearingKey) return
+        clearingKey = true
+        showClearKey = false
+        error = null
+        scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { repo.findModel(modelId) }
+                if (saved == null) {
+                    error = Txt.MODELEDIT_NOT_FOUND
+                } else {
+                    withContext(Dispatchers.IO) { repo.saveModel(saved.copy(apiKey = "")) }
+                    hasKey = false
+                    apiKey = ""
+                    testResult = null
+                    testedSignature = ""
+                    testedAt = 0L
+                }
+            } catch (e: Exception) {
+                error = e.message ?: Txt.MODELEDIT_KEY_CLEAR_FAILED
+            } finally {
+                clearingKey = false
+            }
         }
     }
 
@@ -206,6 +318,7 @@ fun ModelEditScreen(
                     )
                 )
                 saving = false
+                initialSnapshot = snapshotOf()
                 onSaved()
             } catch (e: Exception) {
                 saving = false
@@ -218,7 +331,7 @@ fun ModelEditScreen(
         PageTopBar(
             title = if (isNew) Txt.MODEL_ADD else Txt.MODEL_EDIT,
             subtitle = if (isNew) null else name,
-            onBack = onBack
+            onBack = { tryLeave() }
         )
 
         Column(
@@ -259,10 +372,29 @@ fun ModelEditScreen(
                 helper = Txt.MODELEDIT_APIKEY_HELP
             )
             Spacer(Modifier.height(Spacing.sm))
-            StatusBadge(
-                text = if (hasKey) Txt.MODEL_KEY_SAVED else Txt.MODEL_KEY_MISSING,
-                tone = if (hasKey) StatusTone.Success else StatusTone.Warning
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusBadge(
+                    text = if (hasKey) Txt.MODEL_KEY_SAVED else Txt.MODEL_KEY_MISSING,
+                    tone = if (hasKey) StatusTone.Success else StatusTone.Warning
+                )
+                if (hasKey) {
+                    Spacer(Modifier.width(Spacing.sm))
+                    TextButton(
+                        text = if (clearingKey) Txt.LOADING else Txt.MODELEDIT_KEY_CLEAR,
+                        color = c.danger,
+                        enabled = !clearingKey,
+                        onClick = { if (!clearingKey) showClearKey = true }
+                    )
+                }
+            }
+            if (hasKey) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.MODEL_KEY_KEEP,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+            }
             Spacer(Modifier.height(Spacing.md))
             FormField(
                 label = Txt.MODELEDIT_MODEL_LABEL,
@@ -283,6 +415,21 @@ fun ModelEditScreen(
                     text = fetchMsg!!,
                     tone = if (fetched.isEmpty()) StatusTone.Warning else StatusTone.Success
                 )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = String.format(Locale.US, Txt.MODELEDIT_FETCHED_AT_FMT, clockOf(fetchedAt)),
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+                if (fetchStale) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        text = Txt.MODELEDIT_FETCH_STALE,
+                        color = c.warning,
+                        fontSize = FontSize.caption,
+                        lineHeight = LineHeight.normal
+                    )
+                }
             }
             if (showPicker && fetched.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.sm))
@@ -334,7 +481,33 @@ fun ModelEditScreen(
                 testResult?.let { r ->
                     StatusBadge(
                         text = r.message,
-                        tone = if (r.ok) StatusTone.Success else StatusTone.Danger
+                        tone = when {
+                            testStale -> StatusTone.Neutral
+                            r.ok -> StatusTone.Success
+                            else -> StatusTone.Danger
+                        }
+                    )
+                }
+            }
+            if (testResult != null) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        Txt.MODELEDIT_TESTED_AT_FMT,
+                        clockOf(testedAt),
+                        testedSignature
+                    ),
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+                if (testStale) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    Text(
+                        text = Txt.MODELEDIT_TEST_STALE,
+                        color = c.warning,
+                        fontSize = FontSize.caption,
+                        lineHeight = LineHeight.normal
                     )
                 }
             }
@@ -512,10 +685,59 @@ fun ModelEditScreen(
                 text = Txt.CANCEL,
                 modifier = Modifier.fillMaxWidth(),
                 color = c.textMid,
-                onClick = onBack
+                enabled = !saving,
+                onClick = { tryLeave() }
             )
             Spacer(Modifier.height(Spacing.xl))
         }
+    }
+
+    if (showClearKey) {
+        BotDialog(onDismiss = { showClearKey = false }) {
+            Text(
+                text = Txt.MODELEDIT_KEY_CLEAR_TITLE,
+                color = c.textHigh,
+                fontSize = FontSize.title,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = Txt.MODELEDIT_KEY_CLEAR_BODY,
+                color = c.textMid,
+                fontSize = FontSize.small,
+                lineHeight = LineHeight.normal
+            )
+            Spacer(Modifier.height(Spacing.lg))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                SecondaryButton(
+                    text = Txt.CANCEL,
+                    modifier = Modifier.weight(1f),
+                    onClick = { showClearKey = false }
+                )
+                PrimaryButton(
+                    text = Txt.MODELEDIT_KEY_CLEAR,
+                    modifier = Modifier.weight(1f),
+                    enabled = !clearingKey,
+                    loading = clearingKey,
+                    onClick = { doClearKey() }
+                )
+            }
+        }
+    }
+
+    if (showLeaveConfirm) {
+        ConfirmDialog(
+            title = Txt.EDIT_LEAVE_TITLE,
+            message = Txt.EDIT_LEAVE_MESSAGE,
+            confirmText = Txt.EDIT_LEAVE_DISCARD,
+            dismissText = Txt.EDIT_LEAVE_KEEP_EDITING,
+            danger = true,
+            onConfirm = {
+                showLeaveConfirm = false
+                onBack()
+            },
+            onDismiss = { showLeaveConfirm = false }
+        )
     }
 }
 

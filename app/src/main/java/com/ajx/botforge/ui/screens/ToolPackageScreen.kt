@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -29,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.ai.tool.ToolDef
@@ -40,6 +37,7 @@ import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
+import com.ajx.botforge.ui.components.ToggleRow
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.Sizes
@@ -139,40 +137,43 @@ private fun PackageBlock(
                 .background(c.bg2, RoundedCornerShape(Radius.lg))
                 .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.lg))
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !locked) {
-                        PackageRegistry.setEnabled(pkg.id, !enabled)
-                        onChanged()
+            if (locked) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = pkg.displayName,
+                            color = c.textHigh,
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = pkg.description + Txt.PKG_CORE_LOCKED_SUFFIX,
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
                     }
-                    .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = pkg.displayName,
-                        color = c.textHigh,
-                        fontSize = FontSize.body,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (locked) pkg.description + Txt.PKG_CORE_LOCKED_SUFFIX
-                        else pkg.description,
-                        color = c.textLow,
-                        fontSize = FontSize.caption
-                    )
-                }
-                Spacer(Modifier.width(Spacing.md))
-                if (locked) {
+                    Spacer(Modifier.width(Spacing.md))
                     Text(
                         text = Txt.PKG_LOCKED,
                         color = c.textMid,
                         fontSize = FontSize.caption
                     )
-                } else {
-                    TrackSwitch(checked = enabled)
                 }
+            } else {
+                ToggleRow(
+                    title = pkg.displayName,
+                    subtitle = pkg.description,
+                    checked = enabled,
+                    onCheckedChange = { on ->
+                        PackageRegistry.setEnabled(pkg.id, on)
+                        onChanged()
+                    }
+                )
             }
 
             if (!enabled) {
@@ -332,31 +333,3 @@ private fun SettingDivider() {
     )
 }
 
-@Composable
-private fun TrackSwitch(checked: Boolean) {
-    val c = botColors
-    Box(
-        modifier = Modifier
-            .size(width = 44.dp, height = 26.dp)
-            .background(
-                if (checked) c.brand else c.bg4,
-                RoundedCornerShape(Radius.full)
-            )
-            .border(
-                Sizes.hairline,
-                if (checked) c.brand else c.lineStrong,
-                RoundedCornerShape(Radius.full)
-            ),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 3.dp)
-                .size(20.dp)
-                .background(
-                    if (checked) c.textInverse else c.textMid,
-                    CircleShape
-                )
-        )
-    }
-}

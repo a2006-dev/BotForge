@@ -46,11 +46,12 @@ object ModelProbe {
         val base = baseUrlOf(model.baseUrl)
         if (base.isBlank()) return ListResult(false, emptyList(), "接口地址为空")
         val url = "$base/models"
+        var conn: HttpURLConnection? = null
         return try {
             val c = open(url, model.apiKey, model.type, minOf(model.timeout, 30))
+            conn = c
             val body = readAll(c)
             val code = c.responseCode
-            c.disconnect()
             if (code !in 200..299) {
                 return ListResult(false, emptyList(), "HTTP $code：${body.take(200)}")
             }
@@ -80,6 +81,11 @@ object ModelProbe {
             }
         } catch (e: Exception) {
             ListResult(false, emptyList(), "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }
     fun ping(model: Config.Model): PingResult {

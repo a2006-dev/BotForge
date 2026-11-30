@@ -2,6 +2,7 @@ package com.ajx.botforge.ui.screens
 
 import com.ajx.botforge.ui.text.Txt
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +36,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.ui.components.BotDialog
+import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.OpenIdText
@@ -83,6 +87,8 @@ fun GroupListScreen(
     var configuredQuery by remember { mutableStateOf("") }
     var discoveredQuery by remember { mutableStateOf("") }
     var discoveredSort by remember { mutableStateOf(GroupSort.RECENT_ACTIVE) }
+    val rowBusy = remember { mutableStateMapOf<String, Boolean>() }
+    var rowError by remember { mutableStateOf<Pair<String, String>?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     fun reload() {
@@ -113,38 +119,74 @@ fun GroupListScreen(
     }
 
     fun enableSeenGroup(g: GroupRegistry.SeenGroup) {
+        val openId = g.groupOpenId
+        if (rowBusy[openId] == true) return
+        rowBusy[openId] = true
+        rowError = null
         scope.launch {
+            var written = false
             try {
                 val gs = repo.findBot(botId)?.groups.orEmpty().toMutableList()
-                if (gs.none { it.groupOpenId == g.groupOpenId }) {
+                if (gs.none { it.groupOpenId == openId }) {
                     gs.add(
                         Config.GroupCfg(
-                            groupOpenId = g.groupOpenId,
+                            groupOpenId = openId,
                             note = "",
                             enabled = true,
                             requireAt = true
                         )
                     )
-                    repo.saveGroups(botId, gs)
                 }
-                reload()
+                repo.saveGroups(botId, gs)
+                written = true
             } catch (e: Exception) {
-                error = e.message ?: Txt.SAVE_FAILED
+                rowError = openId to (e.message ?: Txt.SAVE_FAILED)
+            } finally {
+                rowBusy.remove(openId)
             }
+            if (written) reload()
         }
     }
 
     fun saveConfig(g: Config.GroupCfg) {
+        val openId = g.groupOpenId
+        if (rowBusy[openId] == true) return
         val list = bot?.groups.orEmpty().map {
-            if (it.groupOpenId == g.groupOpenId) g else it
+            if (it.groupOpenId == openId) g else it
         }
+        rowBusy[openId] = true
+        rowError = null
         scope.launch {
+            var written = false
             try {
                 repo.saveGroups(botId, list)
-                reload()
+                written = true
             } catch (e: Exception) {
-                error = e.message ?: Txt.SAVE_FAILED
+                rowError = openId to (e.message ?: Txt.SAVE_FAILED)
+            } finally {
+                rowBusy.remove(openId)
             }
+            if (written) reload()
+        }
+    }
+
+    fun deleteGroup(g: Config.GroupCfg) {
+        val openId = g.groupOpenId
+        if (rowBusy[openId] == true) return
+        val list = bot?.groups.orEmpty().filter { it.groupOpenId != openId }
+        rowBusy[openId] = true
+        rowError = null
+        scope.launch {
+            var written = false
+            try {
+                repo.saveGroups(botId, list)
+                written = true
+            } catch (e: Exception) {
+                rowError = openId to (e.message ?: Txt.SAVE_FAILED)
+            } finally {
+                rowBusy.remove(openId)
+            }
+            if (written) reload()
         }
     }
 
@@ -176,6 +218,25 @@ fun GroupListScreen(
             )
         }
 
+        val rowErrorText = rowError?.let { it.first + "：" + it.second }
+        if (rowErrorText != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = rowErrorText,
+                    color = c.warning,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal,
+                    modifier = Modifier.weight(1f)
+                )
+                SmallButton(text = Txt.CLOSE, onClick = { rowError = null })
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -202,6 +263,7 @@ fun GroupListScreen(
             ConfiguredGroupsBlock(
                 groups = groups,
                 seen = seen,
+                rowBusy = rowBusy,
                 query = configuredQuery,
                 onQueryChange = { configuredQuery = it },
                 onAdd = {
@@ -221,6 +283,7 @@ fun GroupListScreen(
             DiscoveredGroupsBlock(
                 seen = seen,
                 groups = groups,
+                rowBusy = rowBusy,
                 refreshing = refreshing,
                 query = discoveredQuery,
                 onQueryChange = { discoveredQuery = it },
@@ -262,8 +325,12 @@ fun GroupListScreen(
             onConfirm = {
                 showClearSeen = false
                 scope.launch {
-                    withContext(Dispatchers.IO) { GroupRegistry.clear(botId) }
-                    seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+                    try {
+                        withContext(Dispatchers.IO) { GroupRegistry.clear(botId) }
+                        seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+                    } catch (e: Exception) {
+                        error = e.message ?: Txt.SAVE_FAILED
+                    }
                     reload()
                 }
             }
@@ -288,12 +355,8 @@ fun GroupListScreen(
             ),
             onDismiss = { pendingDelete = null },
             onConfirm = {
-                val list = bot?.groups.orEmpty().filter { it.groupOpenId != g.groupOpenId }
                 pendingDelete = null
-                scope.launch {
-                    repo.saveGroups(botId, list)
-                    reload()
-                }
+                deleteGroup(g)
             }
         )
     }
@@ -303,6 +366,7 @@ fun GroupListScreen(
 private fun ConfiguredGroupsBlock(
     groups: List<Config.GroupCfg>,
     seen: List<GroupRegistry.SeenGroup>,
+    rowBusy: Map<String, Boolean>,
     query: String,
     onQueryChange: (String) -> Unit,
     onAdd: () -> Unit,
@@ -370,6 +434,7 @@ private fun ConfiguredGroupsBlock(
             for (g in matched) {
                 ConfiguredGroupCard(
                     group = g,
+                    busy = rowBusy[g.groupOpenId] == true,
                     observed = seen.firstOrNull { it.groupOpenId == g.groupOpenId },
                     onOpenMembers = { onOpenMembers(g.groupOpenId) },
                     onEdit = { onEdit(g) },
@@ -386,6 +451,7 @@ private fun ConfiguredGroupsBlock(
 @Composable
 private fun ConfiguredGroupCard(
     group: Config.GroupCfg,
+    busy: Boolean,
     observed: GroupRegistry.SeenGroup?,
     onOpenMembers: () -> Unit,
     onEdit: () -> Unit,
@@ -421,11 +487,15 @@ private fun ConfiguredGroupCard(
             } else if (left) {
                 StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
             }
+            if (busy) {
+                Spacer(Modifier.width(Spacing.xs))
+                StatusBadge(text = Txt.GROUP_ROW_BUSY, tone = StatusTone.Info)
+            }
         }
 
         Spacer(Modifier.height(Spacing.sm))
-        ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() })
-        ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() })
+        ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() }, !busy)
+        ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() }, !busy)
 
         if (observed == null) {
             Spacer(Modifier.height(Spacing.xs))
@@ -449,9 +519,9 @@ private fun ConfiguredGroupCard(
 
         Spacer(Modifier.height(Spacing.sm))
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
-            SmallButton(text = Txt.EDIT, onClick = onEdit)
-            SmallButton(text = Txt.MEMBER_ENTER, onClick = onOpenMembers)
-            SmallButton(text = Txt.DELETE, onClick = onDelete)
+            SmallButton(text = Txt.EDIT, enabled = !busy, onClick = onEdit)
+            SmallButton(text = Txt.MEMBER_ENTER, enabled = !busy, onClick = onOpenMembers)
+            SmallButton(text = Txt.DELETE, enabled = !busy, onClick = onDelete)
         }
     }
 }
@@ -460,6 +530,7 @@ private fun ConfiguredGroupCard(
 private fun DiscoveredGroupsBlock(
     seen: List<GroupRegistry.SeenGroup>,
     groups: List<Config.GroupCfg>,
+    rowBusy: Map<String, Boolean>,
     refreshing: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -558,6 +629,7 @@ private fun DiscoveredGroupsBlock(
                     DiscoveredRow(
                         group = g,
                         configured = groups.firstOrNull { it.groupOpenId == g.groupOpenId },
+                        busy = rowBusy[g.groupOpenId] == true,
                         onEnable = { onEnable(g) }
                     )
                 }
@@ -576,6 +648,7 @@ private fun DiscoveredGroupsBlock(
 private fun DiscoveredRow(
     group: GroupRegistry.SeenGroup,
     configured: Config.GroupCfg?,
+    busy: Boolean,
     onEnable: () -> Unit
 ) {
     val c = botColors
@@ -631,7 +704,12 @@ private fun DiscoveredRow(
         if (configured != null) {
             StatusBadge(text = Txt.GROUP_DISCOVERED_ADDED, tone = StatusTone.Neutral)
         } else {
-            SmallButton(text = Txt.GROUP_DISCOVERED_ENABLE, primary = true, onClick = onEnable)
+            SmallButton(
+                text = if (busy) Txt.GROUP_ROW_BUSY else Txt.GROUP_DISCOVERED_ENABLE,
+                primary = true,
+                enabled = !busy,
+                onClick = onEnable
+            )
         }
     }
 }
@@ -698,6 +776,32 @@ private fun GroupEditorDialog(
     var requireAt by remember { mutableStateOf(existing?.requireAt ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var showLeaveConfirm by remember { mutableStateOf(false) }
+
+    val initialSnapshot = remember(existing, originalGroupOpenId) {
+        listOf(
+            existing?.groupOpenId ?: "",
+            existing?.note ?: "",
+            if (existing?.enabled ?: true) "1" else "0",
+            if (existing?.requireAt ?: false) "1" else "0"
+        ).joinToString("|")
+    }
+
+    fun snapshotOf(): String = listOf(
+        openId,
+        note,
+        if (enabled) "1" else "0",
+        if (requireAt) "1" else "0"
+    ).joinToString("|")
+
+    val dirty = initialSnapshot != snapshotOf()
+
+    fun tryLeave() {
+        if (saving) return
+        if (dirty) showLeaveConfirm = true else onDismiss()
+    }
+
+    BackHandler(enabled = dirty || saving) { tryLeave() }
 
     fun submit() {
         val oid = openId.trim()
@@ -742,7 +846,7 @@ private fun GroupEditorDialog(
         }
     }
 
-    BotDialog(onDismiss = onDismiss) {
+    BotDialog(onDismiss = { tryLeave() }) {
         Text(
             text = if (existing == null) Txt.GROUP_ADD else Txt.GROUP_EDIT,
             color = c.textHigh,
@@ -780,7 +884,8 @@ private fun GroupEditorDialog(
             SecondaryButton(
                 text = Txt.CANCEL,
                 modifier = Modifier.weight(1f),
-                onClick = onDismiss
+                enabled = !saving,
+                onClick = { tryLeave() }
             )
             PrimaryButton(
                 text = Txt.SAVE,
@@ -791,15 +896,35 @@ private fun GroupEditorDialog(
             )
         }
     }
+
+    if (showLeaveConfirm) {
+        ConfirmDialog(
+            title = Txt.EDIT_LEAVE_TITLE,
+            message = Txt.EDIT_LEAVE_MESSAGE,
+            confirmText = Txt.EDIT_LEAVE_DISCARD,
+            dismissText = Txt.EDIT_LEAVE_KEEP_EDITING,
+            danger = true,
+            onConfirm = {
+                showLeaveConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showLeaveConfirm = false }
+        )
+    }
 }
 
 @Composable
-private fun ToggleLine(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleLine(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
     val c = botColors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
+            .clickable(enabled = enabled) { onChange(!checked) }
             .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
