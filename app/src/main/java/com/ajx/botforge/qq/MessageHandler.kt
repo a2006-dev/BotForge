@@ -6,6 +6,7 @@ import com.ajx.botforge.ai.ApiPool
 import com.ajx.botforge.ai.ImageUtil
 import com.ajx.botforge.ai.Intent
 import com.ajx.botforge.ai.Memory
+import com.ajx.botforge.ai.NaturalTone
 import com.ajx.botforge.ai.WebSearch
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
@@ -299,6 +300,18 @@ object MessageHandler {
 
         if (usedTools.isNotEmpty()) {
             Logger.i("Msg", "本轮调用工具: ${usedTools.joinToString()}")
+        }
+
+        // 发送前过一遍去味：只改机械可改的局部，改坏了保留原话
+        if (Config.naturalTone) {
+            val draft = answer
+            if (draft != null) {
+                val cleaned = NaturalTone.clean(draft)
+                if (cleaned != draft) {
+                    Logger.i("Tone", "去味改写: ${draft.length} → ${cleaned.length} 字")
+                    answer = cleaned
+                }
+            }
         }
 
         Logger.i("Msg", "[${ev.scene}] ${ev.content.take(40)} → ${answer.take(40)}")

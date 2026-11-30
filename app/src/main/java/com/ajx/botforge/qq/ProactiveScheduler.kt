@@ -4,6 +4,7 @@ import android.content.Context
 import com.ajx.botforge.ai.ApiPool
 import com.ajx.botforge.ai.LearnedProfile
 import com.ajx.botforge.ai.Memory
+import com.ajx.botforge.ai.NaturalTone
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.LoadResult
@@ -290,6 +291,7 @@ object ProactiveScheduler {
                 Logger.i("Proactive", "内容过短，跳过：${body.length} 字")
                 continue
             }
+            val cleaned = if (Config.naturalTone) NaturalTone.clean(body) else body
 
             val ev = BotClient.Event(
                 scene = t.scene,
@@ -300,10 +302,10 @@ object ProactiveScheduler {
                 raw = JSONObject(),
                 images = emptyList()
             )
-            val sent = ReplySender.reply(bot, ev, body)
+            val sent = ReplySender.reply(bot, ev, cleaned)
             if (sent > 0) {
                 if (persona.memoryEnabled) {
-                    Memory.append(c, memKey, "assistant", body)
+                    Memory.append(c, memKey, "assistant", cleaned)
                 }
                 state[key] = day.copy(
                     count = day.count + 1,
@@ -311,7 +313,7 @@ object ProactiveScheduler {
                     lastOpenId = t.openId
                 )
                 changed = true
-                Logger.i("Proactive", "已主动发送 → ${t.scene}/${t.openId.takeLast(6)}：${body.take(30)}")
+                Logger.i("Proactive", "已主动发送 → ${t.scene}/${t.openId.takeLast(6)}：${cleaned.take(30)}")
             } else {
                 Logger.w("Proactive", "发送失败，下一轮重试")
             }
