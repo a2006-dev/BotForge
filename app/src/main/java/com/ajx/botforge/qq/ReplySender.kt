@@ -40,12 +40,21 @@ object ReplySender {
                 AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)
             )
         }.getOrNull() ?: return
+        sendAskCardNow(bot, ev, p, seq)
+    }
+
+    fun sendAskCardNow(
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        p: AskGate.Pending,
+        seq: Int = 1
+    ): Boolean {
         val target = when (ev.scene) {
             "group" -> ev.groupOpenId
             "c2c" -> ev.userOpenId
-            else -> return
+            else -> return false
         }
-        if (target.isEmpty()) return
+        if (target.isEmpty()) return false
         val seconds = AskGate.TTL_MS / 1000L
         val md = buildString {
             append("## ⚠️ 需要你确认\n")
@@ -68,6 +77,7 @@ object ReplySender {
         } else {
             Logger.w("Msg", "确认卡片发送失败，已由文字回复兜底")
         }
+        return ok
     }
 
     fun sendMediaIfAny(

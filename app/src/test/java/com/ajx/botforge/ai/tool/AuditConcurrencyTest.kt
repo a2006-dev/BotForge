@@ -29,6 +29,7 @@ class AuditConcurrencyTest {
         ctx: AuditContext,
         toolName: String,
         permission: ToolPermission,
+        onAskPending: ((AskGate.Pending) -> Unit)? = null,
         result: () -> ToolResult,
     ): ToolResult = ToolExecutor.runAudited(
         ctx = ctx,
@@ -39,8 +40,17 @@ class AuditConcurrencyTest {
         permission = permission,
         argsDigest = "digest-" + sequence.incrementAndGet(),
         emit = { collected.add(it) },
-        block = result
+        block = result,
+        onAskPending = onAskPending
     )
+
+    private fun confirmPending(p: AskGate.Pending) {
+        AskGate.confirm(p.code, AskGate.currentSession())
+    }
+
+    private fun denyPending(p: AskGate.Pending) {
+        AskGate.deny(p.code, AskGate.currentSession())
+    }
 
     private fun asSession(ctx: AuditContext, block: () -> Unit) {
         AskGate.withSession(ctx.scene, ctx.userOpenId.orEmpty(), "") { block() }
@@ -59,7 +69,10 @@ class AuditConcurrencyTest {
                 asSession(alice) {
                     runCatching {
                         start.await()
-                        call(alice, "ask_tool_a$i", ToolPermission.ASK) {
+                        call(
+                            alice, "ask_tool_a$i", ToolPermission.ASK,
+                            onAskPending = { p -> confirmPending(p) }
+                        ) {
                             ToolResult.ok("alice-$i", exitCode = 0)
                         }
                     }
@@ -70,7 +83,10 @@ class AuditConcurrencyTest {
                 asSession(bob) {
                     runCatching {
                         start.await()
-                        call(bob, "ask_tool_b$i", ToolPermission.ASK) {
+                        call(
+                            bob, "ask_tool_b$i", ToolPermission.ASK,
+                            onAskPending = { p -> confirmPending(p) }
+                        ) {
                             ToolResult.ok("bob-$i", exitCode = 0)
                         }
                     }
@@ -95,16 +111,17 @@ class AuditConcurrencyTest {
                 assertEquals("user-bob", rec.userOpenId)
             }
         }
-        val alicePending = collected.count {
+        val aliceGranted = collected.count {
             it.toolOrCmd.startsWith("ask_tool_a") &&
-                it.decision == AuditStore.Decision.ASK_PENDING
+                it.decision == AuditStore.Decision.ASK_OK
         }
-        val bobPending = collected.count {
+        val bobGranted = collected.count {
             it.toolOrCmd.startsWith("ask_tool_b") &&
-                it.decision == AuditStore.Decision.ASK_PENDING
+                it.decision == AuditStore.Decision.ASK_OK
         }
-        assertEquals(4, alicePending)
-        assertEquals(4, bobPending)
+        assertEquals("确认后应真实执行", 4, aliceGranted)
+        assertEquals("确认后应真实执行", 4, bobGranted)
+        collected.forEach { assertEquals(0, it.exitCode) }
     }
 
     @Test
@@ -120,7 +137,10 @@ class AuditConcurrencyTest {
             }
         }
         asSession(bob) {
-            call(bob, "granted_tool", ToolPermission.ASK) {
+            call(
+                bob, "granted_tool", ToolPermission.ASK,
+                onAskPending = { p -> denyPending(p) }
+            ) {
                 ToolResult.ok("bob 不该被执行", exitCode = 0)
             }
         }
@@ -129,7 +149,7 @@ class AuditConcurrencyTest {
         val aliceRecord = collected.first { it.botId == "bot-A" }
         val bobRecord = collected.first { it.botId == "bot-B" }
         assertEquals(AuditStore.Decision.ASK_OK, aliceRecord.decision)
-        assertEquals(AuditStore.Decision.ASK_PENDING, bobRecord.decision)
+        assertEquals(AuditStore.Decision.ASK_DENY, bobRecord.decision)
         assertNull(bobRecord.exitCode)
         assertEquals(0, aliceRecord.exitCode)
     }
@@ -178,17 +198,41 @@ class AuditConcurrencyTest {
     }
 
     @Test
-    fun pendingCallDoesNotCarryExecutionData() {
+    fun deniedAskCallDoesNotCarryExecutionData() {
         val ctx = AuditContext(botId = "bot-P", scene = "c2c", userOpenId = "user-p")
-        val out = asCall(ctx, "ask_only", ToolPermission.ASK) {
+        val ran = booleanArrayOf(false)
+        val out = asCall(
+            ctx, "ask_only", ToolPermission.ASK,
+            onAskPending = { p -> denyPending(p) }
+        ) {
+            ran[0] = true
             ToolResult.ok("不该执行", exitCode = 0)
         }
 
+        assertTrue("拒绝后不得执行工具", !ran[0])
         assertTrue(!out.success)
         val rec = collected.first()
-        assertEquals(AuditStore.Decision.ASK_PENDING, rec.decision)
+        assertEquals(AuditStore.Decision.ASK_DENY, rec.decision)
         assertNull(rec.exitCode)
-        assertEquals("需用户确认，本次未执行", rec.error)
+        assertEquals("用户已拒绝，本次未执行", rec.error)
+    }
+
+    @Test
+    fun confirmedAskCallExecutesBlockAndRecordsRealResult() {
+        val ctx = AuditContext(botId = "bot-Q", scene = "c2c", userOpenId = "user-q")
+        val out = asCall(
+            ctx, "ask_ok", ToolPermission.ASK,
+            onAskPending = { p -> confirmPending(p) }
+        ) {
+            ToolResult.ok("已执行", exitCode = 0)
+        }
+
+        assertTrue("确认后应真实执行", out.success)
+        assertEquals("已执行", out.content)
+        val rec = collected.first()
+        assertEquals(AuditStore.Decision.ASK_OK, rec.decision)
+        assertEquals(0, rec.exitCode)
+        assertNull(rec.error)
     }
 
     @Test
@@ -207,11 +251,12 @@ class AuditConcurrencyTest {
         ctx: AuditContext,
         toolName: String,
         permission: ToolPermission,
+        onAskPending: ((AskGate.Pending) -> Unit)? = null,
         result: () -> ToolResult,
     ): ToolResult {
         var out: ToolResult = ToolResult.ok("")
         asSession(ctx) {
-            out = call(ctx, toolName, permission, result)
+            out = call(ctx, toolName, permission, onAskPending, result)
         }
         return out
     }

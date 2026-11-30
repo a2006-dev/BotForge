@@ -73,7 +73,12 @@ object ToolExecutor {
         gate: ArgsValidator.Gate,
     ): ToolResult = ToolGate.block(ctx, tool, rawArgs, gate)
 
-    fun execute(ctx: AuditContext, tool: Tool, args: JSONObject): ToolResult {
+    fun execute(
+        ctx: AuditContext,
+        tool: Tool,
+        args: JSONObject,
+        onAskPending: ((AskGate.Pending) -> Unit)? = null,
+    ): ToolResult {
         val hit = PackageRegistry.findTool(tool.name)
         return runAudited(
             ctx = ctx,
@@ -88,13 +93,14 @@ object ToolExecutor {
             },
             argsDigest = AuditStore.digestArgs(args.toString()),
             emit = ::record,
-            block = { tool.run(ctx, args) }
+            block = { tool.run(ctx, args) },
+            onAskPending = onAskPending
         )
     }
 
     private fun logPending(label: String, toolName: String, code: String) {
         runCatching {
-            Logger.w("ToolExec", "ASK 待确认，已发码: $label / $toolName code=$code")
+            Logger.w("ToolExec", Txt.ASK_PENDING_SENT + ": " + label + " / " + toolName + " code=" + code)
         }
     }
 
@@ -138,6 +144,7 @@ object ToolExecutor {
         argsDigest: String,
         emit: (AuditStore.AuditRecord) -> Unit,
         block: () -> ToolResult,
+        onAskPending: ((AskGate.Pending) -> Unit)? = null,
     ): ToolResult {
         val started = System.currentTimeMillis()
         if (permission == ToolPermission.DENY) {
@@ -159,25 +166,59 @@ object ToolExecutor {
             !AskGate.isGranted(packageId, toolName)
         ) {
             val code = AskGate.request(packageId, toolName, argsDigest)
-            val denied = AskGate.wasDenied(packageId, toolName)
+            val pendingInfo = AskGate.pending(code)
             logPending(label, toolName, code)
-            emit(
-                AuditCore.build(
-                    ctx = ctx,
-                    packageId = packageId,
-                    toolName = toolName,
-                    argsDigest = argsDigest,
-                    decision = AuditCore.decision(permission, false, denied, null),
-                    exitCode = null,
-                    durationMs = System.currentTimeMillis() - started,
-                    error = if (denied) {
-                        Txt.AUDIT_ERROR_ASK_DENIED
-                    } else {
-                        Txt.AUDIT_ERROR_ASK_PENDING
-                    }
-                )
-            )
-            return pending(label, toolName, note, code, denied)
+            if (pendingInfo != null) {
+                runCatching { onAskPending?.invoke(pendingInfo) }
+            }
+            when (AskGate.awaitDecision(code)) {
+                AskGate.Decision.GRANTED -> {
+                    val out = AuditCore.guarded(toolName) { block() }
+                    emit(
+                        AuditCore.build(
+                            ctx = ctx,
+                            packageId = packageId,
+                            toolName = toolName,
+                            argsDigest = argsDigest,
+                            decision = AuditCore.decision(permission, true, false, out.success),
+                            exitCode = out.exitCode,
+                            durationMs = System.currentTimeMillis() - started,
+                            error = AuditCore.failureReason(out)
+                        )
+                    )
+                    return out
+                }
+                AskGate.Decision.DENIED -> {
+                    emit(
+                        AuditCore.build(
+                            ctx = ctx,
+                            packageId = packageId,
+                            toolName = toolName,
+                            argsDigest = argsDigest,
+                            decision = AuditCore.decision(permission, false, true, null),
+                            exitCode = null,
+                            durationMs = System.currentTimeMillis() - started,
+                            error = Txt.AUDIT_ERROR_ASK_DENIED
+                        )
+                    )
+                    return ToolResult.fail(Txt.AUDIT_ERROR_ASK_DENIED)
+                }
+                AskGate.Decision.TIMEOUT -> {
+                    emit(
+                        AuditCore.build(
+                            ctx = ctx,
+                            packageId = packageId,
+                            toolName = toolName,
+                            argsDigest = argsDigest,
+                            decision = AuditCore.decision(permission, false, false, null),
+                            exitCode = null,
+                            durationMs = System.currentTimeMillis() - started,
+                            error = Txt.AUDIT_ERROR_ASK_TIMEOUT
+                        )
+                    )
+                    return ToolResult.fail(Txt.AUDIT_ERROR_ASK_TIMEOUT)
+                }
+            }
         }
         val out = AuditCore.guarded(toolName) { block() }
         emit(
@@ -195,33 +236,4 @@ object ToolExecutor {
         return out
     }
 
-    private fun pending(
-        label: String,
-        toolName: String,
-        note: String,
-        code: String,
-        denied: Boolean,
-    ): ToolResult {
-        val head = if (denied) {
-            "用户刚才已经拒绝过工具「$toolName」。本次没有执行，并已生成新的确认码。"
-        } else {
-            "工具「$toolName」需要用户确认后才能执行。本次没有执行。"
-        }
-        val seconds = AskGate.TTL_MS / 1000L
-        return ToolResult.fail(
-            head,
-            buildString {
-                append("确认码：$code\n")
-                append("有效期：$seconds 秒（过期作废，需重新发起调用才能拿到新码）\n")
-                append("接下来只能做一件事：把这个确认码告诉用户，请用户发送「/确认 $code」；")
-                append("如果用户不想执行，请用户发送「/拒绝 $code」。\n")
-                append("用户确认后，再调用一次本工具即可真实执行，参数请保持一致。\n")
-                append("在用户回复之前，不要重复调用本工具，不要更换参数反复重试，也不要声称已经完成。\n")
-                append("工具属于「$label」包。")
-                if (note.isNotBlank()) {
-                    append("这个工具会做的事：$note")
-                }
-            }
-        )
-    }
 }

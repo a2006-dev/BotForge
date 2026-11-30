@@ -21,6 +21,20 @@ import com.ajx.botforge.ui.text.Txt
 
 object MessageHandler {
 
+    private val sessionLocks =
+        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
+
+    private fun <T> withSessionLock(key: String, block: () -> T): T {
+        val lock = sessionLocks.computeIfAbsent(key) { java.util.concurrent.locks.ReentrantLock() }
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+            if (!lock.hasQueuedThreads()) sessionLocks.remove(key, lock)
+        }
+    }
+
     data class HandleOutcome(
         val replySent: Boolean,
         val degradedFallback: Boolean,
@@ -69,6 +83,17 @@ object MessageHandler {
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
 
+        return withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
+            handleLocked(ctx, bot, ev, text)
+        }
+    }
+
+    private fun handleLocked(
+        ctx: Context,
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        text: String
+    ): HandleOutcome {
         val personasResult = Config.loadPersonasResult()
         val modelsResult = Config.loadModelsResult()
         if (personasResult is LoadResult.Failure || modelsResult is LoadResult.Failure) {
@@ -183,7 +208,8 @@ object MessageHandler {
                         botId = bot.id,
                         scene = ev.scene,
                         userOpenId = ev.userOpenId
-                    )
+                    ),
+                    onAskPending = { p -> ReplySender.sendAskCardNow(bot, ev, p) }
                 )
             }
             answer = r?.text

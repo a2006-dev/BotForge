@@ -489,9 +489,10 @@ object Txt {
 
     const val PKG_SUMMARY_NOTE = "改动立即生效，无需重启。"
 
-    const val PKG_ASK_NOTE = "「需确认」的工具在列表里对模型可见，但调用不会直接执行：" +
-        "模型拿到的是一枚 6 位确认码，以及该工具会做什么的说明，本轮不会产生任何实际改动。" +
-        "由主人发送「/确认 <码>」放行、发送「/拒绝 <码>」撤销，确认码 60 秒内有效，过期需重新发起调用。" +
+    const val PKG_ASK_NOTE = "「需确认」的工具在列表里对模型可见，但调用前会暂停当前轮次并等待主人确认：" +
+        "模型不会直接执行，也不会拿到任何执行结果。" +
+        "由主人发送「/确认 <码>」放行、发送「/拒绝 <码>」拒绝，确认码 60 秒内有效。" +
+        "确认后同一轮原地继续执行并把真实结果回给模型；拒绝或超时则以「未执行」收尾，模型据此如实回复。" +
         "确认一次后，同一会话内该工具不再重复询问；授权只保存在应用进程内，应用重启后需重新确认。" +
         "「允许」表示不做这一步拦截；「已禁用」表示把该工具从模型的可见列表里整项移除。"
 
@@ -762,7 +763,7 @@ object Txt {
 
     const val CAP_OVERVIEW_FMT = "已启用 %d 个包 · 共 %d 个工具 · 其中 %d 个需要确认"
 
-    const val CAP_OVERVIEW_SUB = "「需确认」的工具首次调用只生成确认码，不会执行；主人发送「/确认 <码>」放行后才真正运行"
+    const val CAP_OVERVIEW_SUB = "「需确认」的工具调用前会暂停当前轮次并等待确认，不会直接执行；主人发送「/确认 <码>」后同一轮自动继续执行"
 
     const val CAP_LOCKED = "核心包不可整体关闭，包内工具仍可单独设为需确认或已禁用"
 
@@ -778,7 +779,7 @@ object Txt {
 
     const val CAP_DENY_NOTE_FMT = "其中 %d 个工具已禁用，不会交给模型"
 
-    const val CAP_ASK_NOTE = "「需确认」的工具仍会出现在模型可见的工具列表里，但执行前会被拦下，模型收到的是未授权提示，而不是静默执行。"
+    const val CAP_ASK_NOTE = "「需确认」的工具仍会出现在模型可见的工具列表里，但执行前会暂停当前轮次等待主人确认：确认后同一轮原地继续执行，拒绝或超时则记录为未执行。"
 
     const val CAP_READONLY_NOTE = "本页只读。开关包与调整单个工具的权限在 设置 → 工具包与权限，改动立即生效。"
 
@@ -812,6 +813,10 @@ object Txt {
     const val AUDIT_DECISION_ALLOW_FAILED = "放行后执行失败"
 
     const val AUDIT_ERROR_ASK_PENDING = "需用户确认，本次未执行"
+
+    const val AUDIT_ERROR_ASK_TIMEOUT = "确认超时，本次未执行"
+
+    const val ASK_PENDING_SENT = "确认卡片已发出，正在等待用户确认"
 
     const val AUDIT_ERROR_ASK_DENIED = "用户已拒绝，本次未执行"
 
@@ -1333,7 +1338,7 @@ object Txt {
 
     const val TEST_ARM_FACT_TOOL_COUNT_FMT = "当前可见工具 %d 个"
 
-    const val TEST_ARM_FACT_ASK = "ASK 档工具会被拦下并返回确认码，不算执行"
+    const val TEST_ARM_FACT_ASK = "ASK 档工具会暂停本轮等待确认，确认前不算执行"
 
     const val TEST_ARM_FACT_TOGGLE_OFF = "随时可以再点一次关闭"
 
@@ -1341,7 +1346,7 @@ object Txt {
 
     const val TEST_WARN_ARM_PENDING = "⚠ 再点一次确认开启工具"
 
-    const val TEST_WARN_ARMED_DESC_FMT = "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。当前可见 %d 个工具；ASK 档工具会被拦下并返回确认码，不算执行。"
+    const val TEST_WARN_ARMED_DESC_FMT = "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。当前可见 %d 个工具；ASK 档工具会暂停本轮等待确认，确认前不算执行。"
 
     const val TEST_WARN_ARM_PENDING_DESC = "开启后模型可以执行 run_command 等真实动作，可能改动磁盘内容。确认要测就再点一次按钮。"
 
@@ -1396,9 +1401,11 @@ object Txt {
 
     const val ASK_CONFIRM_USAGE = "用法：/确认 确认码\n确认码由机器人在工具被拦下时给出，6 位，60 秒内有效且只能用一次。"
 
-    const val ASK_CONFIRM_OK_FMT = "已确认工具「%s」，让模型再调用一次就会真实执行。"
+    const val ASK_CONFIRM_OK_FMT = "已确认工具「%s」，正在继续执行。"
 
-    const val ASK_CONFIRM_OK = "已确认，让模型再调用一次就会真实执行。"
+    const val ASK_CONFIRM_RESUME = "确认已生效，正在继续执行本轮任务。"
+
+    const val ASK_CONFIRM_OK = "已确认，正在继续执行。"
 
     const val ASK_CONFIRM_INVALID = "确认码不存在或已过期，请让模型重新发起调用拿新码。"
 

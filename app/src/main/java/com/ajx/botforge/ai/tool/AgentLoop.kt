@@ -124,9 +124,11 @@ object AgentLoop {
         maxTokens: Int,
         tools: List<Tool>,
         onToolCall: ((String, JSONObject) -> Unit)? = null,
-        auditCtx: AuditContext = AuditContext()
+        auditCtx: AuditContext = AuditContext(),
+        onAskPending: ((AskGate.Pending) -> Unit)? = null
     ): RunResult? = runInner(
-        model, system, history, user, temperature, maxTokens, tools, onToolCall, auditCtx
+        model, system, history, user, temperature, maxTokens, tools,
+        onToolCall, auditCtx, onAskPending
     )
 
     private fun runInner(
@@ -138,7 +140,8 @@ object AgentLoop {
         maxTokens: Int,
         tools: List<Tool>,
         onToolCall: ((String, JSONObject) -> Unit)?,
-        auditCtx: AuditContext
+        auditCtx: AuditContext,
+        onAskPending: ((AskGate.Pending) -> Unit)?
     ): RunResult? {
         anomalySlot.set(null)
         if (model.type == "anthropic" || tools.isEmpty()) {
@@ -240,7 +243,7 @@ object AgentLoop {
                         used.add(name)
                         onToolCall?.invoke(name, gate.args)
                         Logger.i("Agent", "调用工具 $name(${ToolExecutor.summaryOf(rawArgs)})")
-                        ToolExecutor.execute(auditCtx, tool, gate.args)
+                        ToolExecutor.execute(auditCtx, tool, gate.args, onAskPending)
                     } else {
                         ToolExecutor.rejectArgs(auditCtx, tool, rawArgs, gate)
                     }
