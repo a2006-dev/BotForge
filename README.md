@@ -165,7 +165,7 @@ App 里有「复制命令」按钮，直接复制整行发送即可。
 | 档位 | 对模型 | 当前行为 |
 | --- | --- | --- |
 | 允许 | 可见、可调用 | 直接执行 |
-| 需确认 | 可见 | 调用不执行：生成 6 位确认码（60 秒内有效、一次性、按会话记账），由主人发送 `/确认 <码>` 或点击确认卡片放行；确认后该会话内再次调用该工具即真实执行，不再逐次校验参数 |
+| 需确认 | 可见 | 调用时暂停当前轮次：生成 6 位确认码（60 秒内有效、一次性、按会话记账），主人点卡片按钮或发送 `/确认 <码>` 后，同一轮内原地继续真实执行，把真实结果回给模型；拒绝或超时以「未执行」收尾 |
 | 禁用 | 不可见 | 模型不知道它存在 |
 
 > [!WARNING]
@@ -222,7 +222,7 @@ app/src/main/java/com/ajx/botforge/
 
 要求：JDK 17+、Android SDK（`compileSdk 34`）。
 
-当前版本 1.8.7（versionCode 45）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
+当前版本 1.9.0（versionCode 46）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
 
 ```bash
 git clone https://github.com/a2006-dev/BotForge.git
@@ -240,8 +240,8 @@ Release 包由 CI 构建：推送 `v*` 标签会触发构建并把 APK 发布到
 
 > 计划中，不构成承诺。
 
-- [x] 「需确认」档的真正确认流程 —— `AskGate` 登记 6 位确认码，
-      用户在 QQ 里发 `/确认 <码>` 消费，TTL 60 秒
+- [x] 「需确认」档的真正确认流程 —— `AskGate` 登记 6 位确认码，TTL 60 秒；
+      该轮在原线程挂起，用户确认后同一轮继续执行，不再要求用户补发消息
 - [x] 向 QQ 回传图片 —— `qq/MediaUpload.kt` + `QqApi` 富媒体上传
 - [x] 插件安装前展示权限声明 —— `BfpackImporter.preview()` 返回
       `permissions` / `apiTools` / `uiActions`，导入面板逐条列出
