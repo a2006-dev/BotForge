@@ -871,8 +871,8 @@ private fun GroupEditorDialog(
         )
 
         Spacer(Modifier.height(Spacing.md))
-        ToggleLine(Txt.GROUP_TOGGLE_ENABLED, enabled) { enabled = it }
-        ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, requireAt) { requireAt = it }
+        ToggleLine(Txt.GROUP_TOGGLE_ENABLED, enabled, { enabled = it })
+        ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, requireAt, { requireAt = it })
 
         if (error != null) {
             Spacer(Modifier.height(Spacing.sm))
