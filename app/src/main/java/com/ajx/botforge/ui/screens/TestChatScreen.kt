@@ -32,10 +32,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.Context
 import com.ajx.botforge.ai.AiEngine
 import com.ajx.botforge.ai.tool.AgentLoop
 import com.ajx.botforge.ai.tool.AuditContext
@@ -44,6 +46,8 @@ import com.ajx.botforge.ai.tool.PackageRegistry
 import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.ai.tool.ToolResult
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.qq.BotClient
+import com.ajx.botforge.qq.ContextBuilder
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.components.AppTextField
 import com.ajx.botforge.ui.components.EmptyState
@@ -213,26 +217,30 @@ private fun lastHttpProblem(mark: Int): String? {
     return null
 }
 
-private fun buildSystemPrompt(persona: Config.Persona?, useTools: Boolean): String {
-    val sb = StringBuilder()
-    if (persona != null) {
-        sb.append(persona.prompt)
-        if (persona.tone.isNotBlank()) sb.append("\n\n【语气要求】").append(persona.tone)
-    } else {
-        sb.append("你是一个用于联调测试的助手，回答简洁准确。")
+private fun buildSystemPrompt(
+    ctx: Context,
+    persona: Config.Persona?,
+    tools: List<Tool>
+): String {
+    val ev = BotClient.Event("internal", "", "", "", "", JSONObject())
+    val blocks = ArrayList<String>(7)
+    blocks.add(ContextBuilder.identity(null, ev))
+    blocks.add(ContextBuilder.permissions(Txt.PROMPT_ROLE_OWNER, tools.isNotEmpty()))
+    if (tools.isNotEmpty()) {
+        blocks.add(ContextBuilder.toolList(tools))
+        blocks.add(ContextBuilder.pluginList())
     }
-    sb.append("\n\n【输出要求】直接输出回复正文，不要加旁白，不要写角色名。")
-    if (useTools) {
-        sb.append("\n\n【工具说明】你可以调用工具来真实执行操作，不是只能聊天。")
-        sb.append("调用前把参数补全；拿到结果后如实汇报，失败就把真实错误说出来，不要编造结果。")
-    }
-    return sb.toString()
+    blocks.add(ContextBuilder.dataPaths(ctx))
+    blocks.add(ContextBuilder.personaBlock(persona))
+    blocks.add(Txt.PROMPT_OUTPUT_RULE)
+    return blocks.joinToString("\n\n")
 }
 
 @Composable
 fun TestChatScreen(onBack: () -> Unit) {
     val c = botColors
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val repo = remember { BotForgeRepository() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -330,7 +338,11 @@ fun TestChatScreen(onBack: () -> Unit) {
                 try {
                     val raw: List<Tool> = if (useTools) PackageRegistry.activeTools() else emptyList()
                     val wrapped = raw.map { RecordingTool(it, sink) }
-                    val system = buildSystemPrompt(persona, useTools)
+                    val system = buildSystemPrompt(
+                        ctx = ctx,
+                        persona = persona,
+                        tools = wrapped
+                    )
                     val started = System.currentTimeMillis()
                     val r = AgentLoop.run(
                         model = model,

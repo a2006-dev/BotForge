@@ -1,11 +1,35 @@
 package com.ajx.botforge.qq
 
+import android.content.Context
 import com.ajx.botforge.ai.Intent
+import com.ajx.botforge.ai.Memory
+import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.GroupRegistry
+import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.plugin.PluginGuard
+import com.ajx.botforge.plugin.PluginRegistry
+import com.ajx.botforge.ui.text.Txt
 
 object ContextBuilder {
+
+    private const val TOOL_DESC_MAX = 300
+    private const val PLUGIN_CMD_MAX = 40
+    private const val SPEAKER_MAX = 24
+
+    fun escapeXml(raw: String): String = raw
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+
+    private fun safe(raw: String, limit: Int): String {
+        val flat = raw.replace(Regex("\\s+"), " ").trim()
+        val cut = if (flat.length <= limit) flat else flat.take(limit) + "…"
+        return escapeXml(cut)
+    }
 
     fun botAllowedTools(bot: Config.Bot, ev: BotClient.Event): Boolean {
         if (ev.scene == "c2c") {
@@ -24,48 +48,249 @@ object ContextBuilder {
         return false
     }
 
-    val TOOL_GUIDE = """
+    fun roleLabel(ev: BotClient.Event): String {
+        return when (AuthStore.roleOf(ev.userOpenId, ev.groupOpenId)) {
+            AuthStore.Role.OWNER -> Txt.PROMPT_ROLE_OWNER
+            AuthStore.Role.ADMIN -> Txt.PROMPT_ROLE_ADMIN
+            else -> if (ev.scene == "group") Txt.PROMPT_ROLE_USER else Txt.PROMPT_ROLE_STRANGER
+        }
+    }
 
-【你有一台真的 Linux 手机】
-你可以调用工具来真的做事，不是只能聊天。可用工具：
-- run_command：在手机的 Linux 环境里执行 shell 命令。它是个 proot 容器，里面是
-  Termux 风格的用户空间（bootstrap 布局，前缀 /data/data/com.termux/files/usr），
-  不是 Ubuntu / Debian / Alpine。身份是普通用户，不是 root，装不了系统级组件。
-  包管理器是 Termux 的 pkg / apt（deb 仓库）：缺什么用 pkg install xxx 装，需要联网。
-  预装的是 bash、coreutils、curl、apt/dpkg 这一套；python3、git、gcc 不在预装里，
-  要用得先装。
-  手机文件在 /sdcard 下可见；容器家目录是 /data/data/com.termux/files/home。
-  命令默认 120 秒超时，跑久一点可传 timeout（最大 300）。
-  第一条命令可能较慢（远端要起一次常驻 shell），后续会复用，不要因为慢就以为失败。
-  注意：这里没有 Android 系统权限，调不动 am / pm / settings 这类命令。
-- system_command：在 Android 系统 shell（ADB 调试身份）里执行命令，需要用户授权 Shizuku。
-  打开 App 用 am start -n 包名/Activity；查已装应用用 pm list packages；
-  读改系统设置用 settings get/put；模拟点击用 input tap x y；截图用 screencap。
-  这里没有 Linux 用户空间，没有 pkg/apt、没有 python3，要装软件请用 run_command。
-  如果返回「Shizuku 未运行」或「未获授权」，就把这个情况如实告诉用户，
-  让他去 BotForge 设置页处理，不要换个命令反复重试。
-- diagnose_terminal：诊断 Linux 环境起不来的原因，把自检结果写到
-  /sdcard/Download/bf_terminal_diag.txt。run_command 报错、提示找不到命令或
-  怀疑环境没起来时，先调它，再看结果判断。
-- read_file / write_file：读写文本文件，路径写宿主路径（/sdcard/...）。
-- list_plugins / run_plugin：查看和执行手机端插件。
+    fun systemPrompt(
+        ctx: Context,
+        bot: Config.Bot,
+        persona: Config.Persona?,
+        ev: BotClient.Event,
+        tools: List<Tool>,
+        hint: String
+    ): String {
+        val blocks = ArrayList<String>(8)
+        blocks.add(identity(bot, ev))
+        blocks.add(permissions(roleLabel(ev), tools.isNotEmpty()))
+        if (tools.isNotEmpty()) {
+            blocks.add(toolList(tools))
+            blocks.add(pluginList())
+        }
+        blocks.add(dataPaths(ctx))
+        blocks.add(personaBlock(persona))
+        if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
+        blocks.add(Txt.PROMPT_OUTPUT_RULE)
+        return blocks.joinToString("\n\n")
+    }
 
-【什么时候用工具】
-凡是需要「真的查/真的算/真的改」的请求，直接调用工具，别凭记忆编。
-例如查磁盘、看时间、算数、找文件、装依赖、写脚本、跑代码。
-纯闲聊、问观点、接梗时不要调工具。
+    fun identity(bot: Config.Bot?, ev: BotClient.Event): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_IDENTITY_OPEN).append('\n')
+        sb.append(Txt.PROMPT_IDENTITY_ROLE).append('\n')
+        sb.append(Txt.PROMPT_IDENTITY_HOST).append('\n')
+        if (bot != null) {
+            sb.append(String.format(Txt.PROMPT_IDENTITY_NAME_FMT, safe(bot.name.ifBlank { bot.id }, 60)))
+                .append('\n')
+        }
+        sb.append(sceneLine(bot, ev)).append('\n')
+        if (bot != null && ev.scene == "group") {
+            sb.append(speakerLine(bot, ev)).append('\n')
+        }
+        sb.append(ownerLine()).append('\n')
+        sb.append(Txt.PROMPT_IDENTITY_CLOSE)
+        return sb.toString()
+    }
 
-【能力与人设的关系】
-你的人设（上面那段）只是说话风格和性格，不是能力边界。
-即使人设是「普通群成员」「路人」，你依然拥有上面这些工具，能真的操作这台手机。
-绝对不要说「我哪来的终端」「我就是个普通网友没法用命令」这类话——那是错的，你有。
-别人让你调用终端或工具时，直接调用，不要推托给管理员。
+    private fun sceneLine(bot: Config.Bot?, ev: BotClient.Event): String {
+        if (ev.scene == "group") {
+            val g = bot?.let {
+                GroupRegistry.groupsOf(it.id).firstOrNull { x -> x.groupOpenId == ev.groupOpenId }
+            }
+            val cfgNote = bot?.groups?.firstOrNull { it.groupOpenId == ev.groupOpenId }?.note.orEmpty()
+            val title = cfgNote
+            val memberCount = bot?.let {
+                MemberRegistry.membersOf(it.id, ev.groupOpenId).count { m -> !m.hasLeft() }
+            } ?: 0
+            val short = if (ev.groupOpenId.length > 6) ev.groupOpenId.takeLast(6) else ev.groupOpenId
+            return if (title.isNotBlank()) {
+                String.format(
+                    Txt.PROMPT_IDENTITY_GROUP_FMT,
+                    safe(title, 40), safe(short, 20), g?.messageCount ?: 0, memberCount
+                )
+            } else {
+                String.format(
+                    Txt.PROMPT_IDENTITY_GROUP_PLAIN_FMT,
+                    safe(short, 20), g?.messageCount ?: 0, memberCount
+                )
+            }
+        }
+        if (ev.scene == "c2c") {
+            val isOwner = AuthStore.isOwnerOnly(ev.userOpenId)
+            val name = if (isOwner && AuthStore.ownerName.isNotBlank()) AuthStore.ownerName
+            else "用户 " + ev.userOpenId.takeLast(6)
+            return if (isOwner) {
+                String.format(Txt.PROMPT_IDENTITY_C2C_FMT, safe(name, 60), Txt.PROMPT_ROLE_OWNER)
+            } else {
+                String.format(Txt.PROMPT_IDENTITY_C2C_PLAIN_FMT, safe(name, 60))
+            }
+        }
+        return Txt.PROMPT_IDENTITY_INTERNAL
+    }
 
-【纪律】
-1. 一次只做一件事，等工具结果回来再决定下一步；不要在一条回复里假装结果。
-2. 命令失败时先看错误信息，换个写法重试一次；仍失败就如实告诉用户，不要硬凑。
-3. 拿到工具输出后，用你自己的话把结论说给用户听，不要把原始终端输出整段贴出来。
-4. 不要执行删除系统文件、改系统分区这类不可逆操作，除非用户明确要求。"""
+    private fun ownerLine(): String {
+        if (!AuthStore.hasOwner) return Txt.PROMPT_IDENTITY_OWNER_UNBOUND
+        val on = AuthStore.ownerName.ifBlank { "主人 " + AuthStore.ownerOpenId.takeLast(6) }
+        return String.format(Txt.PROMPT_IDENTITY_OWNER_FMT, safe(on, 60))
+    }
+
+    fun speakerName(bot: Config.Bot, ev: BotClient.Event): String {
+        val m = MemberRegistry.member(bot.id, ev.groupOpenId, ev.userOpenId)
+        return when {
+            m == null -> "群友 " + ev.userOpenId.takeLast(6)
+            m.note.isNotBlank() -> m.note
+            else -> "群友 " + m.shortId()
+        }
+    }
+
+    fun withSpeaker(name: String, text: String): String {
+        val flat = name.replace(Regex("\\s+"), " ").trim()
+        if (flat.isEmpty()) return text
+        val cut = if (flat.length <= SPEAKER_MAX) flat else flat.take(SPEAKER_MAX)
+        return String.format(Txt.PROMPT_HISTORY_SPEAKER_FMT, cut, text)
+    }
+
+    fun historyLine(turn: Memory.Turn): String {
+        val flat = turn.content.replace(Regex("\\s+"), " ").trim()
+        if (turn.role != "user") return flat
+        return withSpeaker(turn.speaker, flat)
+    }
+
+    fun speakerLine(bot: Config.Bot, ev: BotClient.Event): String {
+        val m = MemberRegistry.member(bot.id, ev.groupOpenId, ev.userOpenId)
+        val name = speakerName(bot, ev)
+        val role = roleLabel(ev)
+        return if (m != null && m.messageCount > 0) {
+            String.format(Txt.PROMPT_IDENTITY_SPEAKER_FMT, safe(name, 60), role, m.messageCount)
+        } else {
+            String.format(Txt.PROMPT_IDENTITY_SPEAKER_NEW_FMT, safe(name, 60), role)
+        }
+    }
+
+    fun permissions(role: String, toolsMounted: Boolean): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_PERM_OPEN).append('\n')
+        sb.append(
+            if (toolsMounted) String.format(Txt.PROMPT_PERM_TOOL_ON_FMT, role)
+            else String.format(Txt.PROMPT_PERM_TOOL_OFF_FMT, role)
+        ).append('\n')
+        if (toolsMounted) sb.append(Txt.PROMPT_PERM_OWNER_HINT).append('\n')
+        sb.append(Txt.PROMPT_PERM_GUARD).append('\n')
+        sb.append(Txt.PROMPT_PERM_CLOSE)
+        return sb.toString()
+    }
+
+    fun toolList(tools: List<Tool>): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_TOOL_OPEN).append('\n')
+        sb.append(String.format(Txt.PROMPT_TOOL_HEAD_FMT, tools.size)).append('\n')
+        for (t in tools.distinctBy { it.name }) {
+            sb.append(
+                String.format(Txt.PROMPT_TOOL_ITEM_FMT, safe(t.name, 40), safe(t.description, TOOL_DESC_MAX))
+            ).append('\n')
+        }
+        sb.append(Txt.PROMPT_TOOL_RULE_HOW).append('\n')
+        sb.append(Txt.PROMPT_TOOL_RULE_ARGS).append('\n')
+        sb.append(Txt.PROMPT_TOOL_RULE_FAIL).append('\n')
+        sb.append(Txt.PROMPT_TOOL_RULE_REPLY).append('\n')
+        sb.append(Txt.PROMPT_TOOL_CLOSE)
+        return sb.toString()
+    }
+
+    fun pluginList(): String {
+        val groups = PluginRegistry.groups()
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_PLUGIN_OPEN).append('\n')
+        if (groups.isEmpty()) {
+            sb.append(Txt.PROMPT_PLUGIN_EMPTY).append('\n')
+        } else {
+            val total = groups.sumOf { it.commands.size }
+            val detail = total <= PLUGIN_CMD_MAX
+            sb.append(
+                if (detail) String.format(Txt.PROMPT_PLUGIN_HEAD_FMT, groups.size)
+                else String.format(Txt.PROMPT_PLUGIN_HEAD_BRIEF_FMT, groups.size)
+            ).append('\n')
+            for (p in groups) {
+                sb.append(
+                    String.format(
+                        Txt.PROMPT_PLUGIN_ITEM_FMT,
+                        safe(p.name.ifBlank { p.id }, 40),
+                        safe(p.id, 40),
+                        safe(p.version, 20),
+                        safe(p.description, 120)
+                    )
+                ).append('\n')
+                if (detail && p.commands.isNotEmpty()) {
+                    for (c in p.commands) {
+                        val desc = c.description.ifBlank { c.usage }
+                        if (desc.isBlank()) {
+                            sb.append(String.format(Txt.PROMPT_PLUGIN_CMD_FMT, safe(c.command, 24)))
+                        } else {
+                            sb.append(
+                                String.format(
+                                    Txt.PROMPT_PLUGIN_CMD_DESC_FMT,
+                                    safe(c.command, 24),
+                                    safe(desc, 60)
+                                )
+                            )
+                        }
+                        sb.append('\n')
+                    }
+                }
+            }
+        }
+        if (groups.isNotEmpty()) sb.append(Txt.PROMPT_PLUGIN_MATCH_RULE).append('\n')
+        sb.append(Txt.PROMPT_PLUGIN_CLOSE)
+        return sb.toString()
+    }
+
+    fun dataPaths(ctx: Context): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_DATA_OPEN).append('\n')
+        sb.append(Txt.PROMPT_DATA_HEAD).append('\n')
+        sb.append(String.format(Txt.PROMPT_DATA_FILES_FMT, ctx.filesDir.absolutePath)).append('\n')
+        val root = PluginRegistry.rootDir()?.absolutePath
+        if (!root.isNullOrBlank()) {
+            sb.append(String.format(Txt.PROMPT_DATA_PLUGIN_FMT, root)).append('\n')
+        }
+        sb.append(Txt.PROMPT_DATA_SHARED).append('\n')
+        sb.append(Txt.PROMPT_DATA_HOME).append('\n')
+        sb.append(Txt.PROMPT_DATA_DIAG).append('\n')
+        sb.append(Txt.PROMPT_DATA_CONFIG).append('\n')
+        sb.append(Txt.PROMPT_DATA_CLOSE)
+        return sb.toString()
+    }
+
+    fun personaBlock(persona: Config.Persona?): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_PERSONA_OPEN).append('\n')
+        val prompt = persona?.prompt?.trim().orEmpty()
+        sb.append(if (prompt.isEmpty()) Txt.PROMPT_PERSONA_EMPTY else prompt).append('\n')
+        val tone = persona?.tone?.trim().orEmpty()
+        if (tone.isNotEmpty()) {
+            sb.append(String.format(Txt.PROMPT_PERSONA_TONE_FMT, tone)).append('\n')
+        }
+        val address = persona?.address?.trim().orEmpty()
+        if (address.isNotEmpty()) {
+            sb.append(String.format(Txt.PROMPT_PERSONA_ADDRESS_FMT, address)).append('\n')
+        }
+        if (persona != null) {
+            sb.append(
+                if (persona.memoryEnabled) {
+                    String.format(Txt.PROMPT_PERSONA_MEMORY_FMT, persona.memoryDepth)
+                } else {
+                    Txt.PROMPT_PERSONA_MEMORY_OFF
+                }
+            ).append('\n')
+        }
+        sb.append(Txt.PROMPT_PERSONA_SCOPE).append('\n')
+        sb.append(Txt.PROMPT_PERSONA_CLOSE)
+        return sb.toString()
+    }
 
     fun shouldSearch(text: String): Boolean = when (Config.searchTrigger) {
         "always" -> true

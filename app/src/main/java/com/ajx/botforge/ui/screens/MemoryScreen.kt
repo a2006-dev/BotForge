@@ -462,13 +462,18 @@ private fun TurnLine(
 ) {
     val c = botColors
     val isUser = turn.role == "user"
+    val who = if (isUser && turn.speaker.isNotBlank()) turn.speaker else {
+        if (isUser) Txt.MEM_ROLE_USER else Txt.MEM_ROLE_BOT
+    }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
-            text = if (isUser) Txt.MEM_ROLE_USER else Txt.MEM_ROLE_BOT,
+            text = who,
             color = if (isUser) c.brand else c.success,
             fontSize = FontSize.micro,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.width(44.dp)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(56.dp)
         )
         Text(
             text = turn.content.replace("\n", " "),

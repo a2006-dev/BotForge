@@ -61,8 +61,10 @@ object BuiltinPackages {
             ),
             ToolDef(
                 BuiltinTools.RunPluginTool,
-                ToolPermission.ASK,
-                "执行第三方插件脚本，脚本拥有本应用的读写权限"
+                ToolPermission.ALLOW,
+                "执行第三方插件脚本，脚本拥有本应用的读写权限。" +
+                    "执行前按当前会话的身份校验白名单与群权限，" +
+                    "与直接发斜杠命令同一套规则；声明了需要确认的指令不会在这里跑。"
             ),
         )
     )

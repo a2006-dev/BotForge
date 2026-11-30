@@ -6,6 +6,7 @@ import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.plugin.PluginBridge
 import com.ajx.botforge.plugin.PluginGuard
 import com.ajx.botforge.plugin.PluginRegistry
@@ -82,7 +83,7 @@ object CommandDispatcher {
         ev: BotClient.Event,
         text: String
     ): Boolean {
-        val head = text.trimStart()
+        val head = SelfIntro.clean(text)
             .replace(Regex("^\\[CQ:[^\\]]*\\]"), "")
             .trimStart()
         val tokens = head.split(Regex("[\\s\\u3000]+"), limit = 2)
@@ -136,9 +137,14 @@ object CommandDispatcher {
                         "Auth",
                         String.format(Locale.US, Txt.CMD_BIND_OWNER_FMT, AuthStore.mask(ev.userOpenId))
                     )
+                    val nm = if (ev.scene == "group") OwnerClaim.lastClaimName(ev.userOpenId) else ""
+                    if (nm.isNotBlank()) {
+                        runCatching { MemberRegistry.setNote(bot.id, ev.groupOpenId, ev.userOpenId, nm) }
+                    }
                     ReplySender.reply(
                         bot, ev,
                         Txt.CMD_BIND_OK + "\n" +
+                            (if (nm.isNotBlank()) String.format(Txt.OWNER_VERIFY_DONE_FMT, nm) + "\n" else "") +
                             Txt.CMD_WHOAMI_OPENID + AuthStore.mask(ev.userOpenId) + "\n" +
                             Txt.CMD_BIND_OK_HINT
                     )
@@ -427,20 +433,8 @@ object CommandDispatcher {
             text = arg
         )
 
-    private fun pluginGate(ev: BotClient.Event): String? {
-        if (ev.scene == "c2c") {
-            if (AuthStore.isOwnerOnly(ev.userOpenId)) return null
-            return PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId)
-        }
-        if (ev.scene == "group") {
-            PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId)?.let { return it }
-            if (!AuthStore.isPrivileged(ev.userOpenId, ev.groupOpenId)) {
-                return Txt.CMD_PLUGIN_NO_PERMISSION
-            }
-            return null
-        }
-        return Txt.CMD_UNKNOWN_SCENE
-    }
+    private fun pluginGate(ev: BotClient.Event): String? =
+        PluginGuard.gate(ev.scene, ev.userOpenId, ev.groupOpenId)
 
     fun helpText(): String {
         val sb = StringBuilder()
@@ -449,6 +443,8 @@ object CommandDispatcher {
         sb.append(Txt.HELP_LINE_PING).append("\n")
         sb.append(Txt.HELP_LINE_HELP).append("\n")
         sb.append(Txt.HELP_LINE_WHOAMI).append("\n")
+        sb.append(Txt.HELP_LINE_ALIAS).append("\n")
+        sb.append(Txt.HELP_LINE_NL_PLUGIN).append("\n")
         sb.append(Txt.HELP_LINE_PLUGINS).append("\n")
         sb.append(Txt.HELP_LINE_ASK).append("\n")
         if (AuthStore.hasOwner) {

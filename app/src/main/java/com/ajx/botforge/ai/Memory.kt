@@ -24,7 +24,12 @@ object Memory {
         if (key.isEmpty()) return null
         return key
     }
-    data class Turn(val role: String, val content: String, val ts: Long)
+    data class Turn(
+        val role: String,
+        val content: String,
+        val ts: Long,
+        val speaker: String = ""
+    )
     fun load(ctx: Context, key: String): MutableList<Turn> {
         val f = fileOf(ctx, key)
         if (!f.exists()) return mutableListOf()
@@ -33,7 +38,14 @@ object Memory {
             val list = mutableListOf<Turn>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                list.add(Turn(o.optString("role"), o.optString("content"), o.optLong("ts")))
+                list.add(
+                    Turn(
+                        o.optString("role"),
+                        o.optString("content"),
+                        o.optLong("ts"),
+                        o.optString("speaker")
+                    )
+                )
             }
             list
         } catch (e: Exception) {
@@ -41,10 +53,10 @@ object Memory {
             mutableListOf()
         }
     }
-    fun append(ctx: Context, key: String, role: String, content: String) {
+    fun append(ctx: Context, key: String, role: String, content: String, speaker: String = "") {
         try {
             val list = load(ctx, key)
-            list.add(Turn(role, content, System.currentTimeMillis()))
+            list.add(Turn(role, content, System.currentTimeMillis(), speaker))
             if (list.size > MAX_TURNS) {
                 val compacted = MemoryCompactor.compact(list, MemoryCompactor.KEEP_TURNS)
                 list.clear()
@@ -57,6 +69,7 @@ object Memory {
                         .put("role", it.role)
                         .put("content", it.content)
                         .put("ts", it.ts)
+                        .put("speaker", it.speaker)
                 )
             }
             fileOf(ctx, key).writeText(arr.toString())
@@ -88,6 +101,7 @@ object Memory {
                         .put("role", t.role)
                         .put("content", t.content)
                         .put("ts", t.ts)
+                        .put("speaker", t.speaker)
                 )
             }
             f.writeText(arr.toString())

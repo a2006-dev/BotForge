@@ -134,4 +134,35 @@ class MemoryCompactorTest {
             withDefault.drop(1)
         )
     }
+
+    @Test
+    fun `摘要里的用户条目用说话人名而不是“用户”`() {
+        val base = 1_700_000_000_000L
+        val src = listOf(
+            Memory.Turn("user", "今天上线吗", base, "老张"),
+            Memory.Turn("assistant", "在的", base + 1000L),
+            Memory.Turn("user", "那开工吧", base + 2000L, "小李"),
+            Memory.Turn("assistant", "好", base + 3000L),
+            Memory.Turn("user", "你先来", base + 4000L, "老张")
+        )
+        val out = MemoryCompactor.compact(src, 2)
+        val summary = out[0].content
+        assertTrue("摘要应保留第一句说话人老张", summary.contains("- 老张："))
+        assertTrue("摘要应保留第二个说话人小李", summary.contains("- 小李："))
+        assertTrue("助手条目仍用角色名", summary.contains("- 助手："))
+        assertTrue("不应再出现泛称“用户”", !summary.contains("- 用户："))
+    }
+
+    @Test
+    fun `没有说话人时摘要回退到角色名`() {
+        val base = 1_700_000_000_000L
+        val src = listOf(
+            Memory.Turn("user", "旧记录一", base),
+            Memory.Turn("assistant", "好", base + 1000L),
+            Memory.Turn("user", "旧记录二", base + 2000L),
+            Memory.Turn("assistant", "嗯", base + 3000L)
+        )
+        val out = MemoryCompactor.compact(src, 1)
+        assertTrue("无说话人时仍应写“用户”", out[0].content.contains("- 用户："))
+    }
 }

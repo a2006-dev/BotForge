@@ -5,6 +5,7 @@ object MemoryCompactor {
     const val SUMMARY_PREFIX = "[压缩摘要]"
     private const val SUMMARY_ROLE = "system"
     private const val ENTRY_PREVIEW = 60
+    private const val SPEAKER_MAX = 24
     private const val OMITTED_TAIL_RESERVE = 32
     private const val OMITTED_PREFIX = "（更早的"
     fun compact(turns: List<Memory.Turn>, keepTurns: Int = KEEP_TURNS): List<Memory.Turn> {
@@ -79,7 +80,14 @@ object MemoryCompactor {
     private fun entryLine(t: Memory.Turn): String {
         val flat = t.content.replace('\n', ' ').replace('\r', ' ').trim()
         val preview = if (flat.length > ENTRY_PREVIEW) flat.substring(0, ENTRY_PREVIEW) + "…" else flat
-        return "- " + roleLabel(t.role) + "：" + preview
+        return "- " + tagOf(t) + "：" + preview
+    }
+
+    private fun tagOf(t: Memory.Turn): String {
+        if (t.role != "user") return roleLabel(t.role)
+        val name = t.speaker.replace('\n', ' ').replace('\r', ' ').trim()
+        if (name.isEmpty()) return roleLabel(t.role)
+        return if (name.length <= SPEAKER_MAX) name else name.substring(0, SPEAKER_MAX)
     }
     private fun roleLabel(role: String): String = when (role) {
         "user" -> "用户"

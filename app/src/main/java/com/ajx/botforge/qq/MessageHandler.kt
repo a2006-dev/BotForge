@@ -80,6 +80,21 @@ object MessageHandler {
         }
 
         val text = ev.content.trim()
+
+        val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+        if (claimed != null) {
+            ReplySender.reply(bot, ev, claimed)
+            return HandleOutcome.sent(emptyList())
+        }
+
+        if (ev.scene == "group") {
+            val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+            if (told != null) {
+                ReplySender.reply(bot, ev, told)
+                return HandleOutcome.sent(emptyList())
+            }
+        }
+
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
 
@@ -128,24 +143,11 @@ object MessageHandler {
         }
         val depth = persona?.memoryDepth ?: 20
         val history = if (persona?.memoryEnabled != false) {
-            Memory.recent(ctx, memKey, depth).map { AiEngine.Msg(it.role, it.content) }
+            Memory.recent(ctx, memKey, depth).map {
+                AiEngine.Msg(it.role, ContextBuilder.historyLine(it))
+            }
         } else {
             emptyList()
-        }
-
-        val sb = StringBuilder()
-        if (persona != null) {
-            sb.append(persona.prompt)
-            if (persona.tone.isNotBlank()) sb.append("\n\n【语气要求】").append(persona.tone)
-        } else {
-            sb.append("你是一个 QQ 群聊里的普通成员，说话自然口语化，别太长。")
-        }
-        if (hint.isNotBlank()) sb.append("\n\n【本轮语境】").append(hint)
-        sb.append("\n\n【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。")
-
-        val willUseTools = Config.agentEnabled && ContextBuilder.botAllowedTools(bot, ev)
-        if (willUseTools) {
-            sb.append(ContextBuilder.TOOL_GUIDE)
         }
 
         var userContent = if (text.isBlank()) "（发了图片，没配文字）" else text
@@ -176,28 +178,38 @@ object MessageHandler {
                 }
             } else {
                 imagePayload = loaded.map { it.dataUrl }
-                sb.append("\n\n【看图要求】用户发了 ${loaded.size} 张图片，请结合图片内容回答，说到图里的具体东西，别只说“我看到一张图片”。")
                 Logger.i("Img", "准备 ${loaded.size} 张图送入模型")
             }
         }
 
+        val speaker = if (ev.scene == "group") ContextBuilder.speakerName(bot, ev) else ""
+        val modelUser = ContextBuilder.withSpeaker(speaker, userContent)
+
+        val willUseTools = Config.agentEnabled && imagePayload.isEmpty() &&
+            ContextBuilder.botAllowedTools(bot, ev)
+        val tools = if (willUseTools) BuiltinTools.all() else emptyList()
+        val sb = StringBuilder(
+            ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint)
+        )
+        if (imagePayload.isNotEmpty()) {
+            sb.append("\n\n").append(String.format(Txt.PROMPT_IMAGE_NOTE_FMT, imagePayload.size))
+        }
+
         val roundStart = System.currentTimeMillis()
 
-        val useAgent = Config.agentEnabled && imagePayload.isEmpty() && ContextBuilder.botAllowedTools(bot, ev)
+        val useAgent = willUseTools
         var answer: String? = null
         var usedTools: List<String> = emptyList()
         var failedTools: List<String> = emptyList()
         var skipNote: String? = null
 
         if (useAgent) {
-            val tools = BuiltinTools.all()
-
             val r = AskGate.withSession(ev.scene, ev.userOpenId, ev.groupOpenId) {
                 AgentLoop.run(
                     model = model,
                     system = sb.toString(),
                     history = history,
-                    user = userContent,
+                    user = modelUser,
                     temperature = persona?.temperature ?: 0.8f,
                     maxTokens = persona?.maxTokens ?: model.maxTokens,
                     tools = tools,
@@ -207,7 +219,8 @@ object MessageHandler {
                     auditCtx = AuditContext(
                         botId = bot.id,
                         scene = ev.scene,
-                        userOpenId = ev.userOpenId
+                        userOpenId = ev.userOpenId,
+                        groupOpenId = ev.groupOpenId
                     ),
                     onAskPending = { p -> ReplySender.sendAskCardNow(bot, ev, p) }
                 )
@@ -232,7 +245,7 @@ object MessageHandler {
             }
         } else {
             answer = ApiPool.chat(
-                model, sb.toString(), history, userContent,
+                model, sb.toString(), history, modelUser,
                 persona?.temperature ?: 0.8f,
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
@@ -259,7 +272,7 @@ object MessageHandler {
                 sb.toString()
             }
             val retried = ApiPool.chat(
-                model, retrySystem, history, userContent,
+                model, retrySystem, history, modelUser,
                 persona?.temperature ?: 0.8f,
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
@@ -284,7 +297,7 @@ object MessageHandler {
         Logger.i("Msg", "[${ev.scene}] ${ev.content.take(40)} → ${answer.take(40)}")
 
         if (persona?.memoryEnabled != false) {
-            Memory.append(ctx, memKey, "user", text)
+            Memory.append(ctx, memKey, "user", text, speaker)
             Memory.append(ctx, memKey, "assistant", answer)
         }
 

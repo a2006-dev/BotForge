@@ -67,6 +67,21 @@ object PluginGuard {
         return "未知场景"
     }
 
+    fun gate(scene: String, userOpenId: String, groupOpenId: String): String? {
+        if (scene == "c2c") {
+            if (com.ajx.botforge.data.AuthStore.isOwnerOnly(userOpenId)) return null
+            return check(scene, userOpenId, groupOpenId)
+        }
+        if (scene == "group") {
+            check(scene, userOpenId, groupOpenId)?.let { return it }
+            if (!com.ajx.botforge.data.AuthStore.isPrivileged(userOpenId, groupOpenId)) {
+                return com.ajx.botforge.ui.text.Txt.CMD_PLUGIN_NO_PERMISSION
+            }
+            return null
+        }
+        return com.ajx.botforge.ui.text.Txt.CMD_UNKNOWN_SCENE
+    }
+
     fun audit(scene: String, userOpenId: String, groupOpenId: String, command: String, ok: Boolean, brief: String) {
         val who = if (scene == "group") "群 $groupOpenId / $userOpenId" else userOpenId
         val flag = if (ok) "OK " else "ERR"

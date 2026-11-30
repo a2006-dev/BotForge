@@ -6,6 +6,7 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.term.LinuxShell
 import com.ajx.botforge.term.TerminalEnvironment
 import com.ajx.botforge.term.WorkspaceGuard
+import com.ajx.botforge.plugin.PluginBridge
 import com.ajx.botforge.plugin.PluginCommand
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.plugin.PluginRunner
@@ -326,11 +327,26 @@ object BuiltinTools {
             return ToolResult.ok(sb.toString().trim())
         }
     }
+    private fun bridgeOf(ctx: AuditContext, argText: String): PluginBridge.Ctx? {
+        if (ctx.scene != "group" && ctx.scene != "c2c") return null
+        val bot = Config.loadBots().firstOrNull { it.id == ctx.botId } ?: return null
+        return PluginBridge.Ctx(
+            bot = bot,
+            scene = ctx.scene,
+            groupOpenId = ctx.groupOpenId,
+            userOpenId = ctx.userOpenId.orEmpty(),
+            messageId = "",
+            text = argText
+        )
+    }
+
     object RunPluginTool : Tool {
         override val name = "run_plugin"
         override val description =
-            "执行一个已安装插件的指令。只能执行 list_plugins 返回过的指令名。" +
-                "如果用户要求做某件事而插件列表里有对应指令，就用它。"
+            "执行一个已安装插件的指令。指令名用插件清单里出现过的那一个，不要自己编。" +
+                "用户用自然语言说要做某件事，只要插件清单里有对得上的指令，就直接用它，" +
+                "不要让用户改发斜杠命令，也不要先问要不要执行。" +
+                "同一件事有多种说法时按目的选，不按字面选。"
         override val parameters: JSONObject = JSONObject()
             .put("type", "object")
             .put(
@@ -355,12 +371,29 @@ object BuiltinTools {
             if (name.isEmpty()) return ToolResult.fail("command 不能为空")
             val cmd: PluginCommand = PluginRegistry.find(name)
                 ?: return ToolResult.fail("没有名为 $name 的指令", "可先调用 list_plugins 查看。")
-            if (!cmd.allows("c2c")) {
-                return ToolResult.fail("指令 $name 不允许以这种方式执行。")
+            if (cmd.confirm) {
+                return ToolResult.fail(
+                    "指令 $name 在插件里声明了需要确认，自然语言路径不执行它。" +
+                        "请告诉用户自己发送带斜杠的指令。"
+                )
+            }
+            if (ctx.scene != "internal") {
+                val deny = com.ajx.botforge.plugin.PluginGuard.gate(
+                    ctx.scene, ctx.userOpenId.orEmpty(), ctx.groupOpenId
+                )
+                if (deny != null) return ToolResult.fail(deny)
+            }
+            val scene = if (ctx.scene == "group") "group" else "c2c"
+            if (!cmd.allows(scene)) {
+                return ToolResult.fail(
+                    "指令 $name 只允许在" + (if (scene == "group") "私聊" else "群聊") +
+                        "里执行，当前场景不允许。换一个场景或让用户自己输入斜杠命令。"
+                )
             }
             val argList = args.optString("args").trim()
                 .split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val r = PluginRunner.run(cmd, argList, App.instance)
+            val argText = args.optString("args").trim()
+            val r = PluginRunner.run(cmd, argList, App.instance, bridgeOf(ctx, argText))
             if (!r.ok) return ToolResult.fail(r.output)
             if (r.output.isEmpty()) return ToolResult.ok("（无输出）")
             return ToolResult.ok(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,7 @@ import com.ajx.botforge.ui.components.MultilineField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.SectionHeader
+import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.components.TextButton
@@ -168,6 +170,28 @@ fun PersonaEditScreen(
 
             SectionHeader("基本设定")
             Spacer(Modifier.height(Spacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SmallButton(
+                    text = Txt.PERSONA_PRESET_CUTE_APPLY,
+                    onClick = {
+                        name = Txt.PERSONA_PRESET_CUTE_NAME
+                        prompt = Txt.PERSONA_PRESET_CUTE_PROMPT.trim()
+                        tone = Txt.PERSONA_PRESET_CUTE_TONE.trim()
+                        address = "你"
+                    }
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    text = Txt.PERSONA_PRESET_CUTE_HINT,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(Spacing.md))
             FormField(
                 label = "人设名称",
                 value = name,
@@ -192,7 +216,7 @@ fun PersonaEditScreen(
             )
             Spacer(Modifier.height(Spacing.md))
             FormField(
-                label = "自称/称呼",
+                label = "对用户的称呼",
                 value = address,
                 onValueChange = { address = it },
                 placeholder = "你"
