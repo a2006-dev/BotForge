@@ -75,6 +75,7 @@ fun TerminalScreen(onBack: () -> Unit) {
     var session by remember { mutableStateOf<TerminalSession?>(null) }
     var running by remember { mutableStateOf(false) }
     var restartSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
+    var leaveSpec by remember { mutableStateOf<RiskConfirmSpec?>(null) }
     val lines = remember { mutableStateListOf<String>() }
     var pending by remember { mutableStateOf(StringBuilder()) }
     var input by remember { mutableStateOf("") }
@@ -178,9 +179,19 @@ fun TerminalScreen(onBack: () -> Unit) {
             title = Txt.TITLE_TERMINAL,
             subtitle = if (running) Txt.TERM_SUB_RUNNING else Txt.TERM_SUB_IDLE,
             onBack = {
-                session?.close()
-                session = null
-                onBack()
+                if (session == null || !running) {
+                    onBack()
+                } else {
+                    leaveSpec = RiskConfirmSpec(
+                        level = RiskLevel.L2,
+                        action = Txt.TERM_LEAVE_ACTION,
+                        consequence = Txt.TERM_LEAVE_CONSEQUENCE,
+                        facts = listOf(
+                            String.format(Txt.TERM_LEAVE_FACT_LINES_FMT, lines.size),
+                            Txt.TERM_LEAVE_FACT_PROCESS
+                        )
+                    )
+                }
             }
         )
 
@@ -484,6 +495,20 @@ fun TerminalScreen(onBack: () -> Unit) {
                 restart()
             },
             onDismiss = { restartSpec = null }
+        )
+    }
+
+    val leave = leaveSpec
+    if (leave != null) {
+        RiskConfirmSheet(
+            spec = leave,
+            onConfirm = {
+                leaveSpec = null
+                session?.close()
+                session = null
+                onBack()
+            },
+            onDismiss = { leaveSpec = null }
         )
     }
 }

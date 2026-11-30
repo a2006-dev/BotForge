@@ -43,6 +43,7 @@ import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.components.AttentionCard
 import com.ajx.botforge.ui.components.AttentionIssue
+import com.ajx.botforge.ui.components.BotStatus
 import com.ajx.botforge.ui.components.HeroMetric
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
@@ -136,8 +137,8 @@ fun DashboardScreen(
         ) {
             item {
                 StatusHero(
-                    status = state.status,
-                    subtitle = summaryLine(state),
+                    status = state.heroStatus,
+                    subtitle = state.heroSubtitle,
                     metrics = heroMetrics(state, tick)
                 )
             }
@@ -265,6 +266,7 @@ fun DashboardScreen(
             spec = spec,
             onConfirm = {
                 stopSpec = null
+                DashboardStore.beginStop()
                 onToggleService()
             },
             onDismiss = { stopSpec = null }

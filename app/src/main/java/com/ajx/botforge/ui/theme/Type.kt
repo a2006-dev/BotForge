@@ -72,7 +72,7 @@ val BotForgeTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Medium,
-        fontSize = FontSize.micro,
+        fontSize = FontSize.caption,
         lineHeight = LineHeight.tight,
         letterSpacing = 0.4.sp
     )

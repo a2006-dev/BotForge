@@ -216,7 +216,14 @@ object Config {
 
         if (!isPlain) return ""
 
-        SecretStore.put(vaultKey, plain)
+        if (!SecretStore.put(vaultKey, plain)) {
+            Logger.e(
+                "Secret",
+                "明文迁移被拒绝，密钥保留在配置原文: " + vaultKey + " 原因: "
+                    + (SecretStore.lastPutFailure()?.reason ?: "")
+            )
+            return plain
+        }
         obj.put(jsonField, SecretStore.PLACEHOLDER)
         migratedAny = true
         Logger.i("Secret", "已迁移明文密钥到保险箱: $vaultKey")
@@ -228,7 +235,14 @@ object Config {
             SecretStore.remove(vaultKey)
             o.put(jsonField, "")
         } else {
-            SecretStore.put(vaultKey, value)
+            if (!SecretStore.put(vaultKey, value)) {
+                Logger.e(
+                    "Config",
+                    "敏感字段写入被拒绝: " + jsonField + " / " + vaultKey + " 原因: "
+                        + (SecretStore.lastPutFailure()?.reason ?: "")
+                )
+                throw IllegalStateException(Txt.SET_SECRET_STORE_SAVE_BLOCKED)
+            }
             o.put(jsonField, SecretStore.PLACEHOLDER)
         }
     }

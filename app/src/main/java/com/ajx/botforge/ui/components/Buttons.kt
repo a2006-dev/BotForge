@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,7 +53,7 @@ fun PrimaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(Sizes.buttonHeight)
+            .heightIn(min = Sizes.buttonHeight)
             .background(bg, ButtonShape)
             .clickable(
                 interactionSource = interaction,
@@ -108,7 +108,7 @@ fun SecondaryButton(
 
     Box(
         modifier = modifier
-            .height(Sizes.buttonHeight)
+            .heightIn(min = Sizes.buttonHeight)
             .background(if (pressed) c.bg4 else c.bg3, ButtonShape)
             .botBorder(if (pressed) c.lineStrong else c.line)
             .clickable(
@@ -155,7 +155,7 @@ fun DangerButton(
 
     Box(
         modifier = modifier
-            .height(Sizes.buttonHeight)
+            .heightIn(min = Sizes.buttonHeight)
             .background(if (pressed) c.danger.copy(alpha = 0.24f) else c.dangerGhost, ButtonShape)
             .clickable(
                 interactionSource = interaction,
@@ -197,7 +197,7 @@ fun SmallButton(
 
     Box(
         modifier = modifier
-            .height(Sizes.buttonSmall)
+            .heightIn(min = Sizes.buttonSmall)
             .background(bg, ButtonShape)
             .then(if (primary) Modifier else Modifier.botBorder(if (pressed) c.lineStrong else c.line))
             .clickable(

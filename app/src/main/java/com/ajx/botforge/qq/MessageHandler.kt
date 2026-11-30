@@ -162,6 +162,7 @@ object MessageHandler {
         var answer: String? = null
         var usedTools: List<String> = emptyList()
         var failedTools: List<String> = emptyList()
+        var skipNote: String? = null
 
         if (useAgent) {
             val tools = BuiltinTools.all()
@@ -194,6 +195,10 @@ object MessageHandler {
                 ?: emptyList()
             val toolSkip = r?.toolSkip
             if (toolSkip != null) {
+                skipNote = when (toolSkip) {
+                    AgentLoop.ToolSkip.PROTOCOL_UNSUPPORTED -> Txt.MSG_TOOL_SKIP_ANTHROPIC
+                    AgentLoop.ToolSkip.NO_TOOLS_CONFIGURED -> Txt.MSG_TOOL_SKIP_NO_TOOLS
+                }
                 Logger.w("Msg", "本轮未启用工具：$toolSkip")
             }
             if (failedTools.isNotEmpty()) {
@@ -213,6 +218,10 @@ object MessageHandler {
         if (answer == null) {
             degraded = useAgent
             if (degraded) {
+                val anomaly = AgentLoop.anomalyReason()
+                if (anomaly != null) {
+                    Logger.w("Msg", String.format(Txt.MSG_ANOMALY_LOG_FMT, anomaly))
+                }
                 Logger.w("Msg", String.format(Txt.AGENT_DEGRADED_LOG_FMT, "AgentLoop 未返回有效结果"))
             } else {
                 Logger.w("Msg", "模型无返回，1 秒后重试一次")
@@ -253,7 +262,12 @@ object MessageHandler {
             Memory.append(ctx, memKey, "assistant", answer)
         }
 
-        val sentCount = ReplySender.reply(bot, ev, answer)
+        val replyBody = if (skipNote == null) {
+            answer
+        } else {
+            answer + "\n\n" + skipNote.orEmpty()
+        }
+        val sentCount = ReplySender.reply(bot, ev, replyBody)
         ReplySender.sendAskCardIfAny(bot, ev, roundStart, sentCount)
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)

@@ -23,6 +23,7 @@ class BotService : Service() {
         super.onCreate()
         running = true
         instance = this
+        startedAt = System.currentTimeMillis()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTI_ID,
@@ -79,6 +80,7 @@ class BotService : Service() {
 
     override fun onDestroy() {
         running = false
+        clearStartedAt()
         Logger.w("Service", "前台服务销毁")
         KeepAliveOverlay.release()
 
@@ -147,6 +149,14 @@ class BotService : Service() {
         @Volatile
         var instance: BotService? = null
             internal set
+
+        @Volatile
+        var startedAt: Long = 0L
+            private set
+
+        internal fun clearStartedAt() {
+            startedAt = 0L
+        }
 
         fun start(ctx: Context) {
             val i = Intent(ctx, BotService::class.java)

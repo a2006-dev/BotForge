@@ -32,7 +32,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.FriendRegistry
 import com.ajx.botforge.ui.components.EmptyState
+import com.ajx.botforge.ui.components.OpenIdText
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.SearchField
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
@@ -57,7 +59,21 @@ fun FriendListScreen(
     val scope = rememberCoroutineScope()
     var friends by remember { mutableStateOf<List<FriendRegistry.SeenFriend>>(emptyList()) }
     var refreshing by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(FriendSort.RECENT_ACTIVE) }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val keyword = query.trim()
+    val matched = if (keyword.isEmpty()) friends else friends.filter {
+        it.nickname.contains(keyword, ignoreCase = true) ||
+            it.userOpenId.contains(keyword, ignoreCase = true)
+    }
+    val shown = when (sort) {
+        FriendSort.RECENT_ACTIVE -> matched.sortedByDescending { it.lastSeenAt }
+        FriendSort.NICKNAME -> matched.sortedWith(
+            Comparator { a, b -> a.displayName().compareTo(b.displayName(), ignoreCase = true) }
+        )
+    }
 
     suspend fun load() {
         friends = withContext(Dispatchers.IO) { FriendRegistry.friendsOf(botId) }
@@ -117,17 +133,52 @@ fun FriendListScreen(
             )
         } else {
             Column(modifier = Modifier.padding(horizontal = Spacing.md)) {
+                SearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = Txt.FRIEND_SEARCH_PLACEHOLDER
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                Text(
+                    text = Txt.FRIEND_SORT_LABEL,
+                    color = c.textMid,
+                    fontSize = FontSize.caption,
+                    modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.xs)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (option in FriendSort.values()) {
+                        SmallButton(
+                            text = friendSortLabel(option),
+                            primary = option == sort,
+                            onClick = { sort = option }
+                        )
+                    }
+                }
                 SectionHeader(
-                    text = String.format(Locale.US, Txt.FRIEND_LIST_COUNT_FMT, friends.size)
+                    text = String.format(Locale.US, Txt.FRIEND_LIST_COUNT_FMT, matched.size)
                 )
             }
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
-            ) {
-                items(friends, key = { it.userOpenId }) { f ->
-                    FriendCard(friend = f)
-                    Spacer(Modifier.height(Spacing.sm))
+            if (shown.isEmpty()) {
+                Text(
+                    text = Txt.FRIEND_SEARCH_NO_MATCH,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
+                ) {
+                    items(shown, key = { it.userOpenId }) { f ->
+                        FriendCard(friend = f)
+                        Spacer(Modifier.height(Spacing.sm))
+                    }
                 }
             }
         }
@@ -152,8 +203,8 @@ private fun FriendCard(friend: FriendRegistry.SeenFriend) {
                     fontSize = FontSize.body,
                     fontWeight = FontWeight.Medium
                 )
-                Text(
-                    text = friend.shortId(),
+                OpenIdText(
+                    raw = friend.userOpenId,
                     color = c.textLow,
                     fontSize = FontSize.caption
                 )
@@ -201,6 +252,16 @@ private fun FriendCard(friend: FriendRegistry.SeenFriend) {
             )
         }
     }
+}
+
+private enum class FriendSort {
+    RECENT_ACTIVE,
+    NICKNAME
+}
+
+private fun friendSortLabel(sort: FriendSort): String = when (sort) {
+    FriendSort.RECENT_ACTIVE -> Txt.FRIEND_SORT_RECENT_ACTIVE
+    FriendSort.NICKNAME -> Txt.FRIEND_SORT_NICKNAME
 }
 
 private fun friendStatusLabel(m: FriendRegistry.Membership): String = when (m) {

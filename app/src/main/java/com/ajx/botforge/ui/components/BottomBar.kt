@@ -11,21 +11,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,9 +49,9 @@ enum class NavTab(
     val iconOff: ImageVector
 ) {
     DASHBOARD("dashboard", Txt.NAV_DASHBOARD, Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    BOTS("bots", Txt.DASH_SECTION_BOTS, Icons.Filled.Bolt, Icons.Outlined.Bolt),
+    BOTS("bots", Txt.DASH_SECTION_BOTS, Icons.Filled.SmartToy, Icons.Outlined.SmartToy),
     CAPABILITIES("capabilities", Txt.NAV_CAPABILITIES, Icons.Filled.Extension, Icons.Outlined.Extension),
-    LOGS("logs", Txt.NAV_LOGS, Icons.Filled.Memory, Icons.Outlined.Memory),
+    LOGS("logs", Txt.NAV_LOGS, Icons.Filled.List, Icons.Outlined.List),
     SETTINGS("settings", Txt.NAV_SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings);
 
     companion object {
@@ -83,7 +84,7 @@ fun BotBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavTab.entries.forEachIndexed { index, tab ->
@@ -111,7 +112,7 @@ private fun TabItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -136,7 +137,7 @@ private fun TabItem(
             Text(
                 text = tab.label,
                 color = tint,
-                fontSize = FontSize.micro,
+                fontSize = FontSize.caption,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Clip

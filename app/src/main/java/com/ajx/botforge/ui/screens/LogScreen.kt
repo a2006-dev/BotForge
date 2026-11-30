@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -32,6 +35,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.theme.FontSize
@@ -47,10 +53,26 @@ fun LogScreen(onBack: () -> Unit) {
     val vm: LogViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    var lastShownSize by remember { mutableStateOf(-1) }
+    var lastTailing by remember { mutableStateOf(state.tailing) }
+    var showClearDisk by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.shown.size, state.tailing) {
-        if (state.tailing && state.shown.isNotEmpty()) {
-            listState.animateScrollToItem(state.shown.lastIndex)
+        val last = state.shown.lastIndex
+        val appended = state.shown.size - lastShownSize
+        val resumed = state.tailing && !lastTailing
+        lastShownSize = state.shown.size
+        lastTailing = state.tailing
+        if (last < 0 || !state.tailing) return@LaunchedEffect
+        if (resumed) {
+            listState.animateScrollToItem(last)
+            return@LaunchedEffect
+        }
+        if (appended <= 0) return@LaunchedEffect
+        val prevLast = last - appended
+        val visibleLast = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        if (visibleLast < 0 || visibleLast >= prevLast) {
+            listState.animateScrollToItem(last)
         }
     }
 
@@ -78,8 +100,16 @@ fun LogScreen(onBack: () -> Unit) {
                 onClick = { vm.toggleTailing() }
             )
             SmallButton(text = Txt.REFRESH, onClick = { vm.reload() })
-            SmallButton(text = Txt.LOG_CLEAR, onClick = { vm.clear() })
+            SmallButton(text = Txt.LOG_CLEAR_VIEW, onClick = { vm.clear() })
+            SmallButton(text = Txt.LOG_CLEAR_DISK, onClick = { showClearDisk = true })
         }
+
+        Text(
+            text = Txt.LOG_CLEAR_SCOPE_HINT,
+            color = c.textLow,
+            fontSize = FontSize.micro,
+            modifier = Modifier.padding(horizontal = Spacing.md)
+        )
 
         Row(
             modifier = Modifier
@@ -123,6 +153,26 @@ fun LogScreen(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(Spacing.md))
+    }
+
+    if (showClearDisk) {
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.LOG_CLEAR_DISK,
+                consequence = Txt.LOG_CLEAR_DISK_DESC,
+                confirmWord = Txt.LOG_CLEAR_DISK,
+                facts = listOf(
+                    Txt.LOG_CLEAR_DISK_FACT_KEEP_MEMORY,
+                    Txt.LOG_CLEAR_DISK_FACT_KEEP_CONFIG
+                )
+            ),
+            onConfirm = {
+                showClearDisk = false
+                vm.clearDisk()
+            },
+            onDismiss = { showClearDisk = false }
+        )
     }
 }
 

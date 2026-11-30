@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.ajx.botforge.ui.text.Txt
 
 object SecretStore {
 
@@ -11,6 +12,10 @@ object SecretStore {
 
     private const val PLAIN_FILE = "botforge_secrets"
     private const val ENC_FILE = "botforge_secrets_enc"
+
+    private const val BOT_PREFIX = "bot_secret_"
+    private const val MODEL_PREFIX = "model_key_"
+    private const val POOL_PREFIX = "pool_key_"
 
     const val PLACEHOLDER = "\u0000ENC\u0000"
 
@@ -20,6 +25,11 @@ object SecretStore {
 
     @Volatile
     private var mode = StorageMode.PLAINTEXT
+
+    data class PutFailure(val key: String, val label: String, val reason: String)
+
+    @Volatile
+    private var putFailure: PutFailure? = null
 
     fun init(ctx: Context) {
         if (ready) return
@@ -47,22 +57,47 @@ object SecretStore {
 
     fun storageMode(): StorageMode = mode
 
-    fun put(key: String, value: String) {
+    fun lastPutFailure(): PutFailure? = putFailure
+
+    private fun kindOf(key: String): String = when {
+        key.startsWith(BOT_PREFIX) -> Txt.SET_SECRET_STORE_KIND_BOT
+        key.startsWith(MODEL_PREFIX) -> Txt.SET_SECRET_STORE_KIND_MODEL
+        key.startsWith(POOL_PREFIX) -> Txt.SET_SECRET_STORE_KIND_POOL
+        else -> Txt.SET_SECRET_STORE_KIND_OTHER
+    }
+
+    private fun failPut(key: String, reason: String) {
+        putFailure = PutFailure(key = key, label = kindOf(key), reason = reason)
+        Logger.e("Secret", "密钥写入被拒绝: " + key + " 原因: " + reason)
+    }
+
+    private fun clearPutFailure(key: String) {
+        val current = putFailure
+        if (current != null && current.key == key) putFailure = null
+    }
+
+    fun put(key: String, value: String): Boolean {
         if (value.isEmpty()) {
             remove(key)
-            return
+            clearPutFailure(key)
+            return true
         }
         val sp = enc
-        if (sp != null) {
-            try {
-                sp.edit().putString(key, value).apply()
-                return
-            } catch (e: Exception) {
-                Logger.w("Secret", "写入加密存储失败，落明文: ${e.message}")
-                mode = StorageMode.PLAINTEXT
-            }
+        if (sp == null) {
+            failPut(key, Txt.SET_SECRET_STORE_PUT_REASON_NO_STORE)
+            return false
         }
-        plain?.edit()?.putString(key, value)?.apply()
+        try {
+            if (!sp.edit().putString(key, value).commit()) {
+                failPut(key, Txt.SET_SECRET_STORE_PUT_REASON_COMMIT)
+                return false
+            }
+        } catch (e: Exception) {
+            failPut(key, e.javaClass.simpleName + " " + (e.message ?: ""))
+            return false
+        }
+        clearPutFailure(key)
+        return true
     }
 
     fun get(key: String): String {
@@ -94,8 +129,8 @@ object SecretStore {
         return plain?.contains(key) ?: false
     }
 
-    fun botKey(botId: String) = "bot_secret_$botId"
-    fun modelKey(modelId: String) = "model_key_$modelId"
+    fun botKey(botId: String) = BOT_PREFIX + botId
+    fun modelKey(modelId: String) = MODEL_PREFIX + modelId
 
-    fun poolKey(modelId: String, entryId: String) = "pool_key_${modelId}_$entryId"
+    fun poolKey(modelId: String, entryId: String) = POOL_PREFIX + modelId + "_" + entryId
 }

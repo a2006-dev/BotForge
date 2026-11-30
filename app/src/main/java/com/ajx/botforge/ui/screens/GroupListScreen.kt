@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.Config
@@ -39,6 +35,7 @@ import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
+import com.ajx.botforge.ui.components.OpenIdText
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.RiskConfirmSheet
@@ -46,6 +43,7 @@ import com.ajx.botforge.ui.components.RiskConfirmSpec
 import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.RowDivider
 import com.ajx.botforge.ui.components.RowGroup
+import com.ajx.botforge.ui.components.SearchField
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
@@ -82,6 +80,9 @@ fun GroupListScreen(
     var seen by remember { mutableStateOf<List<GroupRegistry.SeenGroup>>(emptyList()) }
     var showClearSeen by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
+    var configuredQuery by remember { mutableStateOf("") }
+    var discoveredQuery by remember { mutableStateOf("") }
+    var discoveredSort by remember { mutableStateOf(GroupSort.RECENT_ACTIVE) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     fun reload() {
@@ -126,6 +127,20 @@ fun GroupListScreen(
                     )
                     repo.saveGroups(botId, gs)
                 }
+                reload()
+            } catch (e: Exception) {
+                error = e.message ?: Txt.SAVE_FAILED
+            }
+        }
+    }
+
+    fun saveConfig(g: Config.GroupCfg) {
+        val list = bot?.groups.orEmpty().map {
+            if (it.groupOpenId == g.groupOpenId) g else it
+        }
+        scope.launch {
+            try {
+                repo.saveGroups(botId, list)
                 reload()
             } catch (e: Exception) {
                 error = e.message ?: Txt.SAVE_FAILED
@@ -178,76 +193,42 @@ fun GroupListScreen(
 
         val groups = bot?.groups.orEmpty()
 
-        DiscoveredGroupsBlock(
-            seen = seen,
-            groups = groups,
-            refreshing = refreshing,
-            onEnable = { enableSeenGroup(it) },
-            onRefresh = { refreshSeen(silent = false) },
-            onClear = { showClearSeen = true }
-        )
-
-        if (groups.isEmpty()) {
-            EmptyState(
-                title = Txt.GROUP_EMPTY_TITLE,
-                description = Txt.GROUP_EMPTY_DESC,
-                icon = "＋",
-                modifier = Modifier.weight(1f),
-                action = {
-                    PrimaryButton(
-                        text = Txt.GROUP_ADD,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            editing = null
-                            showEditor = true
-                        }
-                    )
-                }
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = Spacing.md,
-                    vertical = Spacing.sm
-                )
-            ) {
-                items(groups, key = { it.groupOpenId }) { g ->
-                    GroupCard(
-                        group = g,
-                        membership = seen.firstOrNull { it.groupOpenId == g.groupOpenId }
-                            ?.membership ?: GroupRegistry.Membership.UNKNOWN,
-                        onOpenMembers = { onOpenMembers(g.groupOpenId) },
-                        onEdit = {
-                            editing = g
-                            showEditor = true
-                        },
-                        onDelete = { pendingDelete = g },
-                        onToggle = {
-                            val list = groups.map {
-                                if (it.groupOpenId == g.groupOpenId) it.copy(enabled = !it.enabled) else it
-                            }
-                            scope.launch {
-                                repo.saveGroups(botId, list)
-                                reload()
-                            }
-                        }
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                }
-            }
-        }
-
-        if (groups.isNotEmpty()) {
-            PrimaryButton(
-                text = "添加群",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                onClick = {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            ConfiguredGroupsBlock(
+                groups = groups,
+                seen = seen,
+                query = configuredQuery,
+                onQueryChange = { configuredQuery = it },
+                onAdd = {
                     editing = null
                     showEditor = true
-                }
+                },
+                onEdit = {
+                    editing = it
+                    showEditor = true
+                },
+                onDelete = { pendingDelete = it },
+                onOpenMembers = { onOpenMembers(it) },
+                onToggleEnabled = { saveConfig(it.copy(enabled = !it.enabled)) },
+                onToggleRequireAt = { saveConfig(it.copy(requireAt = !it.requireAt)) }
+            )
+
+            DiscoveredGroupsBlock(
+                seen = seen,
+                groups = groups,
+                refreshing = refreshing,
+                query = discoveredQuery,
+                onQueryChange = { discoveredQuery = it },
+                sort = discoveredSort,
+                onSortChange = { discoveredSort = it },
+                onEnable = { enableSeenGroup(it) },
+                onRefresh = { refreshSeen(silent = false) },
+                onClear = { showClearSeen = true }
             )
         }
     }
@@ -319,15 +300,186 @@ fun GroupListScreen(
 }
 
 @Composable
+private fun ConfiguredGroupsBlock(
+    groups: List<Config.GroupCfg>,
+    seen: List<GroupRegistry.SeenGroup>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (Config.GroupCfg) -> Unit,
+    onDelete: (Config.GroupCfg) -> Unit,
+    onOpenMembers: (String) -> Unit,
+    onToggleEnabled: (Config.GroupCfg) -> Unit,
+    onToggleRequireAt: (Config.GroupCfg) -> Unit
+) {
+    val c = botColors
+    val keyword = query.trim()
+    val matched = if (keyword.isEmpty()) groups else groups.filter {
+        it.groupOpenId.contains(keyword, ignoreCase = true)
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md)) {
+        SectionHeader(text = Txt.GROUP_CONFIG_SECTION_TITLE)
+        if (groups.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SmallButton(text = Txt.GROUP_ADD, onClick = onAdd)
+            }
+        }
+        Text(
+            text = Txt.GROUP_CONFIG_SECTION_DESC,
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal,
+            modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs)
+        )
+
+        if (groups.isNotEmpty()) {
+            SearchField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = Txt.GROUP_SEARCH_CONFIGURED_PLACEHOLDER
+            )
+            Spacer(Modifier.height(Spacing.sm))
+        }
+
+        if (groups.isEmpty()) {
+            EmptyState(
+                title = Txt.GROUP_EMPTY_TITLE,
+                description = Txt.GROUP_EMPTY_DESC,
+                icon = "＋",
+                action = {
+                    PrimaryButton(
+                        text = Txt.GROUP_ADD,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onAdd
+                    )
+                }
+            )
+        } else if (matched.isEmpty()) {
+            Text(
+                text = Txt.GROUP_SEARCH_NO_MATCH,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal,
+                modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.xxs)
+            )
+        } else {
+            for (g in matched) {
+                ConfiguredGroupCard(
+                    group = g,
+                    observed = seen.firstOrNull { it.groupOpenId == g.groupOpenId },
+                    onOpenMembers = { onOpenMembers(g.groupOpenId) },
+                    onEdit = { onEdit(g) },
+                    onDelete = { onDelete(g) },
+                    onToggleEnabled = { onToggleEnabled(g) },
+                    onToggleRequireAt = { onToggleRequireAt(g) }
+                )
+                Spacer(Modifier.height(Spacing.sm))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfiguredGroupCard(
+    group: Config.GroupCfg,
+    observed: GroupRegistry.SeenGroup?,
+    onOpenMembers: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleEnabled: () -> Unit,
+    onToggleRequireAt: () -> Unit
+) {
+    val c = botColors
+    val left = observed != null && observed.hasLeft()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.bg2, RoundedCornerShape(Radius.md))
+            .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.md))
+            .padding(Spacing.md)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
+                Text(
+                    text = group.note.ifBlank { Txt.GROUP_UNTITLED },
+                    color = c.textHigh,
+                    fontSize = FontSize.body,
+                    fontWeight = FontWeight.Medium
+                )
+                OpenIdText(
+                    raw = group.groupOpenId,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+            }
+            if (observed == null) {
+                StatusBadge(text = Txt.GROUP_CONFIG_UNOBSERVED, tone = StatusTone.Neutral)
+            } else if (left) {
+                StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+        ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() })
+        ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() })
+
+        if (observed == null) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = Txt.GROUP_CONFIG_UNOBSERVED_HINT,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+
+        if (left) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
+                color = c.warning,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
+            SmallButton(text = Txt.EDIT, onClick = onEdit)
+            SmallButton(text = Txt.MEMBER_ENTER, onClick = onOpenMembers)
+            SmallButton(text = Txt.DELETE, onClick = onDelete)
+        }
+    }
+}
+
+@Composable
 private fun DiscoveredGroupsBlock(
     seen: List<GroupRegistry.SeenGroup>,
     groups: List<Config.GroupCfg>,
     refreshing: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    sort: GroupSort,
+    onSortChange: (GroupSort) -> Unit,
     onEnable: (GroupRegistry.SeenGroup) -> Unit,
     onRefresh: () -> Unit,
     onClear: () -> Unit
 ) {
     val c = botColors
+    val keyword = query.trim()
+    val matched = if (keyword.isEmpty()) seen else seen.filter {
+        it.groupOpenId.contains(keyword, ignoreCase = true) ||
+            it.shortId().contains(keyword, ignoreCase = true)
+    }
+    val shown = when (sort) {
+        GroupSort.RECENT_ACTIVE -> matched.sortedByDescending { it.lastSeenAt }
+        GroupSort.RECENT_JOINED -> matched.sortedByDescending { it.firstSeenAt }
+        GroupSort.MESSAGE_COUNT -> matched.sortedByDescending { it.messageCount }
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md)) {
         SectionHeader(text = Txt.GROUP_DISCOVERED_TITLE)
         Row(
@@ -348,6 +500,40 @@ private fun DiscoveredGroupsBlock(
             lineHeight = LineHeight.normal,
             modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs)
         )
+        Text(
+            text = Txt.GROUP_DISCOVERED_READONLY_DESC,
+            color = c.textMid,
+            fontSize = FontSize.small,
+            lineHeight = LineHeight.normal,
+            modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, bottom = Spacing.xs)
+        )
+
+        SearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = Txt.GROUP_SEARCH_DISCOVERED_PLACEHOLDER
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            text = Txt.GROUP_SORT_LABEL,
+            color = c.textMid,
+            fontSize = FontSize.caption,
+            modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.xs)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (option in GroupSort.values()) {
+                SmallButton(
+                    text = sortLabel(option),
+                    primary = option == sort,
+                    onClick = { onSortChange(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
 
         if (seen.isEmpty()) {
             Text(
@@ -357,22 +543,23 @@ private fun DiscoveredGroupsBlock(
                 lineHeight = LineHeight.normal,
                 modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.xxs)
             )
+        } else if (shown.isEmpty()) {
+            Text(
+                text = Txt.GROUP_SEARCH_NO_MATCH,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal,
+                modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.xxs)
+            )
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 200.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                RowGroup {
-                    for ((i, g) in seen.withIndex()) {
-                        if (i > 0) RowDivider()
-                        DiscoveredRow(
-                            group = g,
-                            configured = groups.firstOrNull { it.groupOpenId == g.groupOpenId },
-                            onEnable = { onEnable(g) }
-                        )
-                    }
+            RowGroup {
+                for ((i, g) in shown.withIndex()) {
+                    if (i > 0) RowDivider()
+                    DiscoveredRow(
+                        group = g,
+                        configured = groups.firstOrNull { it.groupOpenId == g.groupOpenId },
+                        onEnable = { onEnable(g) }
+                    )
                 }
             }
             Spacer(Modifier.height(Spacing.sm))
@@ -380,6 +567,8 @@ private fun DiscoveredGroupsBlock(
                 SmallButton(text = Txt.GROUP_DISCOVERED_CLEAR, onClick = onClear)
             }
         }
+
+        Spacer(Modifier.height(Spacing.xxl))
     }
 }
 
@@ -390,45 +579,87 @@ private fun DiscoveredRow(
     onEnable: () -> Unit
 ) {
     val c = botColors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm)
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
-            Text(
-                text = configured?.note?.takeIf { it.isNotBlank() } ?: group.displayName(),
-                color = c.textHigh,
-                fontSize = FontSize.body,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = String.format(
-                    Locale.US,
-                    Txt.GROUP_DISCOVERED_ROW_FMT,
-                    group.messageCount,
-                    relativeTime(group.lastSeenAt),
-                    sourceText(group.source)
-                ),
-                color = c.textLow,
-                fontSize = FontSize.caption
-            )
-            if (group.hasLeft()) {
-                Text(
-                    text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
-                    color = c.warning,
-                    fontSize = FontSize.caption,
-                    lineHeight = LineHeight.normal
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
+                OpenIdText(
+                    raw = group.groupOpenId,
+                    color = c.textHigh,
+                    fontSize = FontSize.body
                 )
+                if (configured != null && configured.note.isNotBlank()) {
+                    Text(
+                        text = configured.note,
+                        color = c.textMid,
+                        fontSize = FontSize.caption
+                    )
+                }
             }
+            MembershipBadge(membership = group.membership)
         }
+
+        Spacer(Modifier.height(Spacing.xxs))
+        Text(
+            text = String.format(
+                Locale.US,
+                Txt.GROUP_DISCOVERED_ROW_FMT,
+                group.messageCount,
+                relativeTime(group.lastSeenAt),
+                sourceText(group.source)
+            ),
+            color = c.textLow,
+            fontSize = FontSize.caption
+        )
+        Text(
+            text = String.format(Locale.US, Txt.GROUP_DISCOVERED_FIRST_FMT, relativeTime(group.firstSeenAt)),
+            color = c.textLow,
+            fontSize = FontSize.caption
+        )
+
         if (group.hasLeft()) {
-            StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
-        } else if (configured != null) {
+            Text(
+                text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
+                color = c.warning,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.xs))
+        if (configured != null) {
             StatusBadge(text = Txt.GROUP_DISCOVERED_ADDED, tone = StatusTone.Neutral)
         } else {
             SmallButton(text = Txt.GROUP_DISCOVERED_ENABLE, primary = true, onClick = onEnable)
         }
     }
+}
+
+@Composable
+private fun MembershipBadge(membership: GroupRegistry.Membership) {
+    when (membership) {
+        GroupRegistry.Membership.LEFT ->
+            StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
+
+        GroupRegistry.Membership.JOINED ->
+            StatusBadge(text = Txt.GROUP_MEMBERSHIP_JOINED_LABEL, tone = StatusTone.Success)
+
+        GroupRegistry.Membership.UNKNOWN ->
+            StatusBadge(text = Txt.GROUP_MEMBERSHIP_UNKNOWN_LABEL, tone = StatusTone.Neutral)
+    }
+}
+
+private enum class GroupSort {
+    RECENT_ACTIVE,
+    RECENT_JOINED,
+    MESSAGE_COUNT
+}
+
+private fun sortLabel(sort: GroupSort): String = when (sort) {
+    GroupSort.RECENT_ACTIVE -> Txt.GROUP_SORT_RECENT_ACTIVE
+    GroupSort.RECENT_JOINED -> Txt.GROUP_SORT_RECENT_JOINED
+    GroupSort.MESSAGE_COUNT -> Txt.GROUP_SORT_MESSAGE_COUNT
 }
 
 private fun sourceText(source: GroupRegistry.Source): String = when (source) {
@@ -446,74 +677,6 @@ private fun relativeTime(at: Long): String {
         diff < 3600L -> (diff / 60L).toString() + " 分钟前"
         diff < 86400L -> (diff / 3600L).toString() + " 小时前"
         else -> (diff / 86400L).toString() + " 天前"
-    }
-}
-
-@Composable
-private fun GroupCard(
-    group: Config.GroupCfg,
-    membership: GroupRegistry.Membership,
-    onOpenMembers: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onToggle: () -> Unit
-) {
-    val c = botColors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.bg2, RoundedCornerShape(Radius.md))
-            .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.md))
-            .padding(Spacing.md)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.note.ifBlank { Txt.GROUP_UNTITLED },
-                    color = c.textHigh,
-                    fontSize = FontSize.body,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = group.groupOpenId,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-            }
-            StatusBadge(
-                text = if (group.enabled) Txt.ENABLED else Txt.DISABLED,
-                tone = if (group.enabled) StatusTone.Success else StatusTone.Neutral
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.sm))
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
-            StatusBadge(
-                text = if (group.requireAt) Txt.STATE_NEED_AT else Txt.STATE_NO_AT,
-                tone = if (group.requireAt) StatusTone.Info else StatusTone.Neutral
-            )
-            if (membership == GroupRegistry.Membership.LEFT) {
-                StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
-            }
-        }
-
-        if (membership == GroupRegistry.Membership.LEFT) {
-            Spacer(Modifier.height(Spacing.sm))
-            Text(
-                text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
-                color = c.warning,
-                fontSize = FontSize.caption,
-                lineHeight = LineHeight.normal
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.sm))
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
-            SmallButton(text = Txt.EDIT, onClick = onEdit)
-            SmallButton(text = Txt.MEMBER_ENTER, onClick = onOpenMembers)
-            SmallButton(text = if (group.enabled) Txt.DISABLE else Txt.ENABLE, primary = true, onClick = onToggle)
-            SmallButton(text = Txt.DELETE, onClick = onDelete)
-        }
     }
 }
 

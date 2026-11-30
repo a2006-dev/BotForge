@@ -55,6 +55,12 @@ class LogViewModel(
         }
     }
 
+    fun clearDisk() {
+        viewModelScope.launch {
+            repo.clearDiskLogs()
+        }
+    }
+
     fun toggleTailing() {
         val next = !_state.value.tailing
         _state.update { it.copy(tailing = next) }

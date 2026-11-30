@@ -1604,4 +1604,174 @@ object Txt {
     const val MEDIA_FAIL_NOTICE_FMT = "（有一个文件没能发出来：%s。原因：%s。可以让我重新生成再发一次。）"
 
     const val MEDIA_PRUNE_STUCK_FMT = "有 %d 个文件停在 SENDING 超过 %d 秒，已丢弃，避免重复发送"
+
+    const val GROUP_CONFIG_SECTION_TITLE = "已配置群"
+
+    const val GROUP_CONFIG_SECTION_DESC = "以下群由用户决定是否启用，属于本地策略，可随时修改；不影响发现记录。"
+
+    const val GROUP_CONFIG_UNOBSERVED = "未观察到"
+
+    const val GROUP_CONFIG_UNOBSERVED_HINT = "该群尚未出现在发现记录中：机器人未收到过该群的消息，也未产生加入或移出事件。"
+
+    const val GROUP_MEMBERSHIP_JOINED_LABEL = "机器人仍在群"
+
+    const val GROUP_MEMBERSHIP_UNKNOWN_LABEL = "成员资格未确认"
+
+    const val GROUP_DISCOVERED_FIRST_FMT = "首次发现于 %s"
+
+    const val GROUP_DISCOVERED_READONLY_DESC = "以下记录为机器人观察到的事实，只读；加入已配置群后才会按配置响应。"
+
+const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮记为结构异常：%s"
+
+    const val AGENT_ANOMALY_EMPTY_CHOICES_FMT = "响应 choices 为空，本轮记为结构异常：%s"
+
+    const val AGENT_ANOMALY_NO_MESSAGE_FMT = "响应缺少 message 对象，本轮记为结构异常：%s"
+
+    const val AGENT_ANOMALY_TOOLCALLS_FMT = "响应 tool_calls 结构异常，本轮记为结构异常：%s"
+
+    const val AGENT_TOOLCALL_NO_FUNCTION = "工具调用项缺少 function 对象"
+
+    const val AGENT_TOOLCALL_NO_NAME = "工具调用项缺少工具名"
+
+    const val AGENT_TOOLCALL_BAD_ARGS = "工具调用参数不是合法 JSON"
+
+    const val AGENT_TOOLCALL_UNNAMED = "（未命名工具）"
+
+    const val MSG_TOOL_SKIP_ANTHROPIC = "（本轮未启用工具：当前模型是 anthropic 协议，该协议暂不支持工具调用，上面只是纯对话。）"
+
+    const val MSG_TOOL_SKIP_NO_TOOLS = "（本轮未启用工具：这次请求没有可用的工具，上面只是纯对话。）"
+
+    const val MSG_ANOMALY_LOG_FMT = "本轮模型返回结构异常：%s"
+
+    const val MODELEDIT_ANTHROPIC_NO_TOOL = "该协议暂不支持工具调用，本轮只做纯对话"
+
+    const val MODELEDIT_ANTHROPIC_TOOL_OFF = "选择该协议后，绑定此模型的工具调用不会执行，需要工具请改用 OpenAI 兼容协议。"
+
+    const val SET_SECRET_STORE_KIND_BOT = "机器人 AppSecret"
+
+    const val SET_SECRET_STORE_KIND_MODEL = "模型 API Key"
+
+    const val SET_SECRET_STORE_KIND_POOL = "模型池 API Key"
+
+    const val SET_SECRET_STORE_KIND_OTHER = "密钥"
+
+    const val SET_SECRET_STORE_PUT_REASON_NO_STORE = "加密存储不可用"
+
+    const val SET_SECRET_STORE_PUT_REASON_COMMIT = "写入未确认"
+
+    const val SET_SECRET_STORE_SAVE_BLOCKED = "敏感字段未能写入加密存储，本次配置保存已取消，原有密钥保持不变"
+
+    const val SET_SECRET_STORE_WARN_PLAINTEXT_TITLE = "密钥以明文存储"
+
+    const val SET_SECRET_STORE_WARN_PLAINTEXT_BODY = "当前密钥以明文写入应用私有目录，设备被 root、文件被直接读取或经其他途径导出时可获取全部密钥。" +
+        "系统自动备份已排除该文件，该风险不随备份规则消除；建议在对应机器人或模型页面重新绑定密钥，待系统 Keystore 恢复后重新保存即可转为加密存储。"
+
+    const val SET_SECRET_STORE_WARN_PUT_TITLE = "密钥写入失败"
+
+    const val SET_SECRET_STORE_WARN_PUT_BODY_FMT = "%s 未能写入加密存储（原因：%s），本次保存已拒绝，密钥未被替换；请在系统 Keystore 可用后重新提交。"
+
+    const val TERM_LEAVE_ACTION = "终止并离开"
+
+    const val TERM_LEAVE_CONSEQUENCE = "离开本页会终止当前终端会话：会话内正在运行的命令将立即中断，本次会话已产生的输出不再保留，返回后无法继续查看或恢复。"
+
+    const val TERM_LEAVE_FACT_LINES_FMT = "本页已输出 %d 行，离开后清空"
+
+    const val TERM_LEAVE_FACT_PROCESS = "会话内由该终端启动的进程会被一并终止"
+
+    const val OPENID_COPIED = "已复制完整 OpenID"
+
+    const val MODELEDIT_ADVANCED_TITLE = "高级配置"
+
+    const val MODELEDIT_ADVANCED_STATE_COLLAPSED = "高级配置已收起"
+
+    const val MODELEDIT_ADVANCED_STATE_EXPANDED = "高级配置已展开"
+
+    const val MODELEDIT_ADVANCED_ACTION_EXPAND = "展开"
+
+    const val MODELEDIT_ADVANCED_ACTION_COLLAPSE = "收起"
+
+    const val MODELEDIT_ADVANCED_HINT = "协议类型、超时、maxTokens 与 API 池仅在需要时调整；日常使用保持默认即可。"
+
+    const val LOG_CLEAR_VIEW = "清空当前视图"
+    const val LOG_CLEAR_SCOPE_HINT = "「清空当前视图」仅移除内存中的当前记录，磁盘存档不受影响"
+    const val LOG_CLEAR_DISK = "清空磁盘存档"
+    const val LOG_CLEAR_DISK_DESC = "磁盘日志存档文件将被全部删除，删除后无法恢复；内存中已加载的记录不受影响。"
+    const val LOG_CLEAR_DISK_FACT_KEEP_MEMORY = "仅删除磁盘存档文件，内存中已加载的记录保留，可继续查看"
+    const val LOG_CLEAR_DISK_FACT_KEEP_CONFIG = "机器人配置与聊天记忆不受影响"
+
+    const val SET_SECTION_GLOBAL_RUN = "全局运行"
+
+    const val SET_SECTION_AI_SEARCH = "AI 与搜索"
+
+    const val SET_SECTION_TOOLS_SECURITY = "工具与安全"
+
+    const val SET_SECTION_TERMINAL = "终端"
+
+    const val SET_SECTION_DATA_BACKUP = "数据备份"
+
+    const val SET_SECTION_ABOUT = "关于"
+
+    const val SET_ABOUT_VERSION_TITLE = "版本"
+
+    const val GROUP_SEARCH_CONFIGURED_PLACEHOLDER = "搜索已配置群的 openid"
+
+    const val GROUP_SEARCH_DISCOVERED_PLACEHOLDER = "搜索群 openid 或短 ID"
+
+    const val GROUP_SEARCH_NO_MATCH = "没有匹配的记录，清除搜索词可查看全部。"
+
+    const val GROUP_SORT_LABEL = "排序方式"
+
+    const val GROUP_SORT_RECENT_ACTIVE = "最近活跃"
+
+    const val GROUP_SORT_RECENT_JOINED = "最近加入"
+
+    const val GROUP_SORT_MESSAGE_COUNT = "消息数"
+
+    const val FRIEND_SEARCH_PLACEHOLDER = "搜索昵称或 openid"
+
+    const val FRIEND_SEARCH_NO_MATCH = "没有匹配的联系人，清除搜索词可查看全部。"
+
+    const val FRIEND_SORT_LABEL = "排序方式"
+
+    const val FRIEND_SORT_RECENT_ACTIVE = "最近活跃"
+
+    const val FRIEND_SORT_NICKNAME = "昵称"
+
+
+    const val TEST_LIST_REFRESH = "刷新列表"
+    const val TEST_LIST_REFRESHING = "正在刷新"
+    const val TEST_LIST_RETRY = "重试"
+    const val TEST_LIST_LOAD_FAILED_FMT = "模型与人设列表加载失败：%s"
+
+    const val DASH_AGG_STARTING = "正在启动"
+    const val DASH_AGG_PARTIAL = "部分在线"
+    const val DASH_AGG_NO_BOT = "服务已启动"
+    const val DASH_AGG_STARTING_HINT = "服务进程已就绪，正在等待 QQ 网关连接"
+    const val DASH_AGG_ERROR_FMT = "%d 个连接异常，%d/%d 在线"
+    const val DASH_METRIC_UPTIME_NONE = "连接尚未建立"
+    const val DASH_METRIC_RECONNECT_TOTAL = "累计重连"
+    const val DASH_ACTION_STARTING = "正在启动…"
+    const val DASH_ACTION_STOPPING = "正在停止…"
+    const val DASH_ACTION_START_TIMEOUT = "启动超时：15 秒内未收到服务启动回执，请查看日志后重试"
+    const val DASH_ACTION_STOP_TIMEOUT = "停止超时：15 秒内未收到服务停止回执，请查看日志后重试"
+    const val DASH_ACTION_VIEW_LOG = "查看日志"
+    const val DASH_ACTION_RETRY = "重试"
+    const val DASH_STOP_FACT_LOADED_FMT = "将停止 %d 个机器人"
+    const val DASH_STOP_FACT_ONLINE_FMT = "其中在线 %d 个"
+
+    const val BOT_READ_FAILED = "读取机器人列表失败"
+
+    const val LIST_DELETE_FAILED = "删除失败"
+
+
+    const val DASH_HERO_STARTING = "正在启动，等待连接"
+
+    const val DASH_HERO_ERROR_FMT = "%d 个机器人异常，共 %d 个"
+
+    const val DASH_UPTIME_NONE = "连接尚未建立"
+
+    const val DASH_ACTION_TIMEOUT = "服务状态未在 15 秒内更新，请查看日志后重试"
+
+    const val DASH_ACTION_DISMISS = "忽略"
+
 }

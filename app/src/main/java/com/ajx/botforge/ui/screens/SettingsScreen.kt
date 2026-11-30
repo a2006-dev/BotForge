@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -37,8 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.ajx.botforge.BuildConfig
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.ConfigBundle
 import com.ajx.botforge.data.ConfigLoadError
@@ -50,6 +48,7 @@ import com.ajx.botforge.ui.components.RiskConfirmSpec
 import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.components.ToggleRow
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
@@ -105,6 +104,7 @@ fun SettingsScreen(
     var bundleResult by remember { mutableStateOf<ConfigBundle.Result?>(null) }
     var bundleFileName by remember { mutableStateOf("") }
     var secretMode by remember { mutableStateOf(SecretStore.storageMode()) }
+    var secretPutFailure by remember { mutableStateOf<SecretStore.PutFailure?>(null) }
     var configError by remember { mutableStateOf<ConfigLoadError?>(null) }
     var showConfigError by remember { mutableStateOf(false) }
     var configErrorCount by remember { mutableIntStateOf(0) }
@@ -128,6 +128,7 @@ fun SettingsScreen(
         wsIsolation = Config.workspaceIsolation
         storageIsolation = Config.storageIsolation
         secretMode = SecretStore.storageMode()
+        secretPutFailure = SecretStore.lastPutFailure()
     }
 
     fun doExport() {
@@ -203,63 +204,102 @@ fun SettingsScreen(
                 .padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            SectionHeader(Txt.SET_SECTION_APPEARANCE)
             SettingGroup {
-                ThemeRow(current = themeMode) { UiPrefs.setThemeMode(it) }
+                ActionRow(
+                    title = Txt.CONFIG_ERROR_TITLE,
+                    desc = pendingDesc,
+                    action = Txt.CONFIG_ERROR_ACTION,
+                    onClick = {
+                        configError = Config.pendingLoadErrors().firstOrNull()
+                        showConfigError = true
+                    }
+                )
             }
 
-            SectionHeader(Txt.SET_SECTION_RUNTIME)
+            SectionHeader(Txt.SET_SECTION_GLOBAL_RUN)
             SettingGroup {
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_BOOT_TITLE,
-                    desc = Txt.SET_BOOT_DESC,
-                    checked = autoStart
-                ) { v ->
-                    autoStart = v
-                    Config.autoStart = v
-                }
+                    subtitle = Txt.SET_BOOT_DESC,
+                    checked = autoStart,
+                    onCheckedChange = { v ->
+                        autoStart = v
+                        Config.autoStart = v
+                    }
+                )
                 SettingDivider()
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_KEEPALIVE_TITLE,
-                    desc = Txt.SET_KEEPALIVE_DESC,
-                    checked = keepAlive
-                ) { v ->
-                    keepAlive = v
-                    Config.keepAlive = v
-                }
+                    subtitle = Txt.SET_KEEPALIVE_DESC,
+                    checked = keepAlive,
+                    onCheckedChange = { v ->
+                        keepAlive = v
+                        Config.keepAlive = v
+                    }
+                )
                 SettingDivider()
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_AUTORESTART_TITLE,
-                    desc = if (autoRestart)
+                    subtitle = if (autoRestart)
                         Txt.SET_AUTORESTART_DESC_ON
                     else
                         Txt.SET_AUTORESTART_DESC_OFF,
-                    checked = autoRestart
-                ) { v ->
-                    autoRestart = v
-                    Config.autoRestart = v
-                    if (v) {
-                        Config.userStopped = false
+                    checked = autoRestart,
+                    onCheckedChange = { v ->
+                        autoRestart = v
+                        Config.autoRestart = v
+                        if (v) {
+                            Config.userStopped = false
+                        }
                     }
-                }
+                )
                 SettingDivider()
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_LOG_TITLE,
-                    desc = Txt.SET_LOG_DESC,
-                    checked = logEnabled
-                ) { v ->
-                    logEnabled = v
-                    Config.logEnabled = v
-                }
+                    subtitle = Txt.SET_LOG_DESC,
+                    checked = logEnabled,
+                    onCheckedChange = { v ->
+                        logEnabled = v
+                        Config.logEnabled = v
+                    }
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.SET_BATTERY_TITLE,
+                    desc = Txt.SET_BATTERY_DESC,
+                    action = Txt.SET_ACTION_GOTO_SETTINGS,
+                    onClick = onRequestBattery
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.SET_OVERLAY_TITLE,
+                    desc = Txt.SET_OVERLAY_DESC,
+                    action = Txt.SET_ACTION_GRANT,
+                    onClick = onRequestOverlay
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.SET_SHIZUKU,
+                    desc = Txt.SET_SHIZUKU_DESC,
+                    action = Txt.TOOL_RUN,
+                    onClick = onApplyShizuku
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.SET_RELOAD_TITLE,
+                    desc = Txt.SET_RELOAD_DESC,
+                    action = Txt.SET_ACTION_RELOAD,
+                    onClick = onReloadBots
+                )
             }
 
-            SectionHeader(Txt.SET_SECTION_CAPABILITY)
+            SectionHeader(Txt.SET_SECTION_AI_SEARCH)
             SettingGroup {
                 ActionRow(
-                    title = Txt.EXT_TITLE,
-                    desc = Txt.EXT_ENTRY_DESC,
-                    action = Txt.EXT_ENTRY_ACTION,
-                    onClick = onOpenExtensions
+                    title = Txt.LINK_MODEL,
+                    desc = Txt.LINK_MODEL_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenModels
                 )
                 SettingDivider()
                 ActionRow(
@@ -269,35 +309,15 @@ fun SettingsScreen(
                     onClick = onOpenPersonas
                 )
                 SettingDivider()
-                ActionRow(
-                    title = Txt.LINK_MODEL,
-                    desc = Txt.LINK_MODEL_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenModels
-                )
-                SettingDivider()
-                ActionRow(
-                    title = Txt.LINK_TOOLS,
-                    desc = Txt.LINK_TOOLS_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenTools
-                )
-                SettingDivider()
-                ActionRow(
-                    title = Txt.LINK_PERMISSIONS,
-                    desc = Txt.LINK_PERMISSIONS_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenPermissions
-                )
-                SettingDivider()
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_SEARCH_TITLE,
-                    desc = Txt.SET_SEARCH_DESC,
-                    checked = searchEnabled
-                ) { v ->
-                    searchEnabled = v
-                    Config.searchEnabled = v
-                }
+                    subtitle = Txt.SET_SEARCH_DESC,
+                    checked = searchEnabled,
+                    onCheckedChange = { v ->
+                        searchEnabled = v
+                        Config.searchEnabled = v
+                    }
+                )
                 SettingDivider()
                 Row(
                     modifier = Modifier
@@ -332,14 +352,15 @@ fun SettingsScreen(
                     )
                 }
                 SettingDivider()
-                SwitchRow(
+                ToggleRow(
                     title = Txt.SET_AGENT_TITLE,
-                    desc = Txt.SET_AGENT_DESC,
-                    checked = agentEnabled
-                ) { v ->
-                    agentEnabled = v
-                    Config.agentEnabled = v
-                }
+                    subtitle = Txt.SET_AGENT_DESC,
+                    checked = agentEnabled,
+                    onCheckedChange = { v ->
+                        agentEnabled = v
+                        Config.agentEnabled = v
+                    }
+                )
                 if (agentEnabled) {
                     Row(
                         modifier = Modifier
@@ -407,67 +428,6 @@ fun SettingsScreen(
                     }
                 }
                 SettingDivider()
-                SwitchRow(
-                    title = Txt.SET_WS_TITLE,
-                    desc = String.format(Txt.SET_WS_DESC_FMT, Config.workspaceRoot),
-                    checked = wsIsolation
-                ) { v ->
-                    wsIsolation = v
-                    Config.workspaceIsolation = v
-                }
-                SettingDivider()
-                SwitchRow(
-                    title = Txt.SET_STORAGE_TITLE,
-                    desc = Txt.SET_STORAGE_DESC,
-                    checked = storageIsolation
-                ) { v ->
-                    storageRiskSpec = if (v) {
-                        RiskConfirmSpec(
-                            level = RiskLevel.L4,
-                            action = "开启容器存储隔离",
-                            consequence = "开启后容器里将看不到 /storage/emulated/0，" +
-                                "所有把宿主路径写死在脚本里的读写都会立刻报 No such file；" +
-                                "依赖共享存储取放文件的脚本在隔离下无法工作。",
-                            confirmWord = "容器存储隔离",
-                            facts = listOf(
-                                "模式将从「共享存储（可读写）」切换为「仅应用私有工作区」",
-                                "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
-                            )
-                        )
-                    } else {
-                        RiskConfirmSpec(
-                            level = RiskLevel.L4,
-                            action = "关闭容器存储隔离",
-                            consequence = "关闭后整个共享存储会以读写方式重新挂回容器，" +
-                                "容器里任何脚本都能改动 /storage/emulated/0 下的文件，" +
-                                "包括照片、下载与其它应用的目录。",
-                            confirmWord = "容器存储隔离",
-                            facts = listOf(
-                                "模式将从「仅应用私有工作区」切换为「共享存储（可读写）」",
-                                "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
-                            )
-                        )
-                    }
-                }
-                SettingDivider()
-                ActionRow(
-                    title = Txt.SET_EXPORT_TITLE,
-                    desc = Txt.SET_EXPORT_DESC,
-                    action = Txt.SET_ACTION_EXPORT,
-                    onClick = exportClick
-                )
-                SettingDivider()
-                ActionRow(
-                    title = Txt.SET_IMPORT_TITLE,
-                    desc = Txt.SET_IMPORT_DESC,
-                    action = Txt.SET_ACTION_IMPORT,
-                    onClick = importClick
-                )
-                SettingDivider()
-                if (bundleResult != null) {
-                    BundleResultRow(result = bundleResult!!, fileName = bundleFileName)
-                    SettingDivider()
-                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -490,6 +450,37 @@ fun SettingsScreen(
                     }
                     SmallButton(text = Txt.SET_ACTION_TESTCHAT, onClick = onOpenTestChat)
                 }
+                SettingDivider()
+                ActionRow(
+                    title = Txt.TITLE_MEMORY,
+                    desc = Txt.SET_MEMORY_ENTRY_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenMemory
+                )
+            }
+
+            SectionHeader(Txt.SET_SECTION_TOOLS_SECURITY)
+            SettingGroup {
+                ActionRow(
+                    title = Txt.LINK_TOOLS,
+                    desc = Txt.LINK_TOOLS_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenTools
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.LINK_PERMISSIONS,
+                    desc = Txt.LINK_PERMISSIONS_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenPermissions
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.EXT_TITLE,
+                    desc = Txt.EXT_ENTRY_DESC,
+                    action = Txt.EXT_ENTRY_ACTION,
+                    onClick = onOpenExtensions
+                )
                 SettingDivider()
                 Row(
                     modifier = Modifier
@@ -514,78 +505,16 @@ fun SettingsScreen(
                     SmallButton(text = Txt.CAP_ENTRY_ACTION, onClick = onOpenCapabilities)
                 }
                 SettingDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = Txt.SET_TERM_TITLE,
-                            color = c.textHigh,
-                            fontSize = FontSize.body,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = when {
-                                termMode == 1 -> Txt.SET_TERM_MODE_INTERNAL
-                                termChosen -> Txt.SET_TERM_MODE_SKIPPED
-                                else -> Txt.SET_TERM_MODE_UNSET
-                            },
-                            color = if (termMode == 1) c.textLow else c.warning,
-                            fontSize = FontSize.caption
-                        )
+                ToggleRow(
+                    title = Txt.SET_WS_TITLE,
+                    subtitle = String.format(Txt.SET_WS_DESC_FMT, Config.workspaceRoot),
+                    checked = wsIsolation,
+                    onCheckedChange = { v ->
+                        wsIsolation = v
+                        Config.workspaceIsolation = v
                     }
-                    SmallButton(
-                        text = if (termMode == 1) Txt.SET_ACTION_REINSTALL else Txt.SET_ACTION_CONFIG,
-                        onClick = {
-                            termMode = 0
-                            termChosen = false
-                            Config.termMode = 0
-                            Config.termChosen = false
-                            onOpenTerminal()
-                        }
-                    )
-                }
-            }
-
-            SectionHeader(Txt.SET_SECTION_MEMORY)
-            SettingGroup {
-                ActionRow(
-                    title = Txt.TITLE_MEMORY,
-                    desc = Txt.SET_MEMORY_ENTRY_DESC,
-                    action = Txt.SET_ACTION_MANAGE,
-                    onClick = onOpenMemory
-                )
-            }
-
-            SectionHeader(Txt.SET_SECTION_KEEPALIVE)
-            SettingGroup {
-                ActionRow(
-                    title = Txt.SET_BATTERY_TITLE,
-                    desc = Txt.SET_BATTERY_DESC,
-                    action = Txt.SET_ACTION_GOTO_SETTINGS,
-                    onClick = onRequestBattery
                 )
                 SettingDivider()
-                ActionRow(
-                    title = Txt.SET_OVERLAY_TITLE,
-                    desc = Txt.SET_OVERLAY_DESC,
-                    action = Txt.SET_ACTION_GRANT,
-                    onClick = onRequestOverlay
-                )
-                SettingDivider()
-                ActionRow(
-                    title = Txt.SET_SHIZUKU,
-                    desc = Txt.SET_SHIZUKU_DESC,
-                    action = Txt.TOOL_RUN,
-                    onClick = onApplyShizuku
-                )
-            }
-
-            SectionHeader(Txt.SET_SECTION_SECURITY)
-            SettingGroup {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -620,6 +549,19 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Medium
                     )
                 }
+                if (secretMode != SecretStore.StorageMode.KEYSTORE) {
+                    SecretWarning(
+                        title = Txt.SET_SECRET_STORE_WARN_PLAINTEXT_TITLE,
+                        body = Txt.SET_SECRET_STORE_WARN_PLAINTEXT_BODY
+                    )
+                }
+                val putFailure = secretPutFailure
+                if (putFailure != null) {
+                    SecretWarning(
+                        title = Txt.SET_SECRET_STORE_WARN_PUT_TITLE,
+                        body = Txt.SET_SECRET_STORE_WARN_PUT_BODY_FMT.format(putFailure.label, putFailure.reason)
+                    )
+                }
                 SettingDivider()
                 ActionRow(
                     title = Txt.TITLE_AUDIT,
@@ -629,24 +571,131 @@ fun SettingsScreen(
                 )
             }
 
-            SectionHeader(Txt.SET_SECTION_MAINTENANCE)
+            SectionHeader(Txt.SET_SECTION_TERMINAL)
+            SettingGroup {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = Txt.SET_TERM_TITLE,
+                            color = c.textHigh,
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = when {
+                                termMode == 1 -> Txt.SET_TERM_MODE_INTERNAL
+                                termChosen -> Txt.SET_TERM_MODE_SKIPPED
+                                else -> Txt.SET_TERM_MODE_UNSET
+                            },
+                            color = if (termMode == 1) c.textLow else c.warning,
+                            fontSize = FontSize.caption
+                        )
+                    }
+                    SmallButton(
+                        text = if (termMode == 1) Txt.SET_ACTION_REINSTALL else Txt.SET_ACTION_CONFIG,
+                        onClick = {
+                            termMode = 0
+                            termChosen = false
+                            Config.termMode = 0
+                            Config.termChosen = false
+                            onOpenTerminal()
+                        }
+                    )
+                }
+                SettingDivider()
+                ToggleRow(
+                    title = Txt.SET_STORAGE_TITLE,
+                    subtitle = Txt.SET_STORAGE_DESC,
+                    checked = storageIsolation,
+                    onCheckedChange = { v ->
+                        storageRiskSpec = if (v) {
+                            RiskConfirmSpec(
+                                level = RiskLevel.L4,
+                                action = "开启容器存储隔离",
+                                consequence = "开启后容器里将看不到 /storage/emulated/0，" +
+                                    "所有把宿主路径写死在脚本里的读写都会立刻报 No such file；" +
+                                    "依赖共享存储取放文件的脚本在隔离下无法工作。",
+                                confirmWord = "容器存储隔离",
+                                facts = listOf(
+                                    "模式将从「共享存储（可读写）」切换为「仅应用私有工作区」",
+                                    "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
+                                )
+                            )
+                        } else {
+                            RiskConfirmSpec(
+                                level = RiskLevel.L4,
+                                action = "关闭容器存储隔离",
+                                consequence = "关闭后整个共享存储会以读写方式重新挂回容器，" +
+                                    "容器里任何脚本都能改动 /storage/emulated/0 下的文件，" +
+                                    "包括照片、下载与其它应用的目录。",
+                                confirmWord = "容器存储隔离",
+                                facts = listOf(
+                                    "模式将从「仅应用私有工作区」切换为「共享存储（可读写）」",
+                                    "改完需重启终端会话才生效：挂载参数在会话启动时固定，旧会话仍按老模式运行"
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+
+            SectionHeader(Txt.SET_SECTION_DATA_BACKUP)
             SettingGroup {
                 ActionRow(
-                    title = Txt.CONFIG_ERROR_TITLE,
-                    desc = pendingDesc,
-                    action = Txt.CONFIG_ERROR_ACTION,
-                    onClick = {
-                        configError = Config.pendingLoadErrors().firstOrNull()
-                        showConfigError = true
-                    }
+                    title = Txt.SET_EXPORT_TITLE,
+                    desc = Txt.SET_EXPORT_DESC,
+                    action = Txt.SET_ACTION_EXPORT,
+                    onClick = exportClick
                 )
                 SettingDivider()
                 ActionRow(
-                    title = Txt.SET_RELOAD_TITLE,
-                    desc = Txt.SET_RELOAD_DESC,
-                    action = Txt.SET_ACTION_RELOAD,
-                    onClick = onReloadBots
+                    title = Txt.SET_IMPORT_TITLE,
+                    desc = Txt.SET_IMPORT_DESC,
+                    action = Txt.SET_ACTION_IMPORT,
+                    onClick = importClick
                 )
+                SettingDivider()
+                if (bundleResult != null) {
+                    BundleResultRow(result = bundleResult!!, fileName = bundleFileName)
+                }
+            }
+
+            SectionHeader(Txt.SET_SECTION_APPEARANCE)
+            SettingGroup {
+                ThemeRow(current = themeMode) { UiPrefs.setThemeMode(it) }
+            }
+
+            SectionHeader(Txt.SET_SECTION_ABOUT)
+            SettingGroup {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = Txt.SET_ABOUT_VERSION_TITLE,
+                            color = c.textHigh,
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = String.format(
+                                Txt.ABOUT_VERSION_FMT,
+                                BuildConfig.VERSION_NAME,
+                                BuildConfig.VERSION_CODE
+                            ),
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(Spacing.xl))
@@ -800,59 +849,26 @@ private fun SettingDivider() {
 }
 
 @Composable
-private fun SwitchRow(
-    title: String,
-    desc: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit
-) {
+private fun SecretWarning(title: String, body: String) {
     val c = botColors
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
-            .padding(horizontal = Spacing.md, vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+            .background(c.dangerGhost, RoundedCornerShape(Radius.md))
+            .padding(Spacing.md)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = c.textHigh,
-                fontSize = FontSize.body,
-                fontWeight = FontWeight.Medium
-            )
-            Text(text = desc, color = c.textLow, fontSize = FontSize.caption)
-        }
-        Spacer(Modifier.width(Spacing.md))
-        TrackSwitch(checked = checked)
-    }
-}
-
-@Composable
-private fun TrackSwitch(checked: Boolean) {
-    val c = botColors
-    Box(
-        modifier = Modifier
-            .size(width = 44.dp, height = 26.dp)
-            .background(
-                if (checked) c.brand else c.bg4,
-                RoundedCornerShape(Radius.full)
-            )
-            .border(
-                Sizes.hairline,
-                if (checked) c.brand else c.lineStrong,
-                RoundedCornerShape(Radius.full)
-            ),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 3.dp)
-                .size(20.dp)
-                .background(
-                    if (checked) c.textInverse else c.textMid,
-                    CircleShape
-                )
+        Text(
+            text = title,
+            color = c.danger,
+            fontSize = FontSize.small,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            text = body,
+            color = c.textMid,
+            fontSize = FontSize.caption
         )
     }
 }

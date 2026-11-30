@@ -17,6 +17,10 @@ object AgentLoop {
         NO_TOOLS_CONFIGURED
     }
 
+    private val anomalySlot = ThreadLocal<String?>()
+
+    fun anomalyReason(): String? = anomalySlot.get()
+
     data class ToolCallResult(
         val toolName: String,
         val success: Boolean,
@@ -136,6 +140,7 @@ object AgentLoop {
         onToolCall: ((String, JSONObject) -> Unit)?,
         auditCtx: AuditContext
     ): RunResult? {
+        anomalySlot.set(null)
         if (model.type == "anthropic" || tools.isEmpty()) {
             val skip = if (model.type == "anthropic") {
                 ToolSkip.PROTOCOL_UNSUPPORTED
@@ -206,14 +211,23 @@ object AgentLoop {
 
             msgs.put(msg)
             for (i in 0 until calls.length()) {
-                val c = calls.getJSONObject(i)
-                val id = c.optString("id")
-                val fn = c.optJSONObject("function")
-                val name = fn?.optString("name") ?: ""
-                val rawArgs = fn?.optString("arguments") ?: ""
+                val c = calls.optJSONObject(i)
+                val id = c?.optString("id").orEmpty().ifEmpty { "call_" + i }
+                val fn = c?.optJSONObject("function")
+                val name = fn?.optString("name").orEmpty().trim()
+                val rawArgs = fn?.optString("arguments").orEmpty()
+                val argProblem = when {
+                    fn == null -> Txt.AGENT_TOOLCALL_NO_FUNCTION
+                    name.isEmpty() -> Txt.AGENT_TOOLCALL_NO_NAME
+                    ArgsValidator.parseArgs(rawArgs) == null -> Txt.AGENT_TOOLCALL_BAD_ARGS
+                    else -> null
+                }
                 val tool = toolMap[name]
                 val startedAt = System.currentTimeMillis()
-                val result: ToolResult = if (tool == null) {
+                val result: ToolResult = if (argProblem != null) {
+                    Logger.w("Agent", "工具调用项结构异常：" + argProblem + "（" + name + "）")
+                    ToolResult.fail(argProblem)
+                } else if (tool == null) {
                     val rejected = ToolExecutor.reject(
                         auditCtx, name, ArgsValidator.parseArgs(rawArgs) ?: JSONObject()
                     )
@@ -233,7 +247,7 @@ object AgentLoop {
                 }
                 toolCalls.add(
                     ToolCallResult(
-                        toolName = name,
+                        toolName = name.ifEmpty { Txt.AGENT_TOOLCALL_UNNAMED },
                         success = result.success,
                         error = result.error,
                         exitCode = result.exitCode,
@@ -285,6 +299,13 @@ object AgentLoop {
         return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
     }
 
+    private fun anomaly(fmt: String, detail: String): JSONObject? {
+        val reason = String.format(fmt, detail)
+        anomalySlot.set(reason)
+        Logger.w("Agent", reason)
+        return null
+    }
+
     private fun callOnce(
         model: Config.Model,
         msgs: JSONArray,
@@ -325,21 +346,17 @@ object AgentLoop {
             val obj = JSONObject(text)
             val choices = obj.optJSONArray("choices")
             if (choices == null) {
-                Logger.w("Agent", "响应缺少 choices 数组，不计为工具调用：${text.take(200)}")
-                return null
+                return anomaly(Txt.AGENT_ANOMALY_NO_CHOICES_FMT, text.take(200))
             }
             if (choices.length() == 0) {
-                Logger.w("Agent", "响应 choices 为空，不计为工具调用：${text.take(200)}")
-                return null
+                return anomaly(Txt.AGENT_ANOMALY_EMPTY_CHOICES_FMT, text.take(200))
             }
             val message = choices.optJSONObject(0)?.optJSONObject("message")
             if (message == null) {
-                Logger.w("Agent", "响应缺少 message 对象，不计为工具调用：${text.take(200)}")
-                return null
+                return anomaly(Txt.AGENT_ANOMALY_NO_MESSAGE_FMT, text.take(200))
             }
             if (message.has("tool_calls") && message.optJSONArray("tool_calls") == null) {
-                Logger.w("Agent", "响应 tool_calls 结构异常，无法解析：${message.opt("tool_calls")}")
-                return null
+                return anomaly(Txt.AGENT_ANOMALY_TOOLCALLS_FMT, message.opt("tool_calls")?.toString() ?: "null")
             }
             message
         } catch (e: Exception) {

@@ -2,8 +2,10 @@ package com.ajx.botforge.ui.data
 
 import android.content.Context
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.DiskLog
 import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.data.SecretStore
 import com.ajx.botforge.qq.BotManager
 import com.ajx.botforge.service.BotService
 import com.ajx.botforge.ui.text.Txt
@@ -36,6 +38,9 @@ class BotForgeRepository {
             list.removeAll { it.id == id }
             Config.saveBots(list)
         }
+        val key = SecretStore.botKey(id)
+        SecretStore.remove(key)
+        Logger.i("Secret", "已清理密钥槽位: " + key)
     }
 
     suspend fun setBotEnabled(id: String, enabled: Boolean): Unit =
@@ -107,11 +112,17 @@ class BotForgeRepository {
     }
 
     suspend fun deleteModel(id: String): Unit = withContext(Dispatchers.IO) {
+        val poolEntryIds = mutableListOf<String>()
         Config.withWriteLock {
             val list = Config.readModels()
+            list.firstOrNull { it.id == id }?.let { m -> poolEntryIds.addAll(m.pool.map { it.id }) }
             list.removeAll { it.id == id }
             Config.saveModels(list)
         }
+        val key = SecretStore.modelKey(id)
+        SecretStore.remove(key)
+        poolEntryIds.forEach { eid -> SecretStore.remove(SecretStore.poolKey(id, eid)) }
+        Logger.i("Secret", "已清理模型密钥槽位: " + key + " 及 " + poolEntryIds.size + " 个池条目")
     }
 
     suspend fun modelRefCount(modelId: String): Int = withContext(Dispatchers.IO) {
@@ -129,6 +140,10 @@ class BotForgeRepository {
 
     suspend fun clearLogs(): Unit = withContext(Dispatchers.IO) {
         Logger.clear()
+    }
+
+    suspend fun clearDiskLogs(): Unit = withContext(Dispatchers.IO) {
+        DiskLog.clearAll()
     }
 
 

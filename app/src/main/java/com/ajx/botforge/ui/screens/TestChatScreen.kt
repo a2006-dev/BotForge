@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,12 +53,15 @@ import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
 import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.data.BotForgeRepository
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -228,14 +233,18 @@ private fun buildSystemPrompt(persona: Config.Persona?, useTools: Boolean): Stri
 fun TestChatScreen(onBack: () -> Unit) {
     val c = botColors
     val scope = rememberCoroutineScope()
+    val repo = remember { BotForgeRepository() }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     remember { BuiltinTools.ensureRegistered(); 0 }
 
-    val personas = remember { runCatching { Config.readPersonas() }.getOrElse { emptyList() } }
-    val models = remember { runCatching { Config.readModels() }.getOrElse { emptyList() } }
+    var personas by remember { mutableStateOf<List<Config.Persona>>(emptyList()) }
+    var models by remember { mutableStateOf<List<Config.Model>>(emptyList()) }
+    var listError by remember { mutableStateOf<String?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
 
     var personaId by remember { mutableStateOf("") }
-    var modelId by remember { mutableStateOf(models.firstOrNull()?.id.orEmpty()) }
+    var modelId by remember { mutableStateOf("") }
     var toolsArmed by remember { mutableStateOf(false) }
     var armPending by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -247,6 +256,42 @@ fun TestChatScreen(onBack: () -> Unit) {
 
     val history = remember { mutableStateListOf<AiEngine.Msg>() }
     val listState = rememberLazyListState()
+
+    suspend fun reloadLists() {
+        refreshing = true
+        try {
+            val fresh = withContext(Dispatchers.IO) {
+                repo.models() to repo.personas()
+            }
+            models = fresh.first
+            personas = fresh.second
+            listError = null
+            if (models.none { it.id == modelId }) {
+                modelId = models.firstOrNull()?.id.orEmpty()
+            }
+            if (personaId.isNotEmpty() && personas.none { it.id == personaId }) {
+                personaId = ""
+            }
+        } catch (e: Exception) {
+            listError = e.message ?: Txt.READ_FAILED
+        } finally {
+            refreshing = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        reloadLists()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { reloadLists() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(turns.size) {
         if (turns.isNotEmpty()) listState.animateScrollToItem(turns.size - 1)
@@ -378,6 +423,27 @@ fun TestChatScreen(onBack: () -> Unit) {
             }
         )
 
+        if (listError != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = String.format(Locale.US, Txt.TEST_LIST_LOAD_FAILED_FMT, listError.orEmpty()),
+                    color = c.danger,
+                    fontSize = FontSize.caption,
+                    modifier = Modifier.weight(1f)
+                )
+                SmallButton(
+                    text = Txt.TEST_LIST_RETRY,
+                    enabled = !refreshing,
+                    onClick = { scope.launch { reloadLists() } }
+                )
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,12 +453,23 @@ fun TestChatScreen(onBack: () -> Unit) {
         ) {
             SmallButton(
                 text = selectedPersona?.name ?: Txt.TEST_PERSONA_NONE,
-                onClick = { showPersonaPick = true }
+                onClick = {
+                    scope.launch { reloadLists() }
+                    showPersonaPick = true
+                }
             )
             SmallButton(
                 text = selectedModel?.name ?: Txt.TEST_MODEL_PICK_REQUIRED,
                 primary = selectedModel == null,
-                onClick = { showModelPick = true }
+                onClick = {
+                    scope.launch { reloadLists() }
+                    showModelPick = true
+                }
+            )
+            SmallButton(
+                text = if (refreshing) Txt.TEST_LIST_REFRESHING else Txt.TEST_LIST_REFRESH,
+                enabled = !refreshing,
+                onClick = { scope.launch { reloadLists() } }
             )
             Spacer(Modifier.width(Spacing.xs))
             SmallButton(
@@ -693,7 +770,7 @@ private fun AiBubble(turn: ChatTurn) {
             }
 
             if (expanded) {
-                turn.traces.forEach { trace ->
+                for (trace in turn.traces) {
                     ToolTraceCard(trace)
                     Spacer(Modifier.height(Spacing.sm))
                 }

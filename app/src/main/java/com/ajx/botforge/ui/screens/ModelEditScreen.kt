@@ -15,10 +15,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,6 +99,8 @@ fun ModelEditScreen(
     var showPicker by remember { mutableStateOf(false) }
 
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
+
+    var advancedExpanded by remember { mutableStateOf(false) }
 
     val isNew = modelId.isEmpty()
 
@@ -313,39 +322,6 @@ fun ModelEditScreen(
             }
 
             Spacer(Modifier.height(Spacing.lg))
-            SectionHeader(Txt.MODELEDIT_SECTION_PROTOCOL)
-            Spacer(Modifier.height(Spacing.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                for ((value, label) in MODEL_TYPES) {
-                    TypeChip(
-                        label = label,
-                        selected = type == value,
-                        modifier = Modifier.weight(1f),
-                        onClick = { type = value }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.lg))
-            SectionHeader(Txt.MODELEDIT_SECTION_PARAMS)
-            Spacer(Modifier.height(Spacing.sm))
-            FormField(
-                label = Txt.MODELEDIT_TIMEOUT_LABEL,
-                value = timeout,
-                onValueChange = { timeout = it.filter { c -> c.isDigit() } },
-                placeholder = "120",
-                keyboardType = KeyboardType.Number
-            )
-            Spacer(Modifier.height(Spacing.md))
-            FormField(
-                label = "maxTokens",
-                value = maxTokens,
-                onValueChange = { maxTokens = it.filter { c -> c.isDigit() } },
-                placeholder = "400",
-                keyboardType = KeyboardType.Number
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
             SectionHeader(Txt.MODELEDIT_SECTION_TEST)
             Spacer(Modifier.height(Spacing.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -363,110 +339,165 @@ fun ModelEditScreen(
                 }
             }
 
-            Spacer(Modifier.height(Spacing.lg))
-            SectionHeader(Txt.MP_SECTION_POOL)
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = Txt.MP_POOL_HINT,
-                color = c.textLow,
-                fontSize = FontSize.caption
+            AdvancedHeader(
+                expanded = advancedExpanded,
+                onToggle = { advancedExpanded = !advancedExpanded }
             )
-            Spacer(Modifier.height(Spacing.sm))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.bg2, RoundedCornerShape(Radius.sm))
-                    .padding(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (advancedExpanded) {
                 Text(
-                    text = Txt.MP_POOL_MAIN,
-                    color = c.textHigh,
-                    fontSize = FontSize.caption,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = model.ifBlank { "—" },
+                    text = Txt.MODELEDIT_ADVANCED_HINT,
                     color = c.textLow,
                     fontSize = FontSize.caption
                 )
-            }
-            Spacer(Modifier.height(Spacing.sm))
-            if (pool.isEmpty()) {
-                Text(
-                    text = Txt.MP_POOL_EMPTY,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-            }
-            for ((index, entry) in pool.withIndex()) {
-                val eid = entry.id
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = Spacing.sm)
-                        .background(c.bg2, RoundedCornerShape(Radius.sm))
-                        .padding(Spacing.sm)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "#${index + 1}  " + (entry.note.ifBlank { Txt.MP_POOL_ADD }),
-                            color = c.textHigh,
-                            fontSize = FontSize.caption,
-                            modifier = Modifier.weight(1f)
-                        )
-                        val fails = ApiPool.failCount(
-                            if (modelId.isNotEmpty()) modelId else "draft", eid
-                        )
-                        StatusBadge(
-                            text = if (fails == 0) Txt.MP_POOL_HEALTHY else "${Txt.MP_POOL_FAILS} $fails",
-                            tone = if (fails == 0) StatusTone.Success else StatusTone.Warning
-                        )
-                        Spacer(Modifier.width(Spacing.sm))
-                        TextButton(
-                            text = Txt.MP_POOL_DEL,
-                            color = c.danger,
-                            onClick = { pool = pool.filterNot { it.id == eid } }
+                Spacer(Modifier.height(Spacing.lg))
+                SectionHeader(Txt.MODELEDIT_SECTION_PROTOCOL)
+                Spacer(Modifier.height(Spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    for ((value, label) in MODEL_TYPES) {
+                        TypeChip(
+                            label = label,
+                            selected = type == value,
+                            modifier = Modifier.weight(1f),
+                            onClick = { type = value }
                         )
                     }
-                    Spacer(Modifier.height(Spacing.xs))
-                    PoolField(
-                        label = Txt.MP_POOL_KEY,
-                        value = entry.apiKey,
-                        placeholder = Txt.MP_POOL_INHERIT,
-                        onChange = { v ->
-                            pool = pool.map { if (it.id == eid) it.copy(apiKey = v) else it }
-                        }
+                }
+                if (type == "anthropic") {
+                    Spacer(Modifier.height(Spacing.sm))
+                    StatusBadge(
+                        text = Txt.MODELEDIT_ANTHROPIC_NO_TOOL,
+                        tone = StatusTone.Warning
                     )
                     Spacer(Modifier.height(Spacing.xs))
-                    PoolField(
-                        label = Txt.MP_POOL_BASEURL,
-                        value = entry.baseUrl,
-                        placeholder = Txt.MP_POOL_INHERIT,
-                        onChange = { v ->
-                            pool = pool.map { if (it.id == eid) it.copy(baseUrl = v) else it }
-                        }
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
-                    PoolField(
-                        label = Txt.MP_POOL_MODEL,
-                        value = entry.model,
-                        placeholder = Txt.MP_POOL_INHERIT,
-                        onChange = { v ->
-                            pool = pool.map { if (it.id == eid) it.copy(model = v) else it }
-                        }
+                    Text(
+                        text = Txt.MODELEDIT_ANTHROPIC_TOOL_OFF,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
                     )
                 }
+                Spacer(Modifier.height(Spacing.lg))
+                SectionHeader(Txt.MODELEDIT_SECTION_PARAMS)
+                Spacer(Modifier.height(Spacing.sm))
+                FormField(
+                    label = Txt.MODELEDIT_TIMEOUT_LABEL,
+                    value = timeout,
+                    onValueChange = { timeout = it.filter { c -> c.isDigit() } },
+                    placeholder = "120",
+                    keyboardType = KeyboardType.Number
+                )
+                Spacer(Modifier.height(Spacing.md))
+                FormField(
+                    label = "maxTokens",
+                    value = maxTokens,
+                    onValueChange = { maxTokens = it.filter { c -> c.isDigit() } },
+                    placeholder = "400",
+                    keyboardType = KeyboardType.Number
+                )
+                Spacer(Modifier.height(Spacing.lg))
+                SectionHeader(Txt.MP_SECTION_POOL)
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.MP_POOL_HINT,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.bg2, RoundedCornerShape(Radius.sm))
+                        .padding(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = Txt.MP_POOL_MAIN,
+                        color = c.textHigh,
+                        fontSize = FontSize.caption,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = model.ifBlank { "—" },
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                }
+                Spacer(Modifier.height(Spacing.sm))
+                if (pool.isEmpty()) {
+                    Text(
+                        text = Txt.MP_POOL_EMPTY,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                }
+                for ((index, entry) in pool.withIndex()) {
+                    val eid = entry.id
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = Spacing.sm)
+                            .background(c.bg2, RoundedCornerShape(Radius.sm))
+                            .padding(Spacing.sm)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "#${index + 1}  " + (entry.note.ifBlank { Txt.MP_POOL_ADD }),
+                                color = c.textHigh,
+                                fontSize = FontSize.caption,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val fails = ApiPool.failCount(
+                                if (modelId.isNotEmpty()) modelId else "draft", eid
+                            )
+                            StatusBadge(
+                                text = if (fails == 0) Txt.MP_POOL_HEALTHY else "${Txt.MP_POOL_FAILS} $fails",
+                                tone = if (fails == 0) StatusTone.Success else StatusTone.Warning
+                            )
+                            Spacer(Modifier.width(Spacing.sm))
+                            TextButton(
+                                text = Txt.MP_POOL_DEL,
+                                color = c.danger,
+                                onClick = { pool = pool.filterNot { it.id == eid } }
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.xs))
+                        PoolField(
+                            label = Txt.MP_POOL_KEY,
+                            value = entry.apiKey,
+                            placeholder = Txt.MP_POOL_INHERIT,
+                            onChange = { v ->
+                                pool = pool.map { if (it.id == eid) it.copy(apiKey = v) else it }
+                            }
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        PoolField(
+                            label = Txt.MP_POOL_BASEURL,
+                            value = entry.baseUrl,
+                            placeholder = Txt.MP_POOL_INHERIT,
+                            onChange = { v ->
+                                pool = pool.map { if (it.id == eid) it.copy(baseUrl = v) else it }
+                            }
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        PoolField(
+                            label = Txt.MP_POOL_MODEL,
+                            value = entry.model,
+                            placeholder = Txt.MP_POOL_INHERIT,
+                            onChange = { v ->
+                                pool = pool.map { if (it.id == eid) it.copy(model = v) else it }
+                            }
+                        )
+                    }
+                }
+                TextButton(
+                    text = Txt.MP_POOL_ADD,
+                    color = c.brand,
+                    onClick = {
+                        pool = pool + Config.PoolEntry(
+                            id = "p" + System.currentTimeMillis().toString().takeLast(6)
+                        )
+                    }
+                )
             }
-            TextButton(
-                text = Txt.MP_POOL_ADD,
-                color = c.brand,
-                onClick = {
-                    pool = pool + Config.PoolEntry(
-                        id = "p" + System.currentTimeMillis().toString().takeLast(6)
-                    )
-                }
-            )
 
             Spacer(Modifier.height(Spacing.xl))
             PrimaryButton(
@@ -559,6 +590,48 @@ private fun PoolField(
                     inner()
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun AdvancedHeader(
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val c = botColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .semantics {
+                stateDescription = if (expanded) {
+                    Txt.MODELEDIT_ADVANCED_STATE_EXPANDED
+                } else {
+                    Txt.MODELEDIT_ADVANCED_STATE_COLLAPSED
+                }
+            }
+            .padding(vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = Txt.MODELEDIT_ADVANCED_TITLE,
+            color = c.textHigh,
+            fontSize = FontSize.caption,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = if (expanded) Txt.MODELEDIT_ADVANCED_ACTION_COLLAPSE else Txt.MODELEDIT_ADVANCED_ACTION_EXPAND,
+            color = c.brand,
+            fontSize = FontSize.caption
+        )
+        Spacer(Modifier.width(Spacing.xs))
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = null,
+            tint = c.brand,
+            modifier = Modifier.size(Sizes.icon)
         )
     }
 }
