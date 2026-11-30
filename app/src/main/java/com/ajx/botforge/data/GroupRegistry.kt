@@ -42,12 +42,14 @@ object GroupRegistry {
 
         val source: Source = Source.UNKNOWN,
 
-        val opMemberOpenId: String = ""
+        val opMemberOpenId: String = "",
+
+        val alias: String = ""
     ) {
 
         fun shortId(): String = groupOpenId.takeLast(6)
 
-        fun displayName(): String = "群 " + shortId()
+        fun displayName(): String = alias.ifBlank { "群 " + shortId() }
 
         fun hasLeft(): Boolean = membership == Membership.LEFT
     }
@@ -131,6 +133,14 @@ object GroupRegistry {
         write(botId, list)
     }
 
+    fun setAlias(botId: String, groupOpenId: String, alias: String) {
+        val list = rawList(botId)
+        val idx = list.indexOfFirst { it.groupOpenId == groupOpenId }
+        if (idx < 0) return
+        list[idx] = list[idx].copy(alias = alias.trim().take(40))
+        write(botId, list)
+    }
+
     fun clear(botId: String) {
         sp.edit().remove(key(botId)).apply()
     }
@@ -189,7 +199,8 @@ object GroupRegistry {
             g.lastUserOpenId,
             g.membership.name,
             g.source.name,
-            g.opMemberOpenId
+            g.opMemberOpenId,
+            g.alias.replace("|", "｜").replace("\n", " ")
         ).joinToString("|")
 
     internal fun decode(botId: String, line: String): SeenGroup? {
@@ -209,7 +220,8 @@ object GroupRegistry {
             source = p.getOrNull(6)?.let { name ->
                 Source.values().firstOrNull { it.name == name }
             } ?: Source.UNKNOWN,
-            opMemberOpenId = p.getOrNull(7).orEmpty()
+            opMemberOpenId = p.getOrNull(7).orEmpty(),
+            alias = p.getOrNull(8).orEmpty()
         )
     }
 

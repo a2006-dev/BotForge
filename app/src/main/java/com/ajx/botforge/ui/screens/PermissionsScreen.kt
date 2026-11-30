@@ -39,6 +39,8 @@ import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SecondaryButton
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
+import com.ajx.botforge.ui.components.StatusBadge
+import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.components.DangerButton
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
@@ -73,6 +75,9 @@ fun PermissionsScreen(onBack: () -> Unit) {
     var grantGroup by remember { mutableStateOf("") }
     var grantGroupError by remember { mutableStateOf("") }
     var grantErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var aliasTarget by remember { mutableStateOf<FriendRegistry.SeenFriend?>(null) }
+    var aliasText by remember { mutableStateOf("") }
+    var aliasError by remember { mutableStateOf("") }
 
     LaunchedEffect(code) {
         while (true) {
@@ -85,6 +90,19 @@ fun PermissionsScreen(onBack: () -> Unit) {
             remainSec = (p.remainMs() + 999) / 1000
             delay(1000)
         }
+    }
+
+    fun startGrant(friend: FriendRegistry.SeenFriend) {
+        pendingGrant = friend
+        grantGroup = ""
+        grantGroupError = ""
+        grantGlobal = true
+    }
+
+    fun startAlias(friend: FriendRegistry.SeenFriend) {
+        aliasTarget = friend
+        aliasText = friend.alias
+        aliasError = ""
     }
 
     fun refreshAll() {
@@ -276,12 +294,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
                             it.membership == FriendRegistry.Membership.FRIEND
                         },
                         errors = grantErrors,
-                        onGrant = {
-                            pendingGrant = it
-                            grantGroup = ""
-                            grantGroupError = ""
-                            grantGlobal = true
-                        }
+                        onGrant = { startGrant(it) },
+                        onAlias = { startAlias(it) }
                     )
                     ContactGroup(
                         title = Txt.PERM_CONTACT_GROUP_UNFRIENDED,
@@ -289,23 +303,22 @@ fun PermissionsScreen(onBack: () -> Unit) {
                             it.membership == FriendRegistry.Membership.UNFRIENDED
                         },
                         errors = grantErrors,
-                        onGrant = {
-                            pendingGrant = it
-                            grantGroup = ""
-                            grantGroupError = ""
-                            grantGlobal = true
-                        }
+                        onGrant = { startGrant(it) },
+                        onAlias = { startAlias(it) }
                     )
                     ContactGroup(
                         title = Txt.PERM_CONTACT_GROUP_RECENT,
                         rows = contacts.filter { it.lastMessageAt > 0L },
                         errors = grantErrors,
-                        onGrant = {
-                            pendingGrant = it
-                            grantGroup = ""
-                            grantGroupError = ""
-                            grantGlobal = true
-                        }
+                        onGrant = { startGrant(it) },
+                        onAlias = { startAlias(it) }
+                    )
+                    ContactGroup(
+                        title = Txt.PERM_CONTACT_GROUP_REQUEST,
+                        rows = contacts.filter { it.isRequest() },
+                        errors = grantErrors,
+                        onGrant = { startGrant(it) },
+                        onAlias = { startAlias(it) }
                     )
                 }
             }
@@ -467,6 +480,75 @@ fun PermissionsScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    val aliasing = aliasTarget
+    if (aliasing != null) {
+        BotDialog(
+            onDismiss = {
+                aliasTarget = null
+                aliasError = ""
+            },
+            title = Txt.PERM_CONTACT_ALIAS_TITLE
+        ) {
+            Text(
+                text = aliasing.displayName() + " · " + AuthStore.mask(aliasing.userOpenId),
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+            Spacer(Modifier.height(Spacing.md))
+            FormField(
+                label = Txt.PERM_CONTACT_ALIAS,
+                value = aliasText,
+                onValueChange = {
+                    aliasText = it
+                    aliasError = ""
+                },
+                placeholder = Txt.PERM_CONTACT_ALIAS,
+                helper = Txt.PERM_CONTACT_ALIAS_HINT
+            )
+            if (aliasError.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.sm))
+                Text(
+                    text = aliasError,
+                    color = c.danger,
+                    fontSize = FontSize.caption
+                )
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SecondaryButton(
+                    text = Txt.PERM_CANCEL,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        aliasTarget = null
+                        aliasError = ""
+                    }
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                PrimaryButton(
+                    text = Txt.PERM_CONTACT_ALIAS_SAVE,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        try {
+                            FriendRegistry.setAlias(
+                                botId = aliasing.botId,
+                                userOpenId = aliasing.userOpenId,
+                                alias = aliasText
+                            )
+                            aliasTarget = null
+                            aliasError = ""
+                            refreshAll()
+                        } catch (e: Exception) {
+                            aliasError = Txt.CONTACT_ALIAS_FAILED
+                        }
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -489,7 +571,8 @@ private fun ContactGroup(
     title: String,
     rows: List<FriendRegistry.SeenFriend>,
     errors: Map<String, String>,
-    onGrant: (FriendRegistry.SeenFriend) -> Unit
+    onGrant: (FriendRegistry.SeenFriend) -> Unit,
+    onAlias: (FriendRegistry.SeenFriend) -> Unit
 ) {
     val c = botColors
     val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.CHINA) }
@@ -521,7 +604,8 @@ private fun ContactGroup(
                 friend = friend,
                 timeFmt = timeFmt,
                 error = errors[friend.userOpenId],
-                onGrant = onGrant
+                onGrant = onGrant,
+                onAlias = onAlias
             )
         }
     }
@@ -540,9 +624,12 @@ private fun ContactRow(
     friend: FriendRegistry.SeenFriend,
     timeFmt: SimpleDateFormat,
     error: String?,
-    onGrant: (FriendRegistry.SeenFriend) -> Unit
+    onGrant: (FriendRegistry.SeenFriend) -> Unit,
+    onAlias: (FriendRegistry.SeenFriend) -> Unit
 ) {
     val c = botColors
+    val owner = friend.isOwner()
+    val role = AuthStore.roleOf(friend.userOpenId, "")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -550,12 +637,31 @@ private fun ContactRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = friend.displayName(),
-                color = c.textHigh,
-                fontSize = FontSize.body,
-                fontWeight = FontWeight.Medium
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = friend.displayName(),
+                    color = c.textHigh,
+                    fontSize = FontSize.body,
+                    fontWeight = FontWeight.Medium
+                )
+                if (owner) {
+                    Spacer(Modifier.width(Spacing.xs))
+                    StatusBadge(text = Txt.PERM_ROLE_OWNER, tone = StatusTone.Success)
+                } else if (role == AuthStore.Role.ADMIN) {
+                    Spacer(Modifier.width(Spacing.xs))
+                    StatusBadge(text = Txt.PERM_ROLE_ADMIN, tone = StatusTone.Info)
+                }
+            }
+            if (friend.isRequest()) {
+                Text(
+                    text = if (friend.membership == FriendRegistry.Membership.REQUESTED)
+                        Txt.PERM_CONTACT_REQUEST_PENDING
+                    else Txt.PERM_CONTACT_REQUEST_REJECTED,
+                    color = if (friend.membership == FriendRegistry.Membership.REQUESTED)
+                        c.warning else c.textLow,
+                    fontSize = FontSize.caption
+                )
+            }
             Text(
                 text = AuthStore.mask(friend.userOpenId),
                 color = c.textLow,
@@ -579,9 +685,24 @@ private fun ContactRow(
             }
         }
         Spacer(Modifier.width(Spacing.sm))
-        SmallButton(
-            text = Txt.PERM_CONTACT_GRANT,
-            onClick = { onGrant(friend) }
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            if (owner) {
+                Text(
+                    text = Txt.PERM_CONTACT_IS_OWNER,
+                    color = c.textLow,
+                    fontSize = FontSize.caption
+                )
+            } else {
+                SmallButton(
+                    text = Txt.PERM_CONTACT_GRANT,
+                    onClick = { onGrant(friend) }
+                )
+            }
+            Spacer(Modifier.height(Spacing.xxs))
+            SmallButton(
+                text = Txt.PERM_CONTACT_ALIAS,
+                onClick = { onAlias(friend) }
+            )
+        }
     }
 }

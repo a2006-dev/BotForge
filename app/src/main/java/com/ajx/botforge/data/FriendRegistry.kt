@@ -11,7 +11,9 @@ object FriendRegistry {
     enum class Membership {
         FRIEND,
         UNFRIENDED,
-        UNKNOWN
+        UNKNOWN,
+        REQUESTED,
+        REJECTED
     }
 
     enum class Source {
@@ -42,17 +44,25 @@ object FriendRegistry {
 
         val lastMessageAt: Long = 0L,
 
-        val messageCount: Int = 0
+        val messageCount: Int = 0,
+
+        val alias: String = ""
     ) {
 
         fun shortId(): String = userOpenId.takeLast(6)
 
-        fun displayName(): String =
+        fun displayName(): String = alias.ifBlank {
             if (nickname.isNotBlank()) nickname else "用户 " + shortId()
+        }
+
+        fun isOwner(): Boolean = AuthStore.isOwnerOnly(userOpenId)
 
         fun isFriend(): Boolean = membership == Membership.FRIEND
 
         fun isUnfriended(): Boolean = membership == Membership.UNFRIENDED
+
+        fun isRequest(): Boolean =
+            membership == Membership.REQUESTED || membership == Membership.REJECTED
     }
 
     internal fun canRecord(botId: String, userOpenId: String): Boolean =
@@ -141,6 +151,16 @@ object FriendRegistry {
         }
     }
 
+    fun setAlias(botId: String, userOpenId: String, alias: String) {
+        synchronized(lock) {
+            val list = rawList(botId)
+            val idx = list.indexOfFirst { it.userOpenId == userOpenId }
+            if (idx < 0) return
+            list[idx] = list[idx].copy(alias = alias.trim().take(40))
+            write(botId, list)
+        }
+    }
+
     fun clear(botId: String) {
         synchronized(lock) {
             sp.edit().remove(key(botId)).apply()
@@ -223,7 +243,8 @@ object FriendRegistry {
             f.lastMessageAt.toString(),
             f.membership.name,
             f.source.name,
-            f.nickname.replace("|", "｜").replace("\n", " ")
+            f.nickname.replace("|", "｜").replace("\n", " "),
+            f.alias.replace("|", "｜").replace("\n", " ")
         ).joinToString("|")
 
     internal fun decode(botId: String, line: String): SeenFriend? {
@@ -243,7 +264,8 @@ object FriendRegistry {
             } ?: Membership.UNKNOWN,
             source = p.getOrNull(6)?.let { name ->
                 Source.values().firstOrNull { it.name == name }
-            } ?: Source.UNKNOWN
+            } ?: Source.UNKNOWN,
+            alias = p.getOrNull(8).orEmpty()
         )
     }
 

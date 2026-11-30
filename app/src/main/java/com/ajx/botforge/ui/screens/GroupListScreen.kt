@@ -83,6 +83,7 @@ fun GroupListScreen(
     var pendingDelete by remember { mutableStateOf<Config.GroupCfg?>(null) }
     var seen by remember { mutableStateOf<List<GroupRegistry.SeenGroup>>(emptyList()) }
     var showClearSeen by remember { mutableStateOf(false) }
+    var pendingRelease by remember { mutableStateOf<Config.GroupCfg?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var configuredQuery by remember { mutableStateOf("") }
     var discoveredQuery by remember { mutableStateOf("") }
@@ -138,6 +139,28 @@ fun GroupListScreen(
                     )
                 }
                 repo.saveGroups(botId, gs)
+                written = true
+            } catch (e: Exception) {
+                rowError = openId to (e.message ?: Txt.SAVE_FAILED)
+            } finally {
+                rowBusy.remove(openId)
+            }
+            if (written) reload()
+        }
+    }
+
+    fun releaseSeen(g: Config.GroupCfg) {
+        val openId = g.groupOpenId
+        if (rowBusy[openId] == true) return
+        val list = bot?.groups.orEmpty().filter { it.groupOpenId != openId }
+        rowBusy[openId] = true
+        rowError = null
+        scope.launch {
+            var written = false
+            try {
+                withContext(Dispatchers.IO) { GroupRegistry.removeGroup(botId, openId) }
+                seen = withContext(Dispatchers.IO) { GroupRegistry.groupsOf(botId) }
+                repo.saveGroups(botId, list)
                 written = true
             } catch (e: Exception) {
                 rowError = openId to (e.message ?: Txt.SAVE_FAILED)
@@ -275,6 +298,7 @@ fun GroupListScreen(
                     showEditor = true
                 },
                 onDelete = { pendingDelete = it },
+                onRelease = { pendingRelease = it },
                 onOpenMembers = { onOpenMembers(it) },
                 onToggleEnabled = { saveConfig(it.copy(enabled = !it.enabled)) },
                 onToggleRequireAt = { saveConfig(it.copy(requireAt = !it.requireAt)) }
@@ -337,6 +361,26 @@ fun GroupListScreen(
         )
     }
 
+    pendingRelease?.let { g ->
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.GROUP_REMOVE_TITLE,
+                consequence = Txt.GROUP_REMOVE_BODY,
+                confirmWord = Txt.GROUP_REMOVE_ACTION,
+                facts = listOf(
+                    "群 " + g.groupOpenId.takeLast(6) + " 的配置与观察记录一并删除",
+                    "要恢复得重新添加一次群 OpenID"
+                )
+            ),
+            onDismiss = { pendingRelease = null },
+            onConfirm = {
+                pendingRelease = null
+                releaseSeen(g)
+            }
+        )
+    }
+
     pendingDelete?.let { g ->
         val label = g.note.ifBlank { g.groupOpenId }
         RiskConfirmSheet(
@@ -372,6 +416,7 @@ private fun ConfiguredGroupsBlock(
     onAdd: () -> Unit,
     onEdit: (Config.GroupCfg) -> Unit,
     onDelete: (Config.GroupCfg) -> Unit,
+    onRelease: (Config.GroupCfg) -> Unit,
     onOpenMembers: (String) -> Unit,
     onToggleEnabled: (Config.GroupCfg) -> Unit,
     onToggleRequireAt: (Config.GroupCfg) -> Unit
@@ -439,6 +484,7 @@ private fun ConfiguredGroupsBlock(
                     onOpenMembers = { onOpenMembers(g.groupOpenId) },
                     onEdit = { onEdit(g) },
                     onDelete = { onDelete(g) },
+                    onRelease = { onRelease(g) },
                     onToggleEnabled = { onToggleEnabled(g) },
                     onToggleRequireAt = { onToggleRequireAt(g) }
                 )
@@ -456,6 +502,7 @@ private fun ConfiguredGroupCard(
     onOpenMembers: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onRelease: () -> Unit,
     onToggleEnabled: () -> Unit,
     onToggleRequireAt: () -> Unit
 ) {
@@ -485,7 +532,7 @@ private fun ConfiguredGroupCard(
             if (observed == null) {
                 StatusBadge(text = Txt.GROUP_CONFIG_UNOBSERVED, tone = StatusTone.Neutral)
             } else if (left) {
-                StatusBadge(text = Txt.GROUP_MEMBERSHIP_LEFT_LABEL, tone = StatusTone.Warning)
+                StatusBadge(text = Txt.GROUP_LEFT_TAG, tone = StatusTone.Warning)
             }
             if (busy) {
                 Spacer(Modifier.width(Spacing.xs))
@@ -522,6 +569,11 @@ private fun ConfiguredGroupCard(
             SmallButton(text = Txt.EDIT, enabled = !busy, onClick = onEdit)
             SmallButton(text = Txt.MEMBER_ENTER, enabled = !busy, onClick = onOpenMembers)
             SmallButton(text = Txt.DELETE, enabled = !busy, onClick = onDelete)
+            SmallButton(
+                text = Txt.GROUP_REMOVE_ACTION,
+                enabled = !busy && observed != null,
+                onClick = onRelease
+            )
         }
     }
 }

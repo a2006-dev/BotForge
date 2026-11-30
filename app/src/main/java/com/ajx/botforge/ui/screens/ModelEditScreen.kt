@@ -120,6 +120,7 @@ fun ModelEditScreen(
     var showClearKey by remember { mutableStateOf(false) }
 
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
+    var resetTick by remember { mutableStateOf(0) }
 
     var advancedExpanded by remember { mutableStateOf(false) }
 
@@ -131,7 +132,7 @@ fun ModelEditScreen(
 
     fun snapshotOf(): String {
         val poolPart = pool.joinToString(";") {
-            it.id + "," + it.apiKey + "," + it.baseUrl + "," + it.model
+            it.id + "," + it.apiKey + "," + it.baseUrl + "," + it.model + "," + it.note
         }
         return listOf(
             name,
@@ -191,7 +192,7 @@ fun ModelEditScreen(
         type = type,
         timeout = (timeout.toIntOrNull() ?: 120).coerceIn(5, 600),
         maxTokens = (maxTokens.toIntOrNull() ?: 400).coerceIn(32, 32000),
-        pool = emptyList()
+        pool = pool
     )
 
     val sig = probeSignature(draftModel())
@@ -574,6 +575,15 @@ fun ModelEditScreen(
                     color = c.textLow,
                     fontSize = FontSize.caption
                 )
+                Spacer(Modifier.height(Spacing.xs))
+                TextButton(
+                    text = Txt.MP_POOL_RESET,
+                    color = c.brand,
+                    onClick = {
+                        ApiPool.reset(if (modelId.isNotEmpty()) modelId else "draft")
+                        resetTick++
+                    }
+                )
                 Spacer(Modifier.height(Spacing.sm))
                 Row(
                     modifier = Modifier
@@ -620,7 +630,7 @@ fun ModelEditScreen(
                             )
                             val fails = ApiPool.failCount(
                                 if (modelId.isNotEmpty()) modelId else "draft", eid
-                            )
+                            ) + resetTick * 0
                             StatusBadge(
                                 text = if (fails == 0) Txt.MP_POOL_HEALTHY else "${Txt.MP_POOL_FAILS} $fails",
                                 tone = if (fails == 0) StatusTone.Success else StatusTone.Warning
@@ -657,6 +667,15 @@ fun ModelEditScreen(
                             placeholder = Txt.MP_POOL_INHERIT,
                             onChange = { v ->
                                 pool = pool.map { if (it.id == eid) it.copy(model = v) else it }
+                            }
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        PoolField(
+                            label = Txt.MP_POOL_NOTE,
+                            value = entry.note,
+                            placeholder = Txt.MP_POOL_INHERIT,
+                            onChange = { v ->
+                                pool = pool.map { if (it.id == eid) it.copy(note = v) else it }
                             }
                         )
                     }

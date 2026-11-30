@@ -34,6 +34,9 @@ import com.ajx.botforge.data.FriendRegistry
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.OpenIdText
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.RiskConfirmSheet
+import com.ajx.botforge.ui.components.RiskConfirmSpec
+import com.ajx.botforge.ui.components.RiskLevel
 import com.ajx.botforge.ui.components.SearchField
 import com.ajx.botforge.ui.components.SectionHeader
 import com.ajx.botforge.ui.components.SmallButton
@@ -61,6 +64,7 @@ fun FriendListScreen(
     var refreshing by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(FriendSort.RECENT_ACTIVE) }
+    var pendingRemove by remember { mutableStateOf<FriendRegistry.SeenFriend?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val keyword = query.trim()
@@ -77,6 +81,13 @@ fun FriendListScreen(
 
     suspend fun load() {
         friends = withContext(Dispatchers.IO) { FriendRegistry.friendsOf(botId) }
+    }
+
+    fun removeRecord(f: FriendRegistry.SeenFriend) {
+        scope.launch {
+            withContext(Dispatchers.IO) { FriendRegistry.removeFriend(botId, f.userOpenId) }
+            load()
+        }
     }
 
     fun refresh() {
@@ -176,17 +187,41 @@ fun FriendListScreen(
                     contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
                 ) {
                     items(shown, key = { it.userOpenId }) { f ->
-                        FriendCard(friend = f)
+                        FriendCard(friend = f, onRemove = { pendingRemove = f })
                         Spacer(Modifier.height(Spacing.sm))
                     }
                 }
             }
         }
     }
+
+    val removing = pendingRemove
+    if (removing != null) {
+        RiskConfirmSheet(
+            spec = RiskConfirmSpec(
+                level = RiskLevel.L3,
+                action = Txt.FRIEND_REMOVE_TITLE,
+                consequence = Txt.FRIEND_REMOVE_BODY,
+                confirmWord = Txt.FRIEND_REMOVE_ACTION,
+                facts = listOf(
+                    removing.displayName() + " · " + removing.userOpenId.takeLast(6),
+                    "首次发现与最近活动记录一并消失"
+                )
+            ),
+            onDismiss = { pendingRemove = null },
+            onConfirm = {
+                pendingRemove = null
+                removeRecord(removing)
+            }
+        )
+    }
 }
 
 @Composable
-private fun FriendCard(friend: FriendRegistry.SeenFriend) {
+private fun FriendCard(
+    friend: FriendRegistry.SeenFriend,
+    onRemove: () -> Unit
+) {
     val c = botColors
     Column(
         modifier = Modifier
@@ -251,6 +286,9 @@ private fun FriendCard(friend: FriendRegistry.SeenFriend) {
                 lineHeight = LineHeight.normal
             )
         }
+
+        Spacer(Modifier.height(Spacing.sm))
+        SmallButton(text = Txt.FRIEND_REMOVE_ACTION, onClick = onRemove)
     }
 }
 
@@ -268,18 +306,24 @@ private fun friendStatusLabel(m: FriendRegistry.Membership): String = when (m) {
     FriendRegistry.Membership.FRIEND -> Txt.FRIEND_BADGE_FRIEND
     FriendRegistry.Membership.UNFRIENDED -> Txt.FRIEND_BADGE_UNFRIENDED
     FriendRegistry.Membership.UNKNOWN -> Txt.FRIEND_BADGE_UNKNOWN
+    FriendRegistry.Membership.REQUESTED -> Txt.PERM_CONTACT_REQUEST_PENDING
+    FriendRegistry.Membership.REJECTED -> Txt.PERM_CONTACT_REQUEST_REJECTED
 }
 
 private fun friendStatusTone(m: FriendRegistry.Membership): StatusTone = when (m) {
     FriendRegistry.Membership.FRIEND -> StatusTone.Success
     FriendRegistry.Membership.UNFRIENDED -> StatusTone.Warning
     FriendRegistry.Membership.UNKNOWN -> StatusTone.Neutral
+    FriendRegistry.Membership.REQUESTED -> StatusTone.Info
+    FriendRegistry.Membership.REJECTED -> StatusTone.Danger
 }
 
 private fun friendWarning(m: FriendRegistry.Membership): String? = when (m) {
     FriendRegistry.Membership.UNFRIENDED -> Txt.FRIEND_UNFRIENDED_WARN
     FriendRegistry.Membership.UNKNOWN -> Txt.FRIEND_UNKNOWN_WARN
     FriendRegistry.Membership.FRIEND -> null
+    FriendRegistry.Membership.REQUESTED -> null
+    FriendRegistry.Membership.REJECTED -> null
 }
 
 private fun friendSourceText(s: FriendRegistry.Source): String = when (s) {
