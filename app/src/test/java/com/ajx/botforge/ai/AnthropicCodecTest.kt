@@ -8,26 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Anthropic 协议编解码单测。
- *
- * ## 为什么这些测试不 import org.json
- *
- * Android 的 JVM 单测里 `org.json` 是 not mocked（只有桩，调用即抛
- * RuntimeException），一旦测试碰到它，CI 直接红。所以本组测试只碰
- * [AnthropicCodec] 暴露的普通 Kotlin 结构，断言也只看 Map / List 的形状。
- *
- * 唯一例外是 `Tool.toAnthropicSchema()` —— 它返回 `JSONObject`，不构造
- * `JSONObject` 就没法调用。这里沿用仓库已有的做法（term/SourceGuardTest、
- * AgentLoopTailGuardTest）：对源码做文本断言，确认它确实产出了 `input_schema`
- * 且没有 `parameters` / `type:function` 这类 OpenAI 残留。
- *
- * 局限说清楚：源码断言只能证明「实现里写的是这些键」，不能证明「运行时 JSON
- * 字符串长这样」。真正的运行时验证要靠编译期类型 + 真机联调。
- */
 class AnthropicCodecTest {
 
-    // ------------------------------------------------------------------ 工具
 
     private fun readSource(rel: String): String {
         val candidates = listOf(
@@ -49,7 +31,6 @@ class AnthropicCodecTest {
         )
     )
 
-    // ------------------------------------------------------------ 1. schema
 
     @Test
     fun `工具 schema 使用 input_schema 而不是 parameters`() {
@@ -71,12 +52,10 @@ class AnthropicCodecTest {
     fun `Tool 源码里的 toAnthropicSchema 产出 input_schema 且无 OpenAI 残留`() {
         val src = readSource("ai/tool/Tool.kt")
 
-        // 新增的函数存在
         assertTrue(
             "Tool.kt 应新增 toAnthropicSchema()",
             src.contains("fun Tool.toAnthropicSchema()")
         )
-        // 取该函数那段文本（到下一个顶层声明之前）
         val start = src.indexOf("fun Tool.toAnthropicSchema()")
         val rest = src.substring(start)
         val end = rest.indexOf("\nfun ")
@@ -86,7 +65,6 @@ class AnthropicCodecTest {
         assertFalse("不得写 parameters", body.contains("\"parameters\""))
         assertFalse("不得写 type:function 包裹", body.contains("\"function\""))
 
-        // 原有 OpenAI 版本必须原样保留，不许被顺手改掉
         assertTrue(
             "toOpenAiSchema 必须保留原样",
             src.contains("fun Tool.toOpenAiSchema(): JSONObject")
@@ -97,7 +75,6 @@ class AnthropicCodecTest {
         )
     }
 
-    // ------------------------------------------------------------ 2. 请求体
 
     @Test
     fun `tools 为空时不发送 tools 与 tool_choice 键`() {
@@ -275,7 +252,6 @@ class AnthropicCodecTest {
         assertNull(AnthropicCodec.imageFromDataUrl("data:image/png;base64,"))
     }
 
-    // ------------------------------------------------------------ 3. 响应解析
 
     private fun textBlock(t: String): Map<String, Any?> =
         mapOf("type" to "text", "text" to t)
@@ -394,7 +370,6 @@ class AnthropicCodecTest {
         assertNull(AnthropicCodec.parseResponse(null))
     }
 
-    // ------------------------------------------------------- 4. 回填结构
 
     @Test
     fun `tool_result 回填成 user 消息里的块 不是 role tool`() {
@@ -470,7 +445,6 @@ class AnthropicCodecTest {
         assertEquals("tool_use", only["type"])
     }
 
-    // ------------------------------------------------------- 5. 依赖守卫
 
     @Test
     fun `AnthropicCodec 不得依赖 android 或 org json`() {

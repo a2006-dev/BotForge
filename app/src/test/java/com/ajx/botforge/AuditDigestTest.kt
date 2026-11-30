@@ -5,24 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 审计脱敏的回归测试。
- *
- * ## 为什么这段逻辑必须被测
- *
- * [AuditStore.digestArgs] 是「把用户参数写进长期文件」的唯一入口。
- * 它只有两种失败方式，而且都不会报错：
- *
- *  1. **漏脱敏** —— 密钥被原样写进 audit 目录下的 jsonl，用户把日志发出来求助时
- *     顺手把自己的 key 公开了。这种事故不可撤销。
- *  2. **过度脱敏** —— 把正常参数也抹成 ***，审计失去排查价值，
- *     相当于花代价存了一堆无用记录。
- *
- * 两者都是「安静地错」，所以必须用断言把边界钉住。
- */
 class AuditDigestTest {
 
-    // ---------------- 必须脱敏 ----------------
 
     @Test
     fun `键值形式的 apiKey 被替换`() {
@@ -69,7 +53,6 @@ class AuditDigestTest {
         assertFalse(out.contains("dXNlcjpwYXNz"))
     }
 
-    // ---------------- 不该被误伤 ----------------
 
     @Test
     fun `普通参数原样保留`() {
@@ -101,7 +84,6 @@ class AuditDigestTest {
         assertTrue("应提示被截断", out.endsWith("…"))
     }
 
-    // ---------------- 枚举与常量 ----------------
 
     @Test
     fun `Decision 六档语义齐全`() {

@@ -28,6 +28,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.data.AuthStore
+import com.ajx.botforge.data.FriendRegistry
+import com.ajx.botforge.ui.components.BotDialog
+import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.RiskConfirmSheet
@@ -44,6 +47,9 @@ import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun PermissionsScreen(onBack: () -> Unit) {
@@ -60,6 +66,13 @@ fun PermissionsScreen(onBack: () -> Unit) {
     var remainSec by remember { mutableStateOf(0L) }
     var showUnbind by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<AuthStore.Admin?>(null) }
+
+    var contacts by remember { mutableStateOf(FriendRegistry.allFriends()) }
+    var pendingGrant by remember { mutableStateOf<FriendRegistry.SeenFriend?>(null) }
+    var grantGlobal by remember { mutableStateOf(true) }
+    var grantGroup by remember { mutableStateOf("") }
+    var grantGroupError by remember { mutableStateOf("") }
+    var grantErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     LaunchedEffect(code) {
         while (true) {
@@ -78,6 +91,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
         hasOwner = AuthStore.hasOwner
         ownerMasked = if (hasOwner) AuthStore.mask(AuthStore.ownerOpenId) else ""
         admins = AuthStore.admins()
+        contacts = FriendRegistry.allFriends()
     }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg1)) {
@@ -247,6 +261,57 @@ fun PermissionsScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(Spacing.lg))
 
+            SectionHeader(Txt.PERM_CONTACT_TITLE)
+            CardBox {
+                Column(modifier = Modifier.padding(vertical = Spacing.sm)) {
+                    Text(
+                        text = Txt.PERM_CONTACT_HINT,
+                        color = c.textLow,
+                        fontSize = FontSize.caption,
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+                    )
+                    ContactGroup(
+                        title = Txt.PERM_CONTACT_GROUP_FRIEND,
+                        rows = contacts.filter {
+                            it.membership == FriendRegistry.Membership.FRIEND
+                        },
+                        errors = grantErrors,
+                        onGrant = {
+                            pendingGrant = it
+                            grantGroup = ""
+                            grantGroupError = ""
+                            grantGlobal = true
+                        }
+                    )
+                    ContactGroup(
+                        title = Txt.PERM_CONTACT_GROUP_UNFRIENDED,
+                        rows = contacts.filter {
+                            it.membership == FriendRegistry.Membership.UNFRIENDED
+                        },
+                        errors = grantErrors,
+                        onGrant = {
+                            pendingGrant = it
+                            grantGroup = ""
+                            grantGroupError = ""
+                            grantGlobal = true
+                        }
+                    )
+                    ContactGroup(
+                        title = Txt.PERM_CONTACT_GROUP_RECENT,
+                        rows = contacts.filter { it.lastMessageAt > 0L },
+                        errors = grantErrors,
+                        onGrant = {
+                            pendingGrant = it
+                            grantGroup = ""
+                            grantGroupError = ""
+                            grantGlobal = true
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.lg))
+
             SectionHeader(Txt.PERM_NOTE_TITLE)
             CardBox {
                 Text(
@@ -308,6 +373,100 @@ fun PermissionsScreen(onBack: () -> Unit) {
             onDismiss = { pendingRemove = null }
         )
     }
+
+    val granting = pendingGrant
+    if (granting != null) {
+        BotDialog(
+            onDismiss = { pendingGrant = null },
+            title = Txt.PERM_CONTACT_GRANT_TITLE
+        ) {
+            Text(
+                text = granting.displayName() + " · " + AuthStore.mask(granting.userOpenId),
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+            Text(
+                text = Txt.PERM_CONTACT_SCOPE_LABEL,
+                color = c.textMid,
+                fontSize = FontSize.small,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.sm)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SmallButton(
+                    text = Txt.PERM_CONTACT_SCOPE_GLOBAL,
+                    primary = grantGlobal,
+                    onClick = { grantGlobal = true }
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                SmallButton(
+                    text = Txt.PERM_CONTACT_SCOPE_GROUP,
+                    primary = !grantGlobal,
+                    onClick = { grantGlobal = false }
+                )
+            }
+            if (!grantGlobal) {
+                Spacer(Modifier.height(Spacing.md))
+                FormField(
+                    label = Txt.PERM_CONTACT_GROUP_LABEL,
+                    value = grantGroup,
+                    onValueChange = {
+                        grantGroup = it
+                        grantGroupError = ""
+                    },
+                    placeholder = Txt.PERM_CONTACT_GROUP_PLACEHOLDER,
+                    helper = Txt.PERM_CONTACT_GROUP_HELPER,
+                    error = grantGroupError.ifEmpty { null }
+                )
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SecondaryButton(
+                    text = Txt.PERM_CANCEL,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        pendingGrant = null
+                        grantGroupError = ""
+                    }
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                PrimaryButton(
+                    text = Txt.PERM_CONTACT_GRANT_CONFIRM,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val scope = if (grantGlobal) "" else grantGroup.trim()
+                        if (!grantGlobal && scope.isEmpty()) {
+                            grantGroupError = Txt.PERM_CONTACT_GROUP_REQUIRED
+                        } else {
+                            val res = AuthStore.addAdmin(
+                                AuthStore.Admin(
+                                    openId = granting.userOpenId,
+                                    scope = scope,
+                                    note = ""
+                                )
+                            )
+                            if (res.isSuccess) {
+                                grantErrors = grantErrors - granting.userOpenId
+                                grantGroupError = ""
+                                pendingGrant = null
+                                refreshAll()
+                            } else {
+                                grantErrors = grantErrors + (
+                                    granting.userOpenId to Txt.PERM_CONTACT_GRANT_FAILED(
+                                        res.exceptionOrNull()?.message ?: Txt.UNKNOWN
+                                    )
+                                    )
+                                pendingGrant = null
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -320,5 +479,109 @@ private fun CardBox(content: @Composable () -> Unit) {
             .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.lg))
     ) {
         content()
+    }
+}
+
+private const val CONTACT_GROUP_LIMIT = 20
+
+@Composable
+private fun ContactGroup(
+    title: String,
+    rows: List<FriendRegistry.SeenFriend>,
+    errors: Map<String, String>,
+    onGrant: (FriendRegistry.SeenFriend) -> Unit
+) {
+    val c = botColors
+    val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.CHINA) }
+    val visible = rows.take(CONTACT_GROUP_LIMIT)
+    val hidden = rows.size - visible.size
+
+    Text(
+        text = title,
+        color = c.textMid,
+        fontSize = FontSize.small,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(
+            start = Spacing.lg,
+            end = Spacing.lg,
+            top = Spacing.md,
+            bottom = Spacing.xs
+        )
+    )
+    if (visible.isEmpty()) {
+        Text(
+            text = Txt.PERM_CONTACT_EMPTY,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+        )
+    } else {
+        visible.forEach { friend ->
+            ContactRow(
+                friend = friend,
+                timeFmt = timeFmt,
+                error = errors[friend.userOpenId],
+                onGrant = onGrant
+            )
+        }
+    }
+    if (hidden > 0) {
+        Text(
+            text = Txt.PERM_CONTACT_HIDDEN(hidden),
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+        )
+    }
+}
+
+@Composable
+private fun ContactRow(
+    friend: FriendRegistry.SeenFriend,
+    timeFmt: SimpleDateFormat,
+    error: String?,
+    onGrant: (FriendRegistry.SeenFriend) -> Unit
+) {
+    val c = botColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = friend.displayName(),
+                color = c.textHigh,
+                fontSize = FontSize.body,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = AuthStore.mask(friend.userOpenId),
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = listOf(
+                    Txt.PERM_CONTACT_FIRST_SEEN(timeFmt.format(Date(friend.firstSeenAt))),
+                    Txt.PERM_CONTACT_LAST_SEEN(timeFmt.format(Date(friend.lastSeenAt)))
+                ).joinToString(" · "),
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+            if (error != null) {
+                Text(
+                    text = error,
+                    color = c.danger,
+                    fontSize = FontSize.caption
+                )
+            }
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        SmallButton(
+            text = Txt.PERM_CONTACT_GRANT,
+            onClick = { onGrant(friend) }
+        )
     }
 }

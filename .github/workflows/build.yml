@@ -30,8 +30,6 @@ jobs:
 
       - name: Setup NDK
         run: |
-          # libbfpty.so 需要 NDK 里的 clang 与 cmake 工具链。
-          # runner 自带 SDK，直接装对应版本的 ndk 与 cmake 即可。
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1"
 
@@ -65,9 +63,6 @@ jobs:
             echo "keystore.properties written"
           fi
 
-      # 失败时必须给出原因：原实现只 tee 到 test.log 就 exit，
-      # 而 test.log 既不上传也不打印，于是「单测挂了」永远查不到是哪一条，
-      # 只能靠猜。这段把失败行切成 annotation，直接显示在 run 页面上。
       - name: Unit tests
         run: |
           set +e
@@ -84,17 +79,11 @@ jobs:
           fi
           exit $rc
 
-      # continue-on-error 曾让编译失败也显示 ✓：
-      # 整步永久为真，等于没有信号，问题只能等装包时才发现。
-      # 现在 debug 编译失败就是失败——这是装机走的那条路径。
       - name: Build debug
         run: |
           gradle :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
           exit ${PIPESTATUS[0]}
 
-      # release 仍允许失败：未配置签名密钥时 assembleRelease 必然失败，
-      # 那种情况下 debug 产物依然可装机。这里用 `|| true` 表达「可选」，
-      # 而不是 continue-on-error —— 后者会让步骤本身显示成功。
       - name: Build release
         run: |
           gradle :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee release.log || echo "release 失败（可能未配置签名），仅产出 debug"
@@ -107,12 +96,10 @@ jobs:
             echo "BUILD_LOG_URL=$URL" >> $GITHUB_STEP_SUMMARY
             echo "BUILD_LOG_URL=$URL"
             echo "$URL" > /tmp/paste_url.txt
-            # 把错误行切成多条 annotation，便于用 API 读取
             grep -E "^(e:|w: .*error|FAILURE:|> Task .* FAILED|Execution failed|Caused by|\* What went wrong|A problem occurred)" build.log \
               | head -30 | while IFS= read -r line; do
                 echo "::error title=gradle::$(printf '%s' "$line" | head -c 900)"
               done
-            # 额外：把最后 40 行逐行发成 warning annotation
             tail -n 20 build.log | while IFS= read -r line; do
               [ -n "$line" ] && echo "::notice title=tail::$(printf '%s' "$line" | head -c 900)"
             done
@@ -143,29 +130,11 @@ jobs:
             exit 1
           fi
 
-      # 内容检查只证明「文件都在」，不证明「包是发布签名」。
-      # Build release 是可选的（失败被 || echo 吞掉），未配置 keystore 时
-      # assembleRelease 仍会成功，只是产出 app-release-unsigned.apk（未签名）。
-      # 未签名/仅 debug 证书的包混进上传产物，就无法覆盖安装、也不能发布。
-      # 这里对 out/ 每个 APK 真跑 apksigner verify --verbose --print-certs：
-      #   任何 APK 验签失败（未签名 / 签名损坏） -> job 失败
-      #   release 仍是 debug 证书（CN=Android Debug） -> 签名有效但「不可发布」，
-      #     打 ::warning，不判失败：证书是合法的，只是不能拿去做发布
-      #   release 用自定义 keystore 签名 -> 打印证书 CN，标记本 job 有可发布产物
-      # 「Build release」step 本身保持可选；若它没产出 release 包，本 step 不会
-      # 因此失败，只在末尾 ::warning 说明本次没有可发布产物。
       - name: Verify APK signatures
         run: |
           set -u
-          # SDK 根来自 Setup Android SDK 写进 $GITHUB_ENV 的 ANDROID_HOME/ANDROID_SDK_ROOT。
-          # build-tools 由 AGP 在 assemble 阶段按 compileSdk 落到 $SDK/build-tools/<ver>/，
-          # 仓库自身不显式安装；版本号不硬编码：多版本共存时按版本号倒序取第一个带
-          # 可执行 apksigner 的目录（$SDK 只有 build-tools/<ver>/apksigner 这一处布局）。
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           APKSIGNER=""
-          # 版本号倒序（34.0.0 > 9.0.0），取第一个真正可执行的 apksigner。
-          # sort -V 是 GNU coreutils 的版本排序；万一环境不支持则退回字典序，
-          # 仍然只在同一次查找里挑一个能执行的二进制。
           dirs=$(ls -1d "$SDK"/build-tools/*/ 2>/dev/null || true)
           sorted=$(printf '%s\n' "$dirs" | sort -V -r 2>/dev/null || printf '%s\n' "$dirs" | sort -r)
           for d in $sorted; do
@@ -234,15 +203,11 @@ jobs:
       - name: Verify APK contents
         run: |
           set -u
-          # 优先校验 release：装机走的是它，debug 只作兜底
           APK=$(ls out/*release*.apk 2>/dev/null | head -1)
           [ -n "$APK" ] || APK=$(ls out/*.apk 2>/dev/null | head -1)
           echo "APK: $APK"
           test -n "$APK" || { echo "::error::未产出 APK"; exit 1; }
 
-          # 解包后逐项核对运行时依赖是否真的进了包。
-          # 这些文件缺失时应用可以启动，但终端页只会显示
-          # “缺少运行环境组件”，属于装完才发现的问题，必须前置拦截。
           rm -rf apkx && mkdir -p apkx
           unzip -q "$APK" -d apkx
 
@@ -257,8 +222,6 @@ jobs:
             fi
           }
 
-          # 注意 libtalloc 的实际文件名是 libtalloc.so：jniLibs 只收 lib*.so，
-          # proot 需要的 soname libtalloc.so.2 由应用首次启动时复制生成。
           check "proot 可执行文件"        apkx/lib/arm64-v8a/libbfproot.so
           check "talloc 库"               apkx/lib/arm64-v8a/libtalloc.so
           check "shmem 库"                apkx/lib/arm64-v8a/libandroid-shmem.so
@@ -266,7 +229,6 @@ jobs:
           check "classes.dex"             apkx/classes.dex
           check "资源表"                  apkx/resources.arsc
 
-          # 架构必须只有 arm64-v8a：多架构会让包体翻倍且与 proot 二进制不匹配
           abis=$(ls apkx/lib 2>/dev/null | tr '\n' ' ')
           echo "  lib 架构: $abis"
           case "$abis" in
@@ -274,14 +236,12 @@ jobs:
             *) echo "::error title=架构不符::期望仅 arm64-v8a，实际 [$abis]"; fail=1 ;;
           esac
 
-          # rootfs 必须是有效 gzip，避免空文件或截断文件混入
           if [ -e apkx/assets/rootfs/termux-rootfs.tar ]; then
             gzip -t apkx/assets/rootfs/termux-rootfs.tar \
               && echo "  ok   rootfs gzip 完整性" \
               || { echo "::error title=rootfs 损坏::gzip 校验失败"; fail=1; }
           fi
 
-          # 版本号与包名核对，防止改漏 build.gradle
           PKG=$(grep -o 'package="[^"]*"' apkx/AndroidManifest.xml 2>/dev/null | head -1)
           echo "  manifest: ${PKG:-未解析到 package}"
 

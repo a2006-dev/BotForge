@@ -5,27 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Envelope 协议单元测试。
- *
- * ## 为什么这组测试值得写
- *
- * 之前每次改终端相关代码，都要等 CI 跑完 5 分钟、装机、手动点，才能知道
- * 「信封拼得对不对、解析会不会把命令输出吃掉」。而这些问题里绝大多数是
- * **纯字符串逻辑**，根本不需要真机。把协议抽成 [Envelope] 之后，这里覆盖：
- *
- * - 生成的 shell 片段结构是否合法（heredoc 结束符、引号配平、顺序）
- * - token 必须精确隔离（A 命令不能吃掉 B 命令的结束标记）
- * - 解析能否完整剥掉 begin / pid / end / ready 四类回显
- * - 多行命令、含引号和 $ 的命令不被破坏
- * - 超长输出被截断
- * - 未完成（超时）时 finished=false
- */
 class EnvelopeTest {
 
     private val token = "abc123"
 
-    // ------------------------------------------------------------ build
 
     @Test
     fun `build 包含完整的信封四段`() {
@@ -49,8 +32,6 @@ class EnvelopeTest {
 
     @Test
     fun `build 使用带引号的heredoc防止提前展开`() {
-        // <<'TAG' 而不是 <<TAG，否则命令里的 $VAR 和 `` 会在写文件前就被
-        // 外层 bash 展开，多行脚本会被改坏。
         val e = Envelope.build("echo \$HOME && echo `id`", token)
         assertTrue("heredoc 必须带引号", e.contains("<<'${Envelope.heredocTag(token)}'"))
     }
@@ -80,8 +61,6 @@ class EnvelopeTest {
 
     @Test
     fun `build 的命令脱离stdin`() {
-        // setsid + </dev/null 是这套协议能用的前提：
-        // 否则 cat / python3 会抢走管道里后续的信封内容。
         val e = Envelope.build("cat", token)
         assertTrue("缺 setsid", e.contains("setsid "))
         assertTrue("缺 </dev/null", e.contains("</dev/null"))
@@ -94,7 +73,6 @@ class EnvelopeTest {
         assertTrue("缺 \$?", e.contains("__bf_rc=\$?"))
     }
 
-    // ------------------------------------------------------------ parse
 
     @Test
     fun `parse 正常成功`() {
@@ -117,9 +95,6 @@ class EnvelopeTest {
     }
     @Test
     fun `parse 剥掉就绪标记`() {
-        // 真实管道里，就绪标记会与首条命令的输出粘在同一段里。
-        // parse 把 READY_MARKER 替换成空串，原位留下一行空行，
-        // 由折叠逻辑压掉，不能喂给模型。
         val raw = "${Envelope.READY_MARKER}\npkg unpacking...\n" +
             "__BF_END__:$token:0\n"
         val p = Envelope.parse(raw, token)
@@ -129,7 +104,6 @@ class EnvelopeTest {
 
     @Test
     fun `parse 不吞掉别的token的结束标记`() {
-        // A 命令的输出里如果恰好含 B 的 end 行，不能被当成自己的结束。
         val other = "zzz999"
         val raw = "__BF_BEGIN__:$token\n" +
             "some log __BF_END__:$other:0\n" +
@@ -179,11 +153,8 @@ class EnvelopeTest {
 
     @Test
     fun `parse 连续空行被压成一个`() {
-        // 信封里剥掉标记后常在中间留下空行，直接喂给模型会显得松散。
-        // 这里要求连续空行压成一行（但不同段落之间保留一个空行）。
         val raw = "__BF_BEGIN__:$token\na\n\n\n\nb\n__BF_END__:$token:0\n"
         val p = Envelope.parse(raw, token)
-        // 连续 N 个空行压成 1 个（保留段落感），不是全删。
         assertEquals("a\n\nb", p.output)
     }
 
@@ -196,14 +167,11 @@ class EnvelopeTest {
 
     @Test
     fun `parse 就绪标记与命令同段时输出干净`() {
-        // 真机上 READY_MARKER 往往和首条命令的输出粘在一起，
-        // 剥掉后不能在中间留空行。
         val raw = "${Envelope.READY_MARKER}\n__BF_BEGIN__:$token\nhi\n__BF_END__:$token:0\n"
         val p = Envelope.parse(raw, token)
         assertEquals("hi", p.output)
     }
 
-    // -------------------------------------------------------- withWorkdir
 
     @Test
     fun `withWorkdir 为空时不加前缀`() {

@@ -41,6 +41,7 @@ import com.ajx.botforge.ui.components.SmallButton
 import com.ajx.botforge.ui.components.StatusBadge
 import com.ajx.botforge.ui.components.StatusTone
 import com.ajx.botforge.ui.components.TextButton
+import com.ajx.botforge.ui.components.ToggleRow
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.data.BotForgeRepository
 import com.ajx.botforge.ui.theme.FontSize
@@ -72,6 +73,8 @@ fun BotEditScreen(
     var modelId by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(true) }
     var intents by remember { mutableStateOf(Config.GROUP_INTENTS) }
+    var memberEvent by remember { mutableStateOf(false) }
+    var intentProbeFailed by remember { mutableStateOf(false) }
 
     var personas by remember { mutableStateOf<List<Config.Persona>>(emptyList()) }
     var models by remember { mutableStateOf<List<Config.Model>>(emptyList()) }
@@ -97,7 +100,8 @@ fun BotEditScreen(
         appSecret,
         personaId,
         modelId,
-        if (enabled) "1" else "0"
+        if (enabled) "1" else "0",
+        if (memberEvent) "1" else "0"
     ).joinToString("|")
 
     val dirty = initialSnapshot != null && initialSnapshot != snapshotOf()
@@ -125,7 +129,9 @@ fun BotEditScreen(
                     personaId = b.personaId
                     modelId = b.modelId
                     enabled = b.enabled
-                    intents = b.intents
+                    intents = b.computedIntents
+                    memberEvent = b.memberEventEnabled
+                    intentProbeFailed = Config.intentProbeFailed(b.id)
                     savedId = b.id
                     savedBot = b
                 }
@@ -165,8 +171,9 @@ fun BotEditScreen(
                     personaId = personaId,
                     modelId = modelId,
                     enabled = enabled,
-                    intents = Config.GROUP_INTENTS,
-                    groups = existing?.groups ?: emptyList()
+                    intents = Config.GROUP_INTENTS or (if (memberEvent) Config.GROUP_MEMBER_INTENT else 0L),
+                    groups = existing?.groups ?: emptyList(),
+                    memberEventEnabled = memberEvent
                 )
                 repo.saveBot(bot)
                 savedId = id
@@ -369,6 +376,26 @@ fun BotEditScreen(
                     color = c.textMid,
                     fontSize = FontSize.caption
                 )
+                ToggleRow(
+                    title = Txt.BOTEDIT_MEMBER_EVENT_TITLE,
+                    subtitle = Txt.BOTEDIT_MEMBER_EVENT_DESC,
+                    checked = memberEvent,
+                    onCheckedChange = { v ->
+                        memberEvent = v
+                        intents = Config.GROUP_INTENTS or (if (v) Config.GROUP_MEMBER_INTENT else 0L)
+                        if (!v) {
+                            Config.clearIntentProbeFailed(botId)
+                            intentProbeFailed = false
+                        }
+                    }
+                )
+                if (intentProbeFailed && memberEvent) {
+                    Text(
+                        text = Txt.BOTEDIT_MEMBER_EVENT_WARN,
+                        color = c.textMid,
+                        fontSize = FontSize.caption
+                    )
+                }
             }
 
             Spacer(Modifier.height(Spacing.xl))

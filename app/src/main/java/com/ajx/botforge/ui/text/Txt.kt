@@ -98,6 +98,26 @@ object Txt {
     const val PERM_CONFIRM = "确认解除"
     const val PERM_CANCEL = "取消"
     const val PERM_UNBIND_UNAVAILABLE = "当前未绑定主人，无需解除。"
+    const val PERM_CONTACT_TITLE = "联系人"
+    const val PERM_CONTACT_HINT = "以下联系人来自好友事件与私聊记录，仅登记身份。新记录默认不具备管理权限，需在此显式授权后才会写入。"
+    const val PERM_CONTACT_GROUP_FRIEND = "新增好友"
+    const val PERM_CONTACT_GROUP_UNFRIENDED = "已删除好友"
+    const val PERM_CONTACT_GROUP_RECENT = "最近私聊"
+    const val PERM_CONTACT_EMPTY = "暂无记录"
+    fun PERM_CONTACT_HIDDEN(count: Int): String = "另有 $count 位联系人未展示"
+    fun PERM_CONTACT_FIRST_SEEN(time: String): String = "首次发现 $time"
+    fun PERM_CONTACT_LAST_SEEN(time: String): String = "最近联系 $time"
+    const val PERM_CONTACT_GRANT = "授权为管理员"
+    const val PERM_CONTACT_GRANT_TITLE = "授权为管理员"
+    const val PERM_CONTACT_GRANT_CONFIRM = "确认授权"
+    const val PERM_CONTACT_SCOPE_LABEL = "授权范围"
+    const val PERM_CONTACT_SCOPE_GLOBAL = "全局管理员"
+    const val PERM_CONTACT_SCOPE_GROUP = "仅本群管理员"
+    const val PERM_CONTACT_GROUP_LABEL = "群 OpenID"
+    const val PERM_CONTACT_GROUP_PLACEHOLDER = "填写该群的 OpenID"
+    const val PERM_CONTACT_GROUP_HELPER = "授权范围为「仅本群管理员」时必填"
+    const val PERM_CONTACT_GROUP_REQUIRED = "请填写群 OpenID"
+    fun PERM_CONTACT_GRANT_FAILED(reason: String): String = "授权失败：$reason"
     const val PERM_NOTE_TITLE = "权限说明"
     const val PERM_NOTE_BODY = "主人拥有全部权限；管理员可执行管理类指令，但不能转移主人身份。权限校验在机器人侧进行，此处界面仅用于查看与撤销。"
 
@@ -353,7 +373,7 @@ object Txt {
     const val FIELD_APPSECRET_LABEL = "AppSecret"
     const val BOT_ENABLED_DESC = "服务启动时建立连接"
     const val BOT_DISABLED_DESC = "服务跳过此机器人"
-    const val BOT_INTENTS_DESC = "固定为 GROUP_AND_C2C_EVENT（1<<25）。" +
+    const val BOT_INTENTS_DESC = "基础位为 GROUP_AND_C2C_EVENT（1<<25），开启群成员变动事件后叠加 1<<24。" +
             "旧版本写入 1174409216，含 3 个无权限位，" +
             "会导致网关在 Identify 后立即断开，因此该项不开放手工填写。"
     const val BOT_CREATE = "创建机器人"
@@ -988,6 +1008,20 @@ object Txt {
     const val BOTEDIT_TOGGLE_ENABLED = "启用此机器人"
 
     const val BOTEDIT_SECTION_INTENTS = "事件订阅"
+
+    const val BOTEDIT_MEMBER_EVENT_TITLE = "接入群成员变动事件"
+
+    const val BOTEDIT_MEMBER_EVENT_DESC = "订阅 GROUP_MEMBER_ADD / GROUP_MEMBER_REMOVE（1<<24）。" +
+            "需先在 QQ 开放平台为该应用申请群成员事件权限；未获批时网关可能拒绝鉴权。" +
+            "该事件仅在开启后逐条记录成员加入与移出，不提供历史全量成员名单。"
+
+    const val BOTEDIT_MEMBER_EVENT_WARN = "上次鉴权疑似因群成员事件权限未获批而失败，可关闭此开关后重连验证"
+
+    const val MEMBER_EVENT_AUTH_HINT = "鉴权失败，疑似群成员事件权限未获批"
+
+    const val MEMBER_EVENT_ADDED_FMT = "群成员加入：群 %s，成员 %s"
+
+    const val MEMBER_EVENT_REMOVED_FMT = "群成员移出：群 %s，成员 %s"
 
     const val BOTEDIT_PICK_PERSONA = "选择人设"
 

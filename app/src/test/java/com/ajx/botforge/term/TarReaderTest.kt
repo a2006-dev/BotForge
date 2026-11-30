@@ -10,14 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * TarReader 单元测试。
- *
- * 手动构造 ustar 字节流，覆盖解析器的关键分支。不依赖真实 rootfs 文件，
- * CI 无需携带大体积资源即可验证算法。
- *
- * 每个用例的字节布局在本地已用等价实现跑通并逐项比对过。
- */
 class TarReaderTest {
 
     private companion object {
@@ -29,11 +21,6 @@ class TarReaderTest {
         val TYPE_PAX = 'x'.code.toByte()
     }
 
-    /**
-     * 构造 ustar 头块。字段宽度严格按 POSIX：
-     * name 100 / mode 8 / uid 8 / gid 8 / size 12 / mtime 12 /
-     * chksum 8 / typeflag 1 / linkname 100。
-     */
     private fun header(
         name: String,
         size: Long,
@@ -46,13 +33,13 @@ class TarReaderTest {
 
         val mode = String.format("%07o", 0b111_101_101).toByteArray()
         mode.copyInto(b, 100, 0, minOf(mode.size, 7))
-        "0000000".toByteArray().copyInto(b, 108)   // uid
-        "0000000".toByteArray().copyInto(b, 116)   // gid
+        "0000000".toByteArray().copyInto(b, 108)
+        "0000000".toByteArray().copyInto(b, 116)
 
         val sizeStr = String.format("%011o", size).toByteArray()
         sizeStr.copyInto(b, 124, 0, minOf(sizeStr.size, 11))
-        "00000000000".toByteArray().copyInto(b, 136) // mtime
-        for (i in 148 until 156) b[i] = ' '.code.toByte() // chksum 占位
+        "00000000000".toByteArray().copyInto(b, 136)
+        for (i in 148 until 156) b[i] = ' '.code.toByte()
 
         b[156] = type
         val lb = linkName.toByteArray(Charsets.UTF_8)
@@ -62,13 +49,11 @@ class TarReaderTest {
         return b
     }
 
-    /** 正文补齐到 512 边界。 */
     private fun body(data: ByteArray): ByteArray {
         val pad = (BLOCK - (data.size % BLOCK)) % BLOCK
         return data + ByteArray(pad)
     }
 
-    /** 拼接条目并追加两字节全零结束块。 */
     private fun tarOf(vararg parts: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
         parts.forEach { out.write(it) }
@@ -117,7 +102,6 @@ class TarReaderTest {
 
     @Test
     fun `多条目顺序读取不受填充影响`() {
-        // 700 字节不是 512 的整数倍，用于验证对齐计算
         val a = ByteArray(700) { (it % 256).toByte() }
         val b = "second".toByteArray()
         val bytes = tarOf(
@@ -151,7 +135,6 @@ class TarReaderTest {
 
         val reader = TarReader(ByteArrayInputStream(bytes))
         assertEquals("skip.bin", reader.nextEntry()!!.name)
-        // 不读正文直接取下一项，实现须自行跳过
         val e2 = reader.nextEntry()!!
         assertEquals("after.txt", e2.name)
         val out = ByteArrayOutputStream()

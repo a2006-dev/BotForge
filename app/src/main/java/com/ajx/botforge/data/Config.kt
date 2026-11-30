@@ -15,6 +15,8 @@ object Config {
 
     const val GROUP_INTENTS = 1L shl 25
 
+    const val GROUP_MEMBER_INTENT = 1L shl 24
+
     private val writeLock = Any()
 
     fun <T> withWriteLock(block: () -> T): T = synchronized(writeLock) { block() }
@@ -127,7 +129,8 @@ object Config {
                         modelId = SEED_MODEL_ID,
                         enabled = true,
                         intents = GROUP_INTENTS,
-                        groups = mutableListOf()
+                        groups = mutableListOf(),
+                        memberEventEnabled = false
                     )
                 )
             )
@@ -257,8 +260,14 @@ object Config {
         val enabled: Boolean,
 
         val intents: Long = 1L shl 25,
-        val groups: List<GroupCfg> = emptyList()
-    )
+        val groups: List<GroupCfg> = emptyList(),
+
+        val memberEventEnabled: Boolean = false
+    ) {
+
+        val computedIntents: Long
+            get() = Config.GROUP_INTENTS or (if (memberEventEnabled) Config.GROUP_MEMBER_INTENT else 0L)
+    }
 
     data class GroupCfg(
         val groupOpenId: String,
@@ -297,9 +306,8 @@ object Config {
             }
 
             val rawIntents = o.optLong("intents", GROUP_INTENTS)
-            val fixedIntents =
-                if (rawIntents and GROUP_INTENTS == 0L) GROUP_INTENTS
-                else rawIntents and GROUP_INTENTS
+            val memberBit = rawIntents and GROUP_MEMBER_INTENT != 0L
+            val memberEvent = o.optBoolean("memberEvent", memberBit)
             list.add(
                 Bot(
                     o.optString("id"),
@@ -309,8 +317,9 @@ object Config {
                     o.optString("personaId"),
                     o.optString("modelId"),
                     o.optBoolean("enabled", true),
-                    fixedIntents,
-                    gs
+                    GROUP_INTENTS or (if (memberEvent) GROUP_MEMBER_INTENT else 0L),
+                    gs,
+                    memberEvent
                 )
             )
         }
@@ -336,7 +345,8 @@ object Config {
             o.put("personaId", b.personaId)
             o.put("modelId", b.modelId)
             o.put("enabled", b.enabled)
-            o.put("intents", b.intents)
+            o.put("intents", b.computedIntents)
+            o.put("memberEvent", b.memberEventEnabled)
             val ga = JSONArray()
             b.groups.forEach { g ->
                 val go = JSONObject()
@@ -611,6 +621,22 @@ object Config {
 
     fun newId(prefix: String): String =
         prefix + "_" + System.currentTimeMillis().toString(36)
+
+    private const val KEY_INTENT_PROBE_PREFIX = "intent_probe_"
+
+    fun intentProbeFailed(botId: String): Boolean =
+        if (botId.isEmpty()) false
+        else sp.getBoolean(KEY_INTENT_PROBE_PREFIX + botId, false)
+
+    fun markIntentProbeFailed(botId: String) {
+        if (botId.isEmpty()) return
+        sp.edit().putBoolean(KEY_INTENT_PROBE_PREFIX + botId, true).apply()
+    }
+
+    fun clearIntentProbeFailed(botId: String) {
+        if (botId.isEmpty()) return
+        sp.edit().remove(KEY_INTENT_PROBE_PREFIX + botId).apply()
+    }
 
     private val SEED_PERSONA_PROMPT = """
 你是一个跑在用户自己手机上的私人助理型机器人，名字是 BotForge。

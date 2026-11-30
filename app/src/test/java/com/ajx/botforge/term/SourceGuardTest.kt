@@ -5,23 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 源码结构守卫。
- *
- * ## 为什么要用测试来检查源文件
- *
- * 这个仓库在 1.4.7 / 1.4.8 / 1.4.9 / 1.7.0 上连续踩过同一类问题：
- *
- * 1. 编辑脚本吃掉 `fun xxx` 前的四格缩进，函数掉出 `object`，编译器报出
- *    一堆 `Unresolved reference`，还附带一个完全误导的 `Missing }`；
- * 2. 1.7.0 行尾多了一个引号，CI 报 `Unexpected tokens`，等 5 分钟才知道。
- *
- * 这两类问题的共同点是：**不需要运行 App 就能判断**。放进单元测试后，
- * `gradle :app:testDebugUnitTest` 会先于打包把它们拦下来。
- *
- * 测试通过相对路径定位源文件。Gradle 跑单测时工作目录是 app 模块，
- * 所以从 `src/main/java` 直接找即可；同时兼容从仓库根目录运行的情况。
- */
 class SourceGuardTest {
 
     private fun read(rel: String): String {
@@ -50,8 +33,6 @@ class SourceGuardTest {
     fun `花括号必须配平`() {
         kotlinFiles.forEach { rel ->
             val s = read(rel)
-            // 粗略但有效：Kotlin 字符串里出现不成对花括号的概率极低，
-            // 而这里要抓的是「编辑脚本把函数挪出类」这类结构性破坏。
             assertEquals(
                 "$rel 花括号不配平",
                 s.count { it == '{' },
@@ -71,10 +52,7 @@ class SourceGuardTest {
                 if (line.startsWith("import ")) return@forEachIndexed
                 if (line.startsWith("//") || line.startsWith("*")) return@forEachIndexed
                 if (line.startsWith("/*") || line.startsWith("*/")) return@forEachIndexed
-                // 两个空格及以上的缩进属于类体内部，跳过
                 if (line.startsWith(" ")) return@forEachIndexed
-                // 允许的顶层形态：object / class / fun / val / const / @
-                // 类/函数的续行（如 `class Foo(\n  ...\n) {`）也合法
                 if (line == ") {" || line.startsWith(") :") || line.startsWith("){")) {
                     return@forEachIndexed
                 }
@@ -108,14 +86,10 @@ class SourceGuardTest {
 
     @Test
     fun `行尾不允许出现连续两个引号`() {
-        // 1.7.0 的编译失败就是 joinToString(" ")" 末尾多了个引号。
-        // Kotlin 里 `= "x""` 这种结尾一定是笔误。
         kotlinFiles.forEach { rel ->
             read(rel).lines().forEachIndexed { idx, raw ->
                 val line = raw.trimEnd()
                 if (line.endsWith("\"\"")) {
-                    // 允许的是在字符串里显式写空串，形如 .equals("") 或以 ", \"\"" 结尾，
-                    // 这些都不会以裸引号结尾。这里只抓真正可疑的收尾。
                     val suspicious = !line.contains("(") || !line.contains(")")
                     assertTrue(
                         "$rel:${idx + 1} 行尾连续引号，疑似笔误：\n  $line",
@@ -139,23 +113,6 @@ class SourceGuardTest {
         )
     }
 
-    /**
-     * Compose 注解守卫。
-     *
-     * 这个坑在 1.8.8 上连续踩了两次：往 SettingsScreen 里插新 Composable 时，
-     * 插入点带着 `@Composable` 前缀，结果出现「注解 + 注释 + 注解」，
-     * 编译器报 `This annotation is not repeatable`；把多的那个删掉，
-     * 又连带删掉了原有函数的注解，报 `@Composable invocations can only
-     * happen from the context of a @Composable function`。
-     *
-     * 两次都只影响编译、不影响逻辑，但每次要等几分钟 CI 才知道。
-     * 这里用源码断言把它提前到单测阶段。
-     *
-     * 判定刻意保守：只认「大写的 Composable 函数名 + 左括号」这种确定形态，
-     * 加上 Column/Row/Box/Spacer 这类容器。
-     * 不要收 Text( —— 它在字符串字面量里太常见（"断线"/"断线文本" 等），
-     * 也不要用裸词匹配（HeroMetric 这种数据类会被误判）。
-     */
     @Test
     fun `使用 Composable 的函数必须带 @Composable 注解`() {
         val files = listOf(
@@ -164,7 +121,6 @@ class SourceGuardTest {
             "ui/components/Buttons.kt",
             "ui/components/Layout.kt"
         )
-        // 只匹配「函数调用」形态：大写开头标识符紧跟左括号
         val composableCall = Regex(
             "\\b(Column|Row|Box|Spacer|Surface|LazyColumn|LazyRow|" +
             "SettingGroup|ThemeRow|SwitchRow|ActionRow|TrackSwitch|" +
@@ -176,7 +132,6 @@ class SourceGuardTest {
             lines.forEachIndexed { i, raw ->
                 val m = Regex("^(?:private\\s+)?fun\\s+(\\w+)").find(raw) ?: return@forEachIndexed
                 val name = m.groupValues[1]
-                // 粗扫函数体
                 var depth = 0
                 var started = false
                 var j = i + 1
@@ -187,7 +142,6 @@ class SourceGuardTest {
                     j++
                 }
                 val body = lines.subList(i + 1, minOf(j + 1, lines.size)).joinToString("\n")
-                // 去掉行注释与字符串字面量，避免 "断线" 之类被当成调用
                 val cleaned = body
                     .replace(Regex("//[^\\n]*"), "")
                     .replace(Regex("\"([^\"\\\\]|\\\\.)*\""), "\"\"")

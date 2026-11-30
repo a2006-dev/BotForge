@@ -5,22 +5,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * [MemoryCompactor] 的回归测试。
- *
- * ## 为什么这段逻辑值得单独钉住
- *
- * 压缩是「记忆不再无痕丢失」的唯一保障，而它的失败方式是安静的：
- * 摘要丢了关键条目、或摘要本身无限膨胀，都不会抛异常，只表现为模型
- * 突然答非所问、或者每轮请求的 token 反而更多。所以这里把条数、角色、
- * 关键词留存、长度上限、幂等性逐条钉死。
- *
- * ## 为什么能跑在 JVM 单测里
- *
- * [MemoryCompactor] 不 import android 与 org.json，只吃 `Memory.Turn` 这个
- * 普通 data class（构造它不会触发任何 android 桩方法），因此不会撞上
- * not mocked 的假红。
- */
 class MemoryCompactorTest {
 
     private fun turns(n: Int, prefix: String = "内容"): List<Memory.Turn> {
@@ -31,7 +15,6 @@ class MemoryCompactorTest {
         }
     }
 
-    /** 1. 不超限时原样返回：条数、内容、顺序都不能变，也不能改动入参 */
     @Test
     fun `不超限时原样返回且不动入参`() {
         val src = turns(5)
@@ -42,7 +25,6 @@ class MemoryCompactorTest {
         assertEquals("入参内容不该被就地替换", "内容0", src[0].content)
     }
 
-    /** 2. 超限时压成一条摘要 + 尾部 keepTurns 条原文 */
     @Test
     fun `超限时条数为 keepTurns 加一且尾部逐条相同`() {
         val src = turns(30)
@@ -57,7 +39,6 @@ class MemoryCompactorTest {
         }
     }
 
-    /** 3. 摘要的角色是 system：它不是任何一方说的话 */
     @Test
     fun `摘要 turn 的角色是 system`() {
         val out = MemoryCompactor.compact(turns(30), 10)
@@ -73,7 +54,6 @@ class MemoryCompactorTest {
         )
     }
 
-    /** 4. 被压掉的轮次要留下可检索的内容片段，不能只剩一句「已压缩」 */
     @Test
     fun `摘要里保留被压掉轮次的内容片段`() {
         val src = turns(30)
@@ -89,7 +69,6 @@ class MemoryCompactorTest {
         )
     }
 
-    /** 5. 摘要长度有硬上限：压缩完不能比原文占更多 token */
     @Test
     fun `摘要长度不超过上限`() {
         val filler = "x".repeat(500)
@@ -110,7 +89,6 @@ class MemoryCompactorTest {
         assertTrue("超限时应留下省略提示", out[0].content.contains("条已省略"))
     }
 
-    /** 6. 幂等：对结果再压一次，条数不变，也不会多出一条摘要 */
     @Test
     fun `对结果再压缩条数不变`() {
         val first = MemoryCompactor.compact(turns(30), 10)
@@ -124,7 +102,6 @@ class MemoryCompactorTest {
         assertEquals("非摘要部分不应被改动", first.drop(1), second.drop(1))
     }
 
-    /** 7. 二次压缩继承旧摘要的条目行：关键词不能因为「摘要在头部」而蒸发 */
     @Test
     fun `二次压缩继承旧摘要的条目`() {
         val src = turns(10)
@@ -145,7 +122,6 @@ class MemoryCompactorTest {
         )
     }
 
-    /** 附：默认保留轮数是一半，且与 Memory 的 120 上限配套 */
     @Test
     fun `默认保留轮数为上限的一半`() {
         assertEquals("keepTurns 默认值应为 MAX_TURNS 的一半", 60, MemoryCompactor.KEEP_TURNS)

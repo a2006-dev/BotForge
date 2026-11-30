@@ -4,6 +4,7 @@ import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.FriendRegistry
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.ui.text.Txt
 import org.json.JSONObject
 import java.net.URI
@@ -264,7 +265,7 @@ class BotClient(
                 put("op", 2)
                 put("d", JSONObject().apply {
                     put("token", "QQBot " + session.token)
-                    put("intents", cfg.intents)
+                    put("intents", cfg.computedIntents)
                     put("shard", org.json.JSONArray().put(0).put(1))
                     put("properties", JSONObject().apply {
                         put("\$os", "Android")
@@ -274,7 +275,7 @@ class BotClient(
                 })
             }
             g.ws.send(p.toString())
-            Logger.i("Bot", "发送鉴权包 intents=${cfg.intents}")
+            Logger.i("Bot", "发送鉴权包 intents=${cfg.computedIntents}")
         }
     }
 
@@ -351,6 +352,7 @@ class BotClient(
                         Logger.i("Bot", "★ 已上线: $botNameCache (session=${g.sessionId.take(8)})")
                         publishState(BotConnState.CONNECTED, connectedAt = g.connectedAt)
                         reportStatus("$botNameCache 已上线")
+                        runCatching { Config.clearIntentProbeFailed(cfg.id) }
                     }
                     "RESUMED" -> {
                         g.ready = true
@@ -361,6 +363,8 @@ class BotClient(
                     "GROUP_AT_MESSAGE_CREATE",
                     "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj)
                     "C2C_MESSAGE_CREATE" -> onC2cMessage(obj)
+                    "GROUP_MEMBER_ADD" -> onGroupMemberAdd(obj)
+                    "GROUP_MEMBER_REMOVE" -> onGroupMemberRemove(obj)
                     "GROUP_ADD_ROBOT" -> onGroupAddRobot(obj)
                     "GROUP_DEL_ROBOT" -> onGroupDelRobot(obj)
                     "FRIEND_ADD" -> onFriendAdd(obj)
@@ -388,6 +392,10 @@ class BotClient(
 
                 resumeSessionId = ""
                 resumeSeq = 0
+                if (cfg.memberEventEnabled) {
+                    runCatching { Config.markIntentProbeFailed(cfg.id) }
+                    reportStatus(Txt.MEMBER_EVENT_AUTH_HINT)
+                }
                 QqApi.token(session, force = true)
                 runCatching { g.ws.close() }
             }
@@ -482,6 +490,30 @@ class BotClient(
         runCatching { handler(ev) }.onFailure {
             Logger.e("Bot", "处理异常: ${it.message}")
         }
+    }
+
+    private fun onGroupMemberAdd(obj: JSONObject) {
+        val d = obj.optJSONObject("d") ?: return
+        val groupOpenId = d.optString("group_openid").trim()
+        val memberOpenId = d.optString("member_openid").trim()
+        if (groupOpenId.isEmpty() || memberOpenId.isEmpty()) return
+        runCatching { MemberRegistry.noteMember(cfg.id, groupOpenId, memberOpenId) }
+        Logger.i(
+            "Bot",
+            String.format(Txt.MEMBER_EVENT_ADDED_FMT, groupOpenId.takeLast(6), memberOpenId.takeLast(6))
+        )
+    }
+
+    private fun onGroupMemberRemove(obj: JSONObject) {
+        val d = obj.optJSONObject("d") ?: return
+        val groupOpenId = d.optString("group_openid").trim()
+        val memberOpenId = d.optString("member_openid").trim()
+        if (groupOpenId.isEmpty() || memberOpenId.isEmpty()) return
+        runCatching { MemberRegistry.markLeft(cfg.id, groupOpenId, memberOpenId) }
+        Logger.i(
+            "Bot",
+            String.format(Txt.MEMBER_EVENT_REMOVED_FMT, groupOpenId.takeLast(6), memberOpenId.takeLast(6))
+        )
     }
 
     private fun onGroupAddRobot(obj: JSONObject) {

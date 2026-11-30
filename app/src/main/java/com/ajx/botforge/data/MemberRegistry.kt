@@ -21,13 +21,17 @@ object MemberRegistry {
         val lastSeenAt: Long,
         val messageCount: Int = 0,
 
-        val note: String = ""
+        val note: String = "",
+
+        val leftAt: Long = 0L
     ) {
 
         fun shortId(): String = memberOpenId.takeLast(6)
 
         fun displayName(): String =
             if (note.isNotBlank()) note else "成员 " + shortId()
+
+        fun hasLeft(): Boolean = leftAt > 0L
     }
 
     private fun key(botId: String) = KEY_PREFIX + botId
@@ -47,7 +51,8 @@ object MemberRegistry {
             val old = list[idx]
             list[idx] = old.copy(
                 lastSeenAt = now,
-                messageCount = old.messageCount + 1
+                messageCount = old.messageCount + 1,
+                leftAt = 0L
             )
             list
         } else {
@@ -58,6 +63,34 @@ object MemberRegistry {
                 firstSeenAt = now,
                 lastSeenAt = now,
                 messageCount = 1
+            )
+        }
+        write(botId, updated)
+    }
+
+    fun markLeft(
+        botId: String,
+        groupOpenId: String,
+        memberOpenId: String,
+        now: Long = System.currentTimeMillis()
+    ) {
+        if (botId.isEmpty() || groupOpenId.isEmpty() || memberOpenId.isEmpty()) return
+        val list = rawList(botId)
+        val idx = list.indexOfFirst {
+            it.groupOpenId == groupOpenId && it.memberOpenId == memberOpenId
+        }
+        val updated = if (idx >= 0) {
+            list[idx] = list[idx].copy(leftAt = now)
+            list
+        } else {
+            list + Member(
+                botId = botId,
+                groupOpenId = groupOpenId,
+                memberOpenId = memberOpenId,
+                firstSeenAt = now,
+                lastSeenAt = now,
+                messageCount = 0,
+                leftAt = now
             )
         }
         write(botId, updated)
@@ -130,7 +163,8 @@ object MemberRegistry {
                     firstSeenAt = p.getOrNull(2)?.toLongOrNull() ?: 0L,
                     lastSeenAt = p.getOrNull(3)?.toLongOrNull() ?: 0L,
                     messageCount = p.getOrNull(4)?.toIntOrNull() ?: 0,
-                    note = p.getOrNull(5).orEmpty()
+                    note = p.getOrNull(5).orEmpty(),
+                    leftAt = p.getOrNull(6)?.toLongOrNull() ?: 0L
                 )
             )
         }
@@ -145,7 +179,8 @@ object MemberRegistry {
                 m.firstSeenAt.toString(),
                 m.lastSeenAt.toString(),
                 m.messageCount.toString(),
-                m.note
+                m.note,
+                m.leftAt.toString()
             ).joinToString("|")
         }
         sp.edit().putString(key(botId), text).apply()

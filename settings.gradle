@@ -1,6 +1,5 @@
 pluginManagement {
     repositories {
-        // mavenCentral 优先：gradlePluginPortal 在 CI 上常被限流（429 Too Many Requests）
         mavenCentral()
         google()
         gradlePluginPortal()

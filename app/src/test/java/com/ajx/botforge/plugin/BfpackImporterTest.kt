@@ -10,29 +10,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * `.bfpack` 导入器的安全边界测试。
- *
- * ## 为什么只测这些
- *
- * 完整的导入流程要经过 [PluginManifest.parse]，而它依赖 `org.json`。
- * JVM 单测里 `android.jar` 是桩，`JSONObject` 的方法会抛
- * `RuntimeException: Method ... not mocked`，所以凡是会走到 parse 的用例
- * 都跑不了。
- *
- * 这里只测**不经过 parse** 的部分，也就是最容易出安全事故的那一层：
- * 解压时的路径校验、体积限制、临时目录清理、卸载的 id 校验。
- * 这些逻辑全是纯文件系统操作，不碰 JSON，能在 JVM 上稳定运行。
- *
- * manifest 语义（api 版本、指令必填、入口缺失）的验证放到真机或用
- * Robolectric 的集成测试里，不在这一层硬凑。
- */
 class BfpackImporterTest {
 
     private fun tmpRoot(): File =
         File(System.getProperty("java.io.tmpdir"), "bfpack_test_${System.nanoTime()}").apply { mkdirs() }
 
-    /** 造一个 zip，entries 是 (路径, 内容) */
     private fun makeZip(target: File, vararg entries: Pair<String, String>): File {
         ZipOutputStream(target.outputStream().buffered()).use { zos ->
             entries.forEach { (name, content) ->
@@ -44,14 +26,7 @@ class BfpackImporterTest {
         return target
     }
 
-    // ---------------- 路径穿越：最关键的三个 ----------------
 
-    /**
-     * 上层目录穿越。
-     *
-     * 断言两件事：必须抛异常，且文件不能真的落到目标目录之外。
-     * 只断言抛异常是不够的——有可能先写了文件再抛。
-     */
     @Test
     fun `拒绝上层目录穿越`() {
         val root = tmpRoot()
@@ -70,12 +45,6 @@ class BfpackImporterTest {
         assertFalse("绝不能把文件写到上级目录", outside.exists())
     }
 
-    /**
-     * 嵌套形式的穿越。
-     *
-     * `a/b/../../../x` 在字符串上不以 `../` 开头，
-     * 用 startsWith("../") 做校验的实现会漏掉这种。这里钉住逐段判断的行为。
-     */
     @Test
     fun `拒绝嵌套形式穿越`() {
         val root = tmpRoot()
@@ -105,12 +74,7 @@ class BfpackImporterTest {
         assertTrue("以 / 开头的条目必须拒绝", threw)
     }
 
-    // ---------------- 临时目录清理 ----------------
 
-    /**
-     * preview 是「点开看看」的动作，用户可能根本不装。
-     * 如果每次都留一份解压目录，用几次就攒出一堆垃圾。
-     */
     @Test
     fun `preview 不留下临时目录`() {
         val root = tmpRoot()
@@ -119,14 +83,11 @@ class BfpackImporterTest {
             "plugin.json" to "{}",
             "main.sh" to "echo hi"
         )
-        // 这里不关心 preview 返回什么（会因缺 commands 判失败），
-        // 只关心它有没有把 .staging_ 目录留下。
         runCatching { BfpackImporter.preview(pack, root) }
         val leftovers = root.listFiles { f -> f.name.startsWith(".staging_") } ?: emptyArray()
         assertEquals("preview 必须清理临时目录", 0, leftovers.size)
     }
 
-    // ---------------- 卸载 ----------------
 
     @Test
     fun `卸载会删掉包目录`() {
@@ -138,10 +99,6 @@ class BfpackImporterTest {
         assertFalse("目录应被删除", pkg.exists())
     }
 
-    /**
-     * 卸载的 id 来自界面，但界面也可能传进 URL 解码过的怪东西。
-     * 这几个都是能穿越出插件目录的输入，必须挡住。
-     */
     @Test
     fun `卸载拒绝非法 id`() {
         val root = tmpRoot()

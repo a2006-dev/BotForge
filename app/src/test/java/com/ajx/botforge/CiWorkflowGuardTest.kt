@@ -5,22 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * CI 配置守卫（任务书 Milestone 1 第三项）。
- *
- * ## 为什么这一项必须用测试来守
- *
- * 打包流水线里有一步 `Build debug` 被设成了 `continue-on-error: true`。
- * 于是编译失败时整个 run 依然显示 ✓，绿得像没事。
- *
- * 这个设置的代价在 1.8.x 时暴露过：连续几个提交的「CI 全绿」里，
- * 有的是真绿，有的是 debug 编译其实挂了但被吞掉，最后靠装包才发现。
- * 一个永久为真的信号，等于没有信号。
- *
- * 用 `gradle :app:testDebugUnitTest` 来守它还有一个附带好处：
- * 这一步本身在 workflow 里排在 Build 之前，一旦配置被改坏，
- * 会在「还没开始打包」的阶段就报出来。
- */
 class CiWorkflowGuardTest {
 
     private fun readWorkflow(): String {
@@ -40,7 +24,6 @@ class CiWorkflowGuardTest {
     fun `debug 与 release 编译失败不得被 continue-on-error 吞掉`() {
         val src = readWorkflow()
 
-        // 逐个 step 检查：从 "- name: Xxx" 到下一条 "- name:" 之间算一段
         val blocks = src.split(Regex("""(?m)^\s*-\s*name:\s*""")).drop(1)
         val offenders = blocks.filter { b ->
             val title = b.lineSequence().first().trim()
@@ -75,8 +58,6 @@ class CiWorkflowGuardTest {
     @Test
     fun `CI 必须校验运行时真正使用的 rootfs`() {
         val src = readWorkflow()
-        // 运行时绑定的是 termux-rootfs.tar（见 TerminalEnvironment.TERMUX_PREFIX）。
-        // 校验却查 alpine 的话，装完才会发现「缺少运行环境组件」。
         assertTrue(
             "APK 校验必须检查 assets/rootfs/termux-rootfs.tar",
             src.contains("assets/rootfs/termux-rootfs.tar")
@@ -90,7 +71,6 @@ class CiWorkflowGuardTest {
     @Test
     fun `密钥不得出现在构建脚本里`() {
         val src = readWorkflow()
-        // 只允许从 secrets 读，硬编码的 key 会被 git 历史永久记住
         val hardcoded = Regex("""ghp_[A-Za-z0-9]{20,}""")
         assertEquals(
             "工作流里出现了疑似硬编码的 GitHub token",
