@@ -37,7 +37,14 @@ object PluginBridge {
         "group.unmute",
         "group.recall",
         "group.join_list",
-        "group.join_review"
+        "group.join_review",
+        "device.info",
+        "device.time",
+        "device.location",
+        "device.permissions",
+        "device.settings",
+        "plugin.list",
+        "plugin.invoke"
     )
 
     class Ctx(
@@ -46,7 +53,8 @@ object PluginBridge {
         val groupOpenId: String = "",
         val userOpenId: String = "",
         val messageId: String = "",
-        val text: String = ""
+        val text: String = "",
+        val appContext: Context
     )
 
     fun dirOf(hostDir: File): File = File(hostDir, DIR_NAME)
@@ -154,6 +162,19 @@ object PluginBridge {
     }
 
     fun call(ctx: Ctx, action: String, args: JSONObject): String {
+        val device = DeviceBridge.call(ctx.appContext, action, args)
+        if (device != null) return done(device)
+        if (action == "plugin.invoke") {
+            val target = args.optString("package").trim()
+            val command = args.optString("command").trim().removePrefix("/")
+            if (target.isEmpty() || command.isEmpty()) return error("package 与 command 不能为空")
+            val out = PluginRelay.invoke(ctx, target, command, args.optString("args"))
+            if (out == null) return error("调用失败：$target")
+            return done(JSONObject().put("output", out))
+        }
+        if (action == "plugin.list") {
+            return done(JSONObject().put("packages", PluginRelay.listPackageIds()).toString())
+        }
         val bot = ctx.bot ?: return error("当前没有关联的机器人")
         return try {
             val body = when (action) {

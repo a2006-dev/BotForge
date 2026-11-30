@@ -136,6 +136,10 @@ object BotManager {
 
     fun snapshot(botId: String): Config.Bot? = synchronized(lock) { snapshots[botId] }
 
+    fun isOnline(botId: String): Boolean = synchronized(lock) {
+        clients[botId]?.isOnline() == true
+    }
+
     fun isServiceReady(): Boolean = appCtx != null && BotService.instance != null
 
     fun count(): Int = synchronized(lock) { clients.size }

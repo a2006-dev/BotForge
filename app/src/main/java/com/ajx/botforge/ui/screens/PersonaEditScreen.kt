@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.ajx.botforge.data.Config
@@ -48,11 +49,13 @@ import kotlinx.coroutines.launch
 fun PersonaEditScreen(
     personaId: String,
     onBack: () -> Unit,
-    onSaved: () -> Unit
+    onSaved: () -> Unit,
+    onOpenLearned: (String) -> Unit = {}
 ) {
     val c = botColors
     val repo = remember { BotForgeRepository() }
     val scope = rememberCoroutineScope()
+    val appCtx = LocalContext.current.applicationContext
 
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -69,6 +72,10 @@ fun PersonaEditScreen(
     var initialSnapshot by remember { mutableStateOf<String?>(null) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
+
+    var pendingCount by remember { mutableStateOf(0) }
+
+    var bumpLearned by remember { mutableStateOf(0) }
 
     val isNew = personaId.isEmpty()
 
@@ -115,6 +122,12 @@ fun PersonaEditScreen(
             }
         }
         initialSnapshot = snapshotOf()
+    }
+
+    LaunchedEffect(personaId, bumpLearned) {
+        if (personaId.isNotEmpty()) {
+            pendingCount = com.ajx.botforge.ai.LearnedProfile.pending(appCtx, personaId).size
+        }
     }
 
     val canSave = name.isNotBlank() && prompt.isNotBlank() && !saving && !loadFailed
@@ -259,6 +272,39 @@ fun PersonaEditScreen(
                 keyboardType = KeyboardType.Number,
                 helper = "每次请求携带最近多少条历史"
             )
+
+            Spacer(Modifier.height(Spacing.lg))
+            SectionHeader(Txt.LEARNED_TITLE)
+            Spacer(Modifier.height(Spacing.sm))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isNew) {
+                        if (personaId.isNotEmpty()) onOpenLearned(personaId)
+                    }
+                    .padding(vertical = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = Txt.LEARNED_ENTRY_TITLE,
+                        color = if (isNew) c.textLow else c.textHigh,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (isNew) Txt.LEARNED_ENTRY_NEW else Txt.LEARNED_ENTRY_DESC,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                }
+                if (!isNew) {
+                    StatusBadge(
+                        text = String.format(Txt.LEARNED_ENTRY_BADGE_FMT, pendingCount),
+                        tone = if (pendingCount > 0) StatusTone.Warning else StatusTone.Neutral
+                    )
+                }
+            }
 
             Spacer(Modifier.height(Spacing.lg))
             SectionHeader("生成参数")

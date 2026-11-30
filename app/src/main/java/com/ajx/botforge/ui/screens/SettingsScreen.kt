@@ -88,6 +88,14 @@ fun SettingsScreen(
     var autoRestart by remember { mutableStateOf(true) }
     var searchEnabled by remember { mutableStateOf(true) }
     var agentEnabled by remember { mutableStateOf(false) }
+    var naturalTone by remember { mutableStateOf(true) }
+    var proactiveEnabled by remember { mutableStateOf(false) }
+    var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
+    var proactiveGap by remember { mutableIntStateOf(90) }
+    var proactiveLimit by remember { mutableIntStateOf(3) }
+    var proactiveQuiet by remember { mutableIntStateOf(20) }
+    var proactiveChars by remember { mutableIntStateOf(12) }
+    var proactiveTargets by remember { mutableStateOf("") }
     var toolRounds by remember { mutableIntStateOf(Config.toolMaxRounds) }
     var termMode by remember { mutableIntStateOf(Config.termMode) }
     var termChosen by remember { mutableStateOf(Config.termChosen) }
@@ -115,6 +123,14 @@ fun SettingsScreen(
         autoRestart = Config.autoRestart
         searchEnabled = Config.searchEnabled
         agentEnabled = Config.agentEnabled
+        naturalTone = Config.naturalTone
+        proactiveEnabled = Config.proactiveEnabled
+        proactiveWindow = Config.proactiveWindow
+        proactiveGap = Config.proactiveMinGapMin
+        proactiveLimit = Config.proactiveDailyLimit
+        proactiveQuiet = Config.proactiveQuietMin
+        proactiveChars = Config.proactiveMinChars
+        proactiveTargets = Config.proactiveTargets
         toolRounds = Config.toolMaxRounds
         termMode = Config.termMode
         termChosen = Config.termChosen
@@ -421,6 +437,152 @@ fun SettingsScreen(
                         }
                         SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
                     }
+                }
+            }
+
+            SectionHeader(Txt.SET_SECTION_TONE)
+            SettingGroup {
+                ToggleRow(
+                    title = Txt.SET_TONE_TITLE,
+                    subtitle = Txt.SET_TONE_DESC,
+                    checked = naturalTone,
+                    onCheckedChange = { v ->
+                        naturalTone = v
+                        Config.naturalTone = v
+                    }
+                )
+            }
+
+            SectionHeader(Txt.SET_SECTION_PROACTIVE)
+            SettingGroup {
+                ToggleRow(
+                    title = Txt.SET_PROACTIVE_TITLE,
+                    subtitle = Txt.SET_PROACTIVE_DESC,
+                    checked = proactiveEnabled,
+                    onCheckedChange = { v ->
+                        proactiveEnabled = v
+                        Config.proactiveEnabled = v
+                    }
+                )
+                SettingDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md)
+                ) {
+                    Text(
+                        text = Txt.SET_PROACTIVE_WINDOW,
+                        color = c.textHigh,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = Txt.SET_PROACTIVE_WINDOW_DESC,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    AppTextField(
+                        value = proactiveWindow,
+                        onValueChange = {
+                            proactiveWindow = it
+                            Config.proactiveWindow = it
+                        },
+                        placeholder = Txt.SET_PROACTIVE_WINDOW_HINT,
+                        singleLine = true
+                    )
+                }
+                SettingDivider()
+                StepRow(
+                    title = Txt.SET_PROACTIVE_LIMIT,
+                    desc = Txt.SET_PROACTIVE_LIMIT_DESC,
+                    value = proactiveLimit,
+                    onDec = {
+                        val next = (proactiveLimit - 1).coerceAtLeast(1)
+                        proactiveLimit = next
+                        Config.proactiveDailyLimit = next
+                    },
+                    onInc = {
+                        val next = (proactiveLimit + 1).coerceAtMost(20)
+                        proactiveLimit = next
+                        Config.proactiveDailyLimit = next
+                    }
+                )
+                SettingDivider()
+                StepRow(
+                    title = Txt.SET_PROACTIVE_GAP,
+                    desc = Txt.SET_PROACTIVE_GAP_DESC,
+                    value = proactiveGap,
+                    onDec = {
+                        val next = (proactiveGap - 10).coerceAtLeast(10)
+                        proactiveGap = next
+                        Config.proactiveMinGapMin = next
+                    },
+                    onInc = {
+                        val next = (proactiveGap + 10).coerceAtMost(720)
+                        proactiveGap = next
+                        Config.proactiveMinGapMin = next
+                    }
+                )
+                SettingDivider()
+                StepRow(
+                    title = Txt.SET_PROACTIVE_QUIET,
+                    desc = Txt.SET_PROACTIVE_QUIET_DESC,
+                    value = proactiveQuiet,
+                    onDec = {
+                        val next = (proactiveQuiet - 5).coerceAtLeast(0)
+                        proactiveQuiet = next
+                        Config.proactiveQuietMin = next
+                    },
+                    onInc = {
+                        val next = (proactiveQuiet + 5).coerceAtMost(240)
+                        proactiveQuiet = next
+                        Config.proactiveQuietMin = next
+                    }
+                )
+                SettingDivider()
+                StepRow(
+                    title = Txt.SET_PROACTIVE_CHARS,
+                    desc = Txt.SET_PROACTIVE_CHARS_DESC,
+                    value = proactiveChars,
+                    onDec = {
+                        val next = (proactiveChars - 2).coerceAtLeast(4)
+                        proactiveChars = next
+                        Config.proactiveMinChars = next
+                    },
+                    onInc = {
+                        val next = (proactiveChars + 2).coerceAtMost(200)
+                        proactiveChars = next
+                        Config.proactiveMinChars = next
+                    }
+                )
+                SettingDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md)
+                ) {
+                    Text(
+                        text = Txt.SET_PROACTIVE_TARGETS,
+                        color = c.textHigh,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = Txt.SET_PROACTIVE_TARGETS_DESC,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    MultilineField(
+                        label = Txt.SET_PROACTIVE_TARGETS_FIELD,
+                        value = proactiveTargets,
+                        onValueChange = {
+                            proactiveTargets = it
+                            Config.proactiveTargets = it
+                        },
+                        placeholder = Txt.SET_PROACTIVE_TARGETS_HINT
+                    )
                 }
             }
 
@@ -748,6 +910,47 @@ private fun ThemeRow(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StepRow(
+    title: String,
+    desc: String,
+    value: Int,
+    onDec: () -> Unit,
+    onInc: () -> Unit
+) {
+    val c = botColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = c.textHigh,
+                fontSize = FontSize.body,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = desc,
+                color = c.textLow,
+                fontSize = FontSize.caption
+            )
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        SmallButton(text = "−", onClick = onDec)
+        Text(
+            text = value.toString(),
+            color = c.textHigh,
+            fontSize = FontSize.body,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = Spacing.sm)
+        )
+        SmallButton(text = "+", onClick = onInc)
     }
 }
 

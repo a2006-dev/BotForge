@@ -13,6 +13,7 @@ import com.ajx.botforge.R
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.qq.BotManager
+import com.ajx.botforge.qq.ProactiveScheduler
 import com.ajx.botforge.ui.MainActivity
 
 class BotService : Service() {
@@ -37,6 +38,7 @@ class BotService : Service() {
         if (Config.keepAlive) KeepAliveOverlay.acquire(applicationContext)
         startGuard()
         BotManager.start(applicationContext)
+        ProactiveScheduler.start(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,6 +82,7 @@ class BotService : Service() {
 
     override fun onDestroy() {
         running = false
+        ProactiveScheduler.stop()
         clearStartedAt()
         Logger.w("Service", "前台服务销毁")
         KeepAliveOverlay.release()

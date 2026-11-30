@@ -565,6 +565,38 @@ object Config {
         get() = sp.getBoolean("agent_enabled", false)
         set(v) = sp.edit().putBoolean("agent_enabled", v).apply()
 
+    var naturalTone: Boolean
+        get() = sp.getBoolean("natural_tone", true)
+        set(v) = sp.edit().putBoolean("natural_tone", v).apply()
+
+    var proactiveEnabled: Boolean
+        get() = sp.getBoolean("proactive_enabled", false)
+        set(v) = sp.edit().putBoolean("proactive_enabled", v).apply()
+
+    var proactiveWindow: String
+        get() = sp.getString("proactive_window", "09:00-23:00") ?: "09:00-23:00"
+        set(v) = sp.edit().putString("proactive_window", v).apply()
+
+    var proactiveMinGapMin: Int
+        get() = sp.getInt("proactive_min_gap", 90).coerceIn(10, 720)
+        set(v) = sp.edit().putInt("proactive_min_gap", v.coerceIn(10, 720)).apply()
+
+    var proactiveDailyLimit: Int
+        get() = sp.getInt("proactive_daily_limit", 3).coerceIn(1, 20)
+        set(v) = sp.edit().putInt("proactive_daily_limit", v.coerceIn(1, 20)).apply()
+
+    var proactiveQuietMin: Int
+        get() = sp.getInt("proactive_quiet_min", 20).coerceIn(0, 240)
+        set(v) = sp.edit().putInt("proactive_quiet_min", v.coerceIn(0, 240)).apply()
+
+    var proactiveMinChars: Int
+        get() = sp.getInt("proactive_min_chars", 12).coerceIn(4, 200)
+        set(v) = sp.edit().putInt("proactive_min_chars", v.coerceIn(4, 200)).apply()
+
+    var proactiveTargets: String
+        get() = sp.getString("proactive_targets", "") ?: ""
+        set(v) = sp.edit().putString("proactive_targets", v).apply()
+
     var toolMaxRounds: Int
         get() = sp.getInt("tool_max_rounds", 4).coerceIn(MIN_TOOL_ROUNDS, MAX_TOOL_ROUNDS)
         set(v) = sp.edit()

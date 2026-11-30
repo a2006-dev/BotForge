@@ -2,6 +2,7 @@ package com.ajx.botforge.qq
 
 import android.content.Context
 import com.ajx.botforge.ai.Intent
+import com.ajx.botforge.ai.LearnedProfile
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.data.AuthStore
@@ -73,7 +74,12 @@ object ContextBuilder {
         }
         blocks.add(dataPaths(ctx))
         blocks.add(personaBlock(persona))
+        if (persona != null) {
+            val learned = learnedBlock(ctx, persona.id)
+            if (learned.isNotBlank()) blocks.add(learned)
+        }
         if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
+        if (Config.naturalTone) blocks.add(naturalBlock())
         blocks.add(Txt.PROMPT_OUTPUT_RULE)
         return blocks.joinToString("\n\n")
     }
@@ -289,6 +295,36 @@ object ContextBuilder {
         }
         sb.append(Txt.PROMPT_PERSONA_SCOPE).append('\n')
         sb.append(Txt.PROMPT_PERSONA_CLOSE)
+        return sb.toString()
+    }
+
+    fun learnedBlock(ctx: Context, personaId: String): String {
+        val items = LearnedProfile.active(ctx, personaId)
+        if (items.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_LEARNED_OPEN).append('\n')
+        sb.append(Txt.PROMPT_LEARNED_HEAD).append('\n')
+        for (e in items.take(40)) {
+            sb.append(String.format(Txt.PROMPT_LEARNED_ITEM_FMT, safe(e.label(), 8), safe(e.content, 120)))
+                .append('\n')
+        }
+        sb.append(Txt.PROMPT_LEARNED_RULE).append('\n')
+        sb.append(Txt.PROMPT_LEARNED_CLOSE)
+        return sb.toString()
+    }
+
+    fun naturalBlock(): String {
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_NATURAL_OPEN).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_HEAD).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_1).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_2).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_3).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_4).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_5).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_ITEM_6).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_RULE).append('\n')
+        sb.append(Txt.PROMPT_NATURAL_CLOSE)
         return sb.toString()
     }
 

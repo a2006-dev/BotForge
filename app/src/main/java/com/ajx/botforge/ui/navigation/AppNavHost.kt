@@ -29,6 +29,7 @@ import com.ajx.botforge.ui.screens.LogScreen
 import com.ajx.botforge.ui.screens.MemoryScreen
 import com.ajx.botforge.ui.screens.ModelEditScreen
 import com.ajx.botforge.ui.screens.ModelListScreen
+import com.ajx.botforge.ui.screens.LearnedProfileScreen
 import com.ajx.botforge.ui.screens.PersonaEditScreen
 import com.ajx.botforge.ui.screens.PersonaListScreen
 import com.ajx.botforge.ui.screens.PermissionsScreen
@@ -175,7 +176,24 @@ fun AppNavHost(
                 PersonaEditScreen(
                     personaId = id,
                     onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() }
+                    onSaved = { navController.popBackStack() },
+                    onOpenLearned = { navController.navigate(Routes.personaLearned(it)) }
+                )
+            }
+
+            composable(
+                route = "${Routes.PERSONA_LEARNED}?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                LearnedProfileScreen(
+                    personaId = id,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

@@ -9,6 +9,8 @@ object Routes {
     const val BOT_FRIENDS = "bots/friends"
     const val PERSONAS = "personas"
     const val PERSONA_EDIT = "personas/edit"
+
+    const val PERSONA_LEARNED = "personas/learned"
     const val MODELS = "models"
     const val MODEL_EDIT = "models/edit"
     const val LOGS = "logs"
@@ -44,6 +46,8 @@ object Routes {
 
     fun personaEdit(id: String? = null): String =
         if (id.isNullOrEmpty()) PERSONA_EDIT else "$PERSONA_EDIT?id=$id"
+
+    fun personaLearned(id: String): String = "$PERSONA_LEARNED?id=$id"
 
     fun modelEdit(id: String? = null): String =
         if (id.isNullOrEmpty()) MODEL_EDIT else "$MODEL_EDIT?id=$id"

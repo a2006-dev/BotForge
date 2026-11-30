@@ -330,13 +330,15 @@ object BuiltinTools {
     private fun bridgeOf(ctx: AuditContext, argText: String): PluginBridge.Ctx? {
         if (ctx.scene != "group" && ctx.scene != "c2c") return null
         val bot = Config.loadBots().firstOrNull { it.id == ctx.botId } ?: return null
+        val app = runCatching { com.ajx.botforge.App.instance }.getOrNull() ?: return null
         return PluginBridge.Ctx(
             bot = bot,
             scene = ctx.scene,
             groupOpenId = ctx.groupOpenId,
             userOpenId = ctx.userOpenId.orEmpty(),
             messageId = "",
-            text = argText
+            text = argText,
+            appContext = app
         )
     }
 

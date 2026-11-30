@@ -430,8 +430,12 @@ object CommandDispatcher {
             groupOpenId = ev.groupOpenId,
             userOpenId = ev.userOpenId,
             messageId = ev.messageId,
-            text = arg
+            text = arg,
+            appContext = ctxOf(bot)
         )
+
+    private fun ctxOf(bot: Config.Bot): android.content.Context =
+        com.ajx.botforge.App.instance
 
     private fun pluginGate(ev: BotClient.Event): String? =
         PluginGuard.gate(ev.scene, ev.userOpenId, ev.groupOpenId)

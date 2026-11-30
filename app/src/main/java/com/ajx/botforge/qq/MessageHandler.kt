@@ -12,6 +12,7 @@ import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.MemberRegistry
+import com.ajx.botforge.ai.Learner
 import com.ajx.botforge.ai.tool.AgentLoop
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.ai.tool.AuditContext
@@ -97,6 +98,12 @@ object MessageHandler {
 
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
+
+        if (ev.messageId.isNotEmpty()) {
+            runCatching {
+                ProactiveScheduler.noteUserSpoke(ctx, bot.id, ev.scene, ev.userOpenId)
+            }
+        }
 
         return withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
             handleLocked(ctx, bot, ev, text)
@@ -299,6 +306,9 @@ object MessageHandler {
         if (persona?.memoryEnabled != false) {
             Memory.append(ctx, memKey, "user", text, speaker)
             Memory.append(ctx, memKey, "assistant", answer)
+            if (persona != null) {
+                Learner.maybeRun(ctx, persona.id, model, memKey)
+            }
         }
 
         val replyBody = if (skipNote == null) {
