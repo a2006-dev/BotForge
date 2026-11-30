@@ -141,6 +141,8 @@ object QqApi {
         retry: Int
     ): String? = request(url, method, s, body, readTimeout, retry)
 
+    private class Raw(val code: Int, val text: String)
+
     private fun request(
         url: String,
         method: String,
@@ -148,7 +150,16 @@ object QqApi {
         body: String?,
         readTimeout: Int,
         retry: Int
-    ): String? {
+    ): String? = requestRaw(url, method, s, body, readTimeout, retry)?.text
+
+    private fun requestRaw(
+        url: String,
+        method: String,
+        s: Session?,
+        body: String?,
+        readTimeout: Int,
+        retry: Int
+    ): Raw? {
         var attempt = 0
         var tokenRefreshed = false
 
@@ -195,7 +206,7 @@ object QqApi {
                         continue
                     }
                 }
-                return text
+                return Raw(code, text)
             } catch (e: Exception) {
                 val kind = when (e) {
                     is java.net.SocketTimeoutException -> "读超时"
@@ -463,6 +474,17 @@ object QqApi {
         return sendRaw(s, scene, targetOpenId, 0, plain, null, msgId, seq + 2)
     }
 
+    fun sendCard(
+        bot: com.ajx.botforge.data.Config.Bot,
+        scene: String,
+        targetOpenId: String,
+        msgType: Int,
+        content: String,
+        keyboard: JSONObject?,
+        msgId: String?,
+        seq: Int
+    ): Boolean = sendRaw(sessionOf(bot), scene, targetOpenId, msgType, content, keyboard, msgId, seq)
+
     private fun sendRaw(
         s: Session,
         scene: String,
@@ -496,5 +518,147 @@ object QqApi {
         val ok = resp.contains("\"id\"")
         if (!ok) Logger.w("Api", "卡片消息发送失败: ${resp.take(240)}")
         return ok
+    }
+
+    class CallResult(val ok: Boolean, val code: Int, val body: String) {
+        fun describe(): String = if (ok) body else "HTTP $code ${body.take(180)}"
+    }
+
+    private const val MAX_MUTE_SECONDS = 2_592_000L
+
+    private val RFC3339 =
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Shanghai")
+        }
+
+    private fun rfc3339(ms: Long): String = RFC3339.format(java.util.Date(ms))
+
+    private fun cleanIds(raw: List<String>): List<String> =
+        raw.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+
+    private fun memberIds(raw: String): List<String> =
+        cleanIds(raw.split(',', '，', ' ', '\n'))
+
+    private fun apiCall(
+        bot: com.ajx.botforge.data.Config.Bot,
+        method: String,
+        path: String,
+        body: String? = null
+    ): CallResult {
+        val r = requestRaw("$BASE$path", method, sessionOf(bot), body, 20_000, 1)
+            ?: return CallResult(false, 0, "网络不可用")
+        val ok = r.code in 200..299
+        if (!ok) Logger.w("Api", "$method $path -> ${r.code} ${r.text.take(160)}")
+        return CallResult(ok, r.code, r.text)
+    }
+
+    fun kickGroupMembers(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        rawMembers: String
+    ): CallResult {
+        val ids = memberIds(rawMembers)
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.size > 20) return CallResult(false, 0, "单次最多移出 20 人")
+        val body = JSONObject().put("member_openids", JSONArray(ids)).toString()
+        return apiCall(bot, "POST", "/v2/groups/$groupOpenId/batch_remove_members", body)
+    }
+
+    fun muteGroupMembers(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        rawMembers: String,
+        seconds: Long
+    ): CallResult {
+        val ids = memberIds(rawMembers)
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.size > 10) return CallResult(false, 0, "单次最多禁言 10 人")
+        val expire = rfc3339(System.currentTimeMillis() + seconds.coerceIn(1L, MAX_MUTE_SECONDS) * 1000L)
+        val members = JSONArray()
+        ids.forEach {
+            members.put(
+                JSONObject()
+                    .put("op", "add")
+                    .put("member_openid", it)
+                    .put("mute_expire_at", expire)
+            )
+        }
+        val body = JSONObject().put("members", members).toString()
+        return apiCall(bot, "POST", "/v2/groups/$groupOpenId/restrict_chat_setting", body)
+    }
+
+    fun unmuteGroupMembers(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        rawMembers: String
+    ): CallResult {
+        val ids = memberIds(rawMembers)
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.size > 10) return CallResult(false, 0, "单次最多解除 10 人")
+        val members = JSONArray()
+        ids.forEach {
+            members.put(JSONObject().put("op", "del").put("member_openid", it))
+        }
+        val body = JSONObject().put("members", members).toString()
+        return apiCall(bot, "POST", "/v2/groups/$groupOpenId/restrict_chat_setting", body)
+    }
+
+    fun listJoinRequests(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        cursor: String,
+        limit: Int
+    ): CallResult {
+        val safeLimit = limit.coerceIn(1, 100)
+        val query = StringBuilder("limit=").append(safeLimit)
+        if (cursor.isNotEmpty()) query.append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
+        return apiCall(bot, "GET", "/v2/groups/$groupOpenId/join_request_list?$query")
+    }
+
+    fun reviewJoinRequest(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        memberOpenId: String,
+        joinRequestId: String,
+        approve: Boolean,
+        rejectReason: String
+    ): CallResult {
+        if (memberOpenId.isEmpty()) return CallResult(false, 0, "申请人 openid 为空")
+        if (joinRequestId.isEmpty()) return CallResult(false, 0, "审批单号为空")
+        val body = JSONObject()
+            .put("op", if (approve) "approve" else "decline")
+            .put("join_request_id", joinRequestId)
+        if (!approve && rejectReason.isNotEmpty()) body.put("reject_reason", rejectReason.take(64))
+        return apiCall(
+            bot,
+            "POST",
+            "/v2/groups/$groupOpenId/approval_join_request/$memberOpenId",
+            body.toString()
+        )
+    }
+
+    fun ackInteraction(
+        s: Session,
+        interactionId: String,
+        code: Int = 0
+    ): Boolean {
+        if (interactionId.isEmpty()) return false
+        val body = JSONObject().put("code", code).toString()
+        val r = requestRaw("$BASE/interactions/$interactionId", "PUT", s, body, 10_000, 1)
+            ?: return false
+        if (r.code !in 200..299) {
+            Logger.w("Api", "按钮交互 ACK 失败 ${r.code} ${r.text.take(160)}")
+            return false
+        }
+        return true
+    }
+
+    fun recallGroupMessage(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        messageId: String
+    ): CallResult {
+        if (messageId.isEmpty()) return CallResult(false, 0, "消息 id 为空")
+        return apiCall(bot, "DELETE", "/v2/groups/$groupOpenId/messages/$messageId")
     }
 }

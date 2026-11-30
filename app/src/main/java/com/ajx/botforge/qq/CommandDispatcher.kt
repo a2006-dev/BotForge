@@ -6,6 +6,7 @@ import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.plugin.PluginBridge
 import com.ajx.botforge.plugin.PluginGuard
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.plugin.PluginRunner
@@ -410,11 +411,21 @@ object CommandDispatcher {
         }
 
         val args = if (arg.isEmpty()) emptyList() else arg.split(Regex("[\\s\\u3000]+"))
-        val r = PluginRunner.run(pc, args, ctx)
+        val r = PluginRunner.run(pc, args, ctx, bridgeOf(bot, ev, arg))
         PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, pc.command, r.ok, r.output)
         ReplySender.reply(bot, ev, r.output)
         return true
     }
+
+    private fun bridgeOf(bot: Config.Bot, ev: BotClient.Event, arg: String): PluginBridge.Ctx =
+        PluginBridge.Ctx(
+            bot = bot,
+            scene = ev.scene,
+            groupOpenId = ev.groupOpenId,
+            userOpenId = ev.userOpenId,
+            messageId = ev.messageId,
+            text = arg
+        )
 
     private fun pluginGate(ev: BotClient.Event): String? {
         if (ev.scene == "c2c") {

@@ -369,6 +369,7 @@ class BotClient(
                     "GROUP_DEL_ROBOT" -> onGroupDelRobot(obj)
                     "FRIEND_ADD" -> onFriendAdd(obj)
                     "FRIEND_DEL" -> onFriendDel(obj)
+                    "INTERACTION_CREATE" -> onInteractionCreate(obj)
                     else -> if (t.isNotEmpty()) Logger.i("Bot", "事件 $t（未处理）")
                 }
             }
@@ -606,6 +607,41 @@ class BotClient(
             }
             reportStatus("新好友：$oid")
         }
+    }
+
+    private fun onInteractionCreate(obj: JSONObject) {
+        val d = obj.optJSONObject("d") ?: return
+        val interactionId = d.optString("id")
+        val data = d.optJSONObject("data") ?: return
+        val resolved = data.optJSONObject("resolved")
+        val buttonId = resolved?.optString("button_id")
+            ?: data.optString("button_id")
+        val userData = resolved?.optString("button_data")
+            ?: data.optString("button_data")
+        val scene = when (d.optInt("chat_type", 0)) {
+            1, 2 -> "group"
+            else -> if (d.optString("group_openid").isNotEmpty()) "group" else "c2c"
+        }
+        val groupOpenId = d.optString("group_openid")
+        val userOpenId = d.optString("group_member_openid").ifEmpty { d.optString("user_openid") }
+        val text = userData.ifEmpty { buttonId }
+        Logger.i("Bot", "按钮交互 $interactionId scene=$scene data=${text.take(60)}")
+
+        runCatching { QqApi.ackInteraction(session, interactionId, 0) }
+
+        if (text.isEmpty()) return
+        if (interactionId.isEmpty()) return
+        synchronized(seen) {
+            if (seen.containsKey(interactionId)) {
+                Logger.i("Bot", "重复按钮交互，跳过")
+                return
+            }
+            seen[interactionId] = System.currentTimeMillis()
+        }
+        val ev = Event(scene, groupOpenId, userOpenId, interactionId, text, d)
+        runCatching {
+            handler(ev)
+        }.onFailure { Logger.e("Bot", "按钮交互处理异常: ${it.message}") }
     }
 
     private fun onFriendDel(obj: JSONObject) {
