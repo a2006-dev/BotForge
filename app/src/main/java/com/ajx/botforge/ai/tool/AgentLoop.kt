@@ -322,7 +322,7 @@ object AgentLoop {
                 return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
             }
 
-            msgs.put(msg)
+            msgs.put(sanitizeCalls(msg))
             for (i in 0 until calls.length()) {
                 val c = calls.optJSONObject(i)
                 val id = c?.optString("id").orEmpty().ifEmpty { "call_" + i }
@@ -428,6 +428,26 @@ object AgentLoop {
         anomalySlot.set(reason)
         Logger.w("Agent", reason)
         return null
+    }
+
+    /**
+     * 回传给上游之前，把每个 tool_call 的 arguments 修成合法 JSON。
+     * 上游会校验整条请求，参数里有一个坏 JSON 就整轮 400，正常的调用也跟着作废。
+     * 这里只保证「是合法 JSON」，内容不猜；能不能执行仍由本地校验判。
+     */
+    private fun sanitizeCalls(msg: JSONObject): JSONObject {
+        val calls = msg.optJSONArray("tool_calls") ?: return msg
+        for (i in 0 until calls.length()) {
+            val c = calls.optJSONObject(i) ?: continue
+            val fn = c.optJSONObject("function") ?: continue
+            val raw = fn.optString("arguments")
+            val fixed = ArgsRepair.forUpstream(raw)
+            if (fixed != raw) {
+                fn.put("arguments", fixed)
+                Logger.w("Agent", "参数不是合法 JSON，已修补后回传（第 ${i + 1} 个调用）")
+            }
+        }
+        return msg
     }
 
     internal fun callOnce(

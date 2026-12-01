@@ -217,8 +217,41 @@ v2 清单的差异：v2 使用 `manifest.json`；在上表字段之外多出 `ai
 | `proot` | `PROOT` |
 | `android_sh`、`android-sh`、`android`、`sh` | `ANDROID_SH` |
 | 其他任何值（含拼写错误） | 回落为 `ANDROID_SH` |
-
 拼错不会导致拒包，只会在没有预期容器可用时表现为 `command not found`。声明 `proot` 前应先确认目标设备的容器已初始化；容器不可用时执行失败并返回「容器未就绪」类提示，不会静默退回 `android_sh`。
+
+### 7.1 容器里到底有什么
+
+这是最容易踩的坑：**容器镜像里没有 `python3`**。它自带的是 Termux 基础系统，能直接用的只有：
+
+| 一定有 | 说明 |
+| --- | --- |
+| `sh`、`bash` | 容器内解释器 |
+| `awk`（含 `gawk`）、`sed`、`grep`、`tr`、`cut`、`sort`、`uniq`、`wc`、`head`、`tail`、`find`、`stat`、`date` | 常规 POSIX 工具 |
+| `pkg`、`apt`、`apt-get`、`dpkg` | 可以自行安装软件包 |
+| `curl` | 在 `android_sh` 下用系统的 `/system/bin/curl` |
+
+**没有的**：`python3`、`python`、`node`、`jq`。脚本里写 `python3 xxx.py` 一定以 127 退出。
+
+因此：
+
+- **能用 shell 写就别用 python**。数据处理用 `awk` 完全够用，字符串切分用 `sed`/`tr`。
+- 必须依赖 python 时，在入口脚本里显式检查，并给出可执行的指引：
+
+```sh
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "这个包需要 python3，容器里没有。可以先 pkg install python 装一回。"
+  exit 1
+fi
+```
+
+- 应用在遇到 `python3: not found` 时，会尝试自动执行一次 `pkg install -y python` 再重跑；装不上才会把原因回给用户。
+
+### 7.2 推荐：能用 `android_sh` 就用 `android_sh`
+
+`android_sh` 直接调系统的 `/system/bin/sh`，冷启动是毫秒级，而且一样有 `BF_BRIDGE_SH` 桥接。只有确实需要容器内工具（`pkg` 装的软件、Linux 专属命令）时才声明 `proot`。
+
+判断标准很简单：**脚本里只出现 `sh`、`awk`、`sed`、`tr`、`cut`、`sort`、`grep`、`find`、`stat`、`date`、`curl` 和桥接调用，就该用 `android_sh`。**
+
 
 `runtime` 对流经 `PluginRunner` 的入口生效，包括 `commands` 与 v2 的 `ui_actions`。v2 的 `ai_tools` 目前固定由 `/system/bin/sh` 执行，不读取该字段。
 

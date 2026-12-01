@@ -203,14 +203,27 @@ object PluginRunner {
             return Result(false, CONTAINER_DOWN_HINT + reason)
         }
 
+        // 容器里没带 python3。与其让用户自己去装，不如这里补装一次再重跑。
+        val missingPy = looksLikeMissingPython(reason + "\n" + rawOut)
+        if (missingPy != null) {
+            val fixed = installPython(ctx, timeoutSec)
+            if (fixed) {
+                Logger.i("Plugin", "已补装 python3，重跑 ${script.name}")
+                val again = runCatching {
+                    HiddenExec.run(ctx, command, timeoutSec = timeoutSec.toLong(), workdir = guestDir)
+                }.getOrNull()
+                if (again != null && again.ok) return Result(true, clip(again.output.trim()))
+                val out2 = again?.output?.trim().orEmpty()
+                if (out2.isNotEmpty()) return Result(true, clip(out2))
+            }
+            return Result(false, missingPy)
+        }
         val detail = when {
             reason.isEmpty() -> clip(rawOut)
             rawOut.isEmpty() -> reason
             else -> "$reason\n${clip(rawOut)}"
         }
         if (r.timedOut) return Result(false, "执行超时（${timeoutSec}s）\n$detail")
-        val missingPy = looksLikeMissingPython(reason + "\n" + rawOut)
-        if (missingPy != null) return Result(false, missingPy)
         return Result(false, "退出码 ${r.exitCode}\n$detail")
     }
 
@@ -226,9 +239,38 @@ object PluginRunner {
             output.contains("/usr/bin/env: python")
         if (!hit) return null
         return "这个包用 python3 渲染结果，但 Linux 容器里没有装 python3，" +
-            "所以脚本一开始就退出了（不是权限问题，也不是包坏了）。\n" +
-            "要么在终端里 pkg install python 装一回，" +
-            "要么改用内置的 device_time / device_location / device_info 这些工具，它们不依赖脚本。"
+            "自动装也没成功（多半是网络或源的问题）。\n" +
+            "可以在终端里手动 pkg install python 再试一次，" +
+            "或者改用内置的 device_time / device_location / device_info，它们不依赖脚本。"
+    }
+
+    /** 容器里补装 python3。装完能用返回 true。 */
+    private fun installPython(context: Context, timeoutSec: Int): Boolean {
+        val probe = { script: String ->
+            runCatching {
+                HiddenExec.run(
+                    context,
+                    script,
+                    timeoutSec = (timeoutSec + 180).toLong(),
+                    workdir = null
+                )
+            }.getOrNull()
+        }
+        val check = { r: HiddenExec.Result? ->
+            r != null && r.ok && (r.output.contains("Python 3") || r.output.contains("python 3"))
+        }
+        if (check(probe("python3 -V 2>&1 || python -V 2>&1"))) return true
+
+        val script = buildString {
+            append("export DEBIAN_FRONTEND=noninteractive\n")
+            append("(pkg install -y python 2>&1 || apt-get install -y python 2>&1 || ")
+            append("apt-get update >/dev/null 2>&1 && apt-get install -y python 2>&1)\n")
+            append("python3 -V 2>&1 || python -V 2>&1\n")
+        }
+        val r = probe(script) ?: return false
+        if (check(r)) return true
+        Logger.w("Plugin", "补装 python3 未成功: ${r.output.take(200)}")
+        return false
     }
 
     private fun looksLikeContainerDown(reason: String): Boolean {

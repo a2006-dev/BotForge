@@ -27,20 +27,13 @@ object ArgsValidator {
     }
 
     fun inspect(schema: JSONObject, rawArgs: String): Gate {
-        val args = try {
-            JSONObject(if (rawArgs.isBlank()) "{}" else rawArgs)
-        } catch (e: Exception) {
-            return Gate.BadJson(e.javaClass.simpleName)
-        }
+        val args = ArgsRepair.parse(rawArgs)
+            ?: return Gate.BadJson("NotJSON")
         val violation = validate(schema, args)
         return if (violation == null) Gate.Pass(args) else Gate.Mismatch(violation)
     }
 
-    fun parseArgs(rawArgs: String): JSONObject? = try {
-        JSONObject(if (rawArgs.isBlank()) "{}" else rawArgs)
-    } catch (e: Exception) {
-        null
-    }
+    fun parseArgs(rawArgs: String): JSONObject? = ArgsRepair.parse(rawArgs)
 
     fun parseSchema(raw: String): JSONObject? = try {
         JSONObject(raw)
