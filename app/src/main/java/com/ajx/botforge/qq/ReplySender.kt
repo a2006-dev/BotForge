@@ -56,8 +56,6 @@ object ReplySender {
         return sent
     }
 
-    private const val GAP_MS = 450L
-
     fun sendAskCardIfAny(
         bot: Config.Bot,
         ev: BotClient.Event,
