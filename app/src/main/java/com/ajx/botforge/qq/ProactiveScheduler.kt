@@ -5,6 +5,9 @@ import com.ajx.botforge.ai.ApiPool
 import com.ajx.botforge.ai.LearnedProfile
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.NaturalTone
+import com.ajx.botforge.ai.tool.AgentLoop
+import com.ajx.botforge.ai.tool.AuditContext
+import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.LoadResult
@@ -29,6 +32,17 @@ object ProactiveScheduler {
         "请写一条要主动发出去的话，要求：像平时聊天一样自然，一到两句，不超过 %d 字；" +
         "不写旁白、不加引号、不说明自己在做什么；不提「主动」「定时」「系统」这类词；" +
         "可以延续之前聊过的话题，但不要重复已经说过的话。只输出这条消息本身。"
+
+    /** 主动开口前允许用到的工具：只给只读的设备能力，别在没人看着的时候动手机。 */
+    private val PROACTIVE_TOOLS = setOf(
+        "device_time",
+        "device_location",
+        "device_info",
+        "device_permissions"
+    )
+
+    private val PROMPT_TOOL_HINT = "要提到时间、天气、位置这类会变的事，先用工具查真实值再开口，" +
+        "别凭印象编。查不到就换个话题，不要硬提。"
 
     @Volatile
     private var thread: Thread? = null
@@ -262,25 +276,40 @@ object ProactiveScheduler {
                 }
                 sb.append(Txt.PROMPT_LEARNED_CLOSE)
             }
-            val system = sb.toString() + "\n\n" + String.format(
+            sb.append("\n\n").append(sceneHint(t.scene))
+            sb.append("\n\n").append(String.format(
                 PROMPT_SYSTEM,
                 persona.name.ifBlank { bot.name.ifBlank { "助手" } },
                 Config.proactiveMinChars * 12
-            )
+            ))
+            sb.append("\n\n").append(PROMPT_TOOL_HINT)
+            val custom = Config.proactivePrompt.trim()
+            if (custom.isNotEmpty()) {
+                sb.append("\n\n").append(Txt.PROMPT_PROACTIVE_CUSTOM_OPEN).append('\n')
+                sb.append(custom).append('\n')
+                sb.append(Txt.PROMPT_PROACTIVE_CUSTOM_CLOSE)
+            }
+            val tools = if (Config.agentEnabled) {
+                BuiltinTools.all().filter { it.name in PROACTIVE_TOOLS }
+            } else {
+                emptyList()
+            }
             val seed = if (history.isEmpty()) {
                 "（还没有聊过）"
             } else {
                 "（以上是最近的对话，请接着说点自己的事）"
             }
             val text = try {
-                ApiPool.chat(
+                AgentLoop.run(
                     model = model,
-                    system = system,
+                    system = sb.toString(),
                     history = history,
                     user = seed,
                     temperature = persona.temperature,
-                    maxTokens = minOf(persona.maxTokens, 300)
-                )
+                    maxTokens = minOf(persona.maxTokens, 300),
+                    tools = tools,
+                    auditCtx = AuditContext(botId = bot.id, scene = t.scene, groupOpenId = if (t.scene == "group") t.openId else "", userOpenId = if (t.scene == "c2c") t.openId else null)
+                )?.text
             } catch (e: Exception) {
                 Logger.w("Proactive", "生成失败: ${e.message}")
                 null
@@ -321,10 +350,13 @@ object ProactiveScheduler {
         if (changed) saveState(c, state)
     }
 
+    private fun sceneHint(scene: String): String =
+        if (scene == "group") Txt.PROMPT_PROACTIVE_GROUP else Txt.PROMPT_PROACTIVE_C2C
+
     private fun sanitize(raw: String): String {
         val lines = raw.trim().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
         val first = lines.firstOrNull().orEmpty()
-        return first
+        return com.ajx.botforge.ai.ProtocolLeak.strip(first)
             .removeSurrounding("\"")
             .removeSurrounding("“", "”")
             .replace(Regex("^[^：:]{1,12}[：:]"), "")

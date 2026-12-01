@@ -597,6 +597,11 @@ object Config {
         get() = sp.getString("proactive_targets", "") ?: ""
         set(v) = sp.edit().putString("proactive_targets", v).apply()
 
+    /** 主动消息的额外要求，用户可改；留空表示只用内置默认要求。 */
+    var proactivePrompt: String
+        get() = sp.getString("proactive_prompt", "") ?: ""
+        set(v) = sp.edit().putString("proactive_prompt", v).apply()
+
     var toolMaxRounds: Int
         get() = sp.getInt("tool_max_rounds", 4).coerceIn(MIN_TOOL_ROUNDS, MAX_TOOL_ROUNDS)
         set(v) = sp.edit()

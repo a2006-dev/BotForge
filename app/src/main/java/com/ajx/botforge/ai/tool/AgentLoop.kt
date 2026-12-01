@@ -133,19 +133,46 @@ object AgentLoop {
     private fun failureNotice(failed: List<ToolCallResult>): String =
         "\n\n---\n" + failureBody(failed)
 
+    private fun mentionsFailure(text: String): Boolean =
+        Regex("""失败|没成功|没跑通|不太行|没查到|报错|没弄成|没连上|没成""").containsMatchIn(text)
+
+    private const val FAILURE_RETELL = """
+
+---
+（这段回话里没交代：%s 没跑通）
+用你平常说话的口气，把「哪个没弄成、大概为什么」顺口带一句进去。
+别列清单，别写「执行结果如下」这种报告腔，也别把失败说成成了。
+整段回话改好再输出，只输出改好的那条消息本身。
+"""
+
     /**
-     * 回复正文里不再贴审计括号。模型自己提到失败就什么都不加，
-     * 没提就补一句人话，免得把没成的事说成成了。
+     * 模型没交代失败时，带上完整上下文让它自己重说一遍，保住人设口气。
+     * 重说失败就退回原文，不硬贴旁白。
      */
-    private fun failureTail(failed: List<ToolCallResult>, body: String): String {
+    private fun retellFailure(
+        model: Config.Model,
+        msgs: JSONArray,
+        text: String,
+        failed: List<ToolCallResult>,
+        temperature: Float,
+        maxTokens: Int
+    ): String {
+        if (failed.isEmpty() || mentionsFailure(text)) return text
         val names = failed.map { it.toolName }.distinct()
-        val mentioned = names.any { body.contains(it) } ||
-            Regex("""失败|没成功|没跑通|不太行|没查到|报错|没弄成|没连上""").containsMatchIn(body)
-        if (mentioned) return body
-        return body + "\n\n" + String.format(
-            Txt.AGENT_FAIL_TAIL_FMT,
-            names.joinToString("、")
+        if (names.any { text.contains(it) }) return text
+        val again = JSONArray()
+        for (i in 0 until msgs.length()) {
+            again.put(msgs.opt(i))
+        }
+        again.put(JSONObject().put("role", "assistant").put("content", text))
+        again.put(
+            JSONObject().put("role", "system")
+                .put("content", String.format(FAILURE_RETELL, names.joinToString("、")))
         )
+        val fixed = callOnce(model, again, null, temperature, maxTokens)
+            ?.optString("content")?.trim().orEmpty()
+        val clean = com.ajx.botforge.ai.ProtocolLeak.strip(fixed)
+        return if (clean.isEmpty()) text else clean
     }
 
     private fun normalizeBase(base: String): String {
@@ -281,11 +308,16 @@ object AgentLoop {
                     }
                 }
                 Logger.i("Agent", "第 ${round + 1} 轮收敛，工具调用 ${used.size} 次，失败 ${failedCalls.size} 次")
-                val body = text.ifEmpty { "（模型没有返回内容）" }
+                val stripped = com.ajx.botforge.ai.ProtocolLeak.strip(text)
+                if (stripped.isEmpty() && text.isNotEmpty()) {
+                    Logger.w("Agent", "收敛轮正文只有工具调用报文，按无结果处理")
+                    return null
+                }
+                val body = stripped.ifEmpty { "（模型没有返回内容）" }
                 val finalText = if (failedCalls.isEmpty()) {
                     body
                 } else {
-                    failureTail(failedCalls, body)
+                    retellFailure(model, msgs, body, failedCalls, temperature, maxTokens)
                 }
                 return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
             }
@@ -373,7 +405,7 @@ object AgentLoop {
                 .put("content", tail)
         )
         val finalMsg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
-        var text = finalMsg.optString("content").trim()
+        var text = com.ajx.botforge.ai.ProtocolLeak.strip(finalMsg.optString("content").trim())
         if (lastFailed.isEmpty() && used.isEmpty() && (claimsExecution(text) || claimsFacts(text))) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
@@ -387,11 +419,7 @@ object AgentLoop {
             }
         }
         val body = text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }
-        val finalText = if (lastFailed.isEmpty()) {
-            body
-        } else {
-            failureTail(lastFailed, body)
-        }
+        val finalText = retellFailure(model, msgs, body, lastFailed, temperature, maxTokens)
         return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
     }
 

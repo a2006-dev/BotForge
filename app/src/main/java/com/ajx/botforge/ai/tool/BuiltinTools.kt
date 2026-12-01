@@ -2,6 +2,7 @@ package com.ajx.botforge.ai.tool
 import com.ajx.botforge.App
 import com.ajx.botforge.term.HiddenExec
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.HostFiles
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.term.LinuxShell
 import com.ajx.botforge.term.TerminalEnvironment
@@ -154,24 +155,21 @@ object BuiltinTools {
             if (path.isEmpty()) return ToolResult.fail("path 不能为空")
             val max = args.optInt("max_chars", 8000).coerceIn(200, 40000)
             val f = File(path)
-            if (!f.exists()) return ToolResult.fail("文件不存在：$path")
             if (f.isDirectory) {
                 return ToolResult.fail("$path 是目录，请用 run_command 的 ls")
             }
-            if (f.length() > 2L * 1024 * 1024) {
+            val entry = HostFiles.find(path) ?: return ToolResult.fail(fileMissing(path))
+            if (entry.size > 2L * 1024 * 1024) {
                 return ToolResult.fail(
-                    "文件太大（" + (f.length() / 1024) + " KB），请用 run_command 配合 head/sed 分段读。"
+                    "文件太大（" + (entry.size / 1024) + " KB），请用 run_command 配合 head/sed 分段读。"
                 )
             }
-            return try {
-                val text = f.readText()
-                ToolResult.ok(
-                    if (text.length <= max) text
-                    else text.take(max) + "\n…（已截断，原文 ${text.length} 字符）"
-                )
-            } catch (e: Exception) {
-                ToolResult.fail("读取失败：${e.message}")
-            }
+            val text = entry.readBytes()?.toString(Charsets.UTF_8)
+                ?: return ToolResult.fail("读取失败：系统没让读这个文件")
+            return ToolResult.ok(
+                if (text.length <= max) text
+                else text.take(max) + "\n…（已截断，原文 ${text.length} 字符）"
+            )
         }
     }
     object WriteFileTool : Tool {
@@ -274,8 +272,7 @@ object BuiltinTools {
             if (path.isEmpty()) return ToolResult.fail("path 不能为空")
             val caption = args.optString("caption").trim()
             val f = File(path)
-            if (!f.exists()) return ToolResult.fail("文件不存在：$path")
-            if (!f.isFile) return ToolResult.fail("$path 不是普通文件（可能是目录）")
+            if (f.isDirectory) return ToolResult.fail("$path 不是普通文件（可能是目录）")
             val ext = f.extension.lowercase()
             val kind = when {
                 IMAGE_EXTS.contains(ext) -> MediaOutbox.Kind.IMAGE
@@ -286,16 +283,18 @@ object BuiltinTools {
                         "文档支持 ${FILE_EXTS.joinToString("/")}。"
                 )
             }
+            val entry = HostFiles.find(path) ?: return ToolResult.fail(fileMissing(path))
             val limit = if (kind == MediaOutbox.Kind.IMAGE) MAX_IMAGE_BYTES else MAX_FILE_BYTES
-            if (f.length() > limit) {
+            if (entry.size > limit) {
                 return ToolResult.fail(
-                    "文件太大：${f.length() / 1024} KB，上限 ${limit / 1024 / 1024} MB" +
+                    "文件太大：${entry.size / 1024} KB，上限 ${limit / 1024 / 1024} MB" +
                         "（QQ 上传有配额）。可以先用 run_command 压缩或截断再发。"
                 )
             }
             return try {
-                val bytes = f.readBytes()
-                val saved = MediaOutbox.submit(bytes, f.name, kind, note = caption)
+                val bytes = entry.readBytes()
+                    ?: return ToolResult.fail("读取失败：系统没让读 $path")
+                val saved = MediaOutbox.submit(bytes, entry.name, kind, note = caption)
                     ?: return ToolResult.fail("写入待发队列失败，请查看应用日志")
                 val kindText = if (kind == MediaOutbox.Kind.IMAGE) "图片" else "文件"
                 ToolResult.ok(
@@ -327,6 +326,12 @@ object BuiltinTools {
             return ToolResult.ok(sb.toString().trim())
         }
     }
+    private fun fileMissing(path: String): String =
+        "找不到这个文件：$path。" +
+            "要么路径不对，要么它在应用无权读的位置（Android 11 起应用只能读自己的目录，" +
+            "别人的 /sdcard 文件要经过媒体库，加密或非媒体后缀的文件可能根本查不到）。" +
+            "可以先用 run_command 的 ls 确认它在不在。"
+
     private fun bridgeOf(ctx: AuditContext, argText: String): PluginBridge.Ctx? {
         if (ctx.scene != "group" && ctx.scene != "c2c") return null
         val bot = Config.loadBots().firstOrNull { it.id == ctx.botId } ?: return null

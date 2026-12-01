@@ -95,9 +95,14 @@ object DeviceBridge {
     @SuppressLint("MissingPermission")
     fun location(ctx: Context): JSONObject {
         val o = JSONObject()
-        if (!granted(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION) &&
-            !granted(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-        ) {
+        val fine = granted(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = granted(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        val background = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            granted(ctx, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        o.put("fineLocation", fine)
+        o.put("coarseLocation", coarse)
+        o.put("backgroundLocation", background)
+        if (!fine && !coarse) {
             o.put("ok", false)
             o.put("error", "未授予定位权限，请在应用权限中开启")
             return o
@@ -108,12 +113,29 @@ object DeviceBridge {
             o.put("error", "定位服务不可用")
             return o
         }
-        val enabled = runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
-        o.put("gpsEnabled", enabled)
-        val best = newestCached(lm) ?: requestFresh(lm)
-        if (best == null) {
+        val gps = runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+        val network = runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)
+        o.put("gpsEnabled", gps)
+        o.put("networkEnabled", network)
+        if (!gps && !network) {
             o.put("ok", false)
-            o.put("error", "拿不到当前位置：系统定位没开或信号差，开一下定位再试")
+            o.put("error", "手机的定位开关是关的，打开系统定位再试")
+            return o
+        }
+        val cached = newestCached(lm)
+        val best = cached ?: requestFresh(lm)
+        if (best == null) {
+            // 后台应用在 Android 10+ 只能拿到「仅前台」的定位，这是系统限制，不是没授权
+            o.put("ok", false)
+            o.put(
+                "error",
+                if (!background) {
+                    "拿不到坐标：应用在后台，系统只给了前台定位权限。" +
+                        "到 设置 → 应用 → BotForge → 权限 → 位置 里改成「始终允许」再试"
+                } else {
+                    "拿不到当前位置：信号差或定位服务刚被重启，过一会儿再试"
+                }
+            )
             return o
         }
         o.put("ok", true)

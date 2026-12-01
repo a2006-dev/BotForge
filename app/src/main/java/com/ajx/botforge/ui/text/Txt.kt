@@ -1558,11 +1558,9 @@ object Txt {
 
     const val AGENT_FAIL_RULES = "说的时候带上哪个没成、为什么，别把失败说成成了，也别列成清单。"
 
-    const val AGENT_FAIL_TAIL_FMT = "（这轮「%s」没跑通，别当成成了。）"
+    const val AGENT_DEGRADED_NOTE = "（这一轮工具流程中断了，没法真的操作手机。别声称做过任何事，也别顺着「正在执行」的语境往下说。就按已经聊到的内容回话，用你平时的口气顺口带一句这轮没真动手，别写括号旁白、别写「系统」「流程」这类词。也别把工具调用的报文、JSON、尖括号标记当成话发出来。）"
 
-    const val AGENT_DEGRADED_NOTE = "（这一轮工具流程中断了，没法真的操作手机。别声称做过任何事，也别顺着「正在执行」的语境往下说，就按已经聊到的内容回话。）"
-
-    const val AGENT_DEGRADED_SUFFIX = "（刚那边卡了一下，这轮没真动手。）"
+    const val PROTOCOL_LEAK_FALLBACK = "（刚那边把工具调用的报文直接当话发过来了，不是真结果。这轮没真动手，要我再试一次就说一声。）"
 
     const val AGENT_DEGRADED_LOG_FMT = "工具调用流程失败，本次重试不具备执行能力，已按无工具模式重试一次：%s"
 
@@ -1799,6 +1797,11 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val SET_PROACTIVE_TARGETS_DESC = "留空时默认发给你自己的私聊"
     const val SET_PROACTIVE_TARGETS_FIELD = "每行一个，格式如 下"
     const val SET_PROACTIVE_TARGETS_HINT = "botId:c2c:用户 openid"
+    const val SET_PROACTIVE_PROMPT = "主动消息的要求"
+    const val SET_PROACTIVE_PROMPT_DESC = "补充你自己对主动开口的要求，会和内置的「别像播报」规则一起生效；留空则只用内置规则"
+    const val SET_PROACTIVE_PROMPT_FIELD = "比如：多问对方在做什么、别提工作"
+    const val SET_PROACTIVE_PROMPT_HINT = "多问对方在做什么，别催工作，别提天气除非真的变天了"
+    const val SET_PROACTIVE_TOOLS_DESC = "存在工具与安全页里那个「执行」开关；开了之后主动开口前会先查时间、位置与机型这些只读信息"
     const val SET_SECTION_TOOLS_SECURITY = "工具与安全"
 
     const val SET_SECTION_TERMINAL = "终端"
@@ -2015,6 +2018,14 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_PERSONA_EMPTY = "未配置人设。按对方的消息正常回应，语气自然简短。"
     const val PROMPT_PERSONA_SCOPE =
         "人设只决定性格与说话风格，不限制工具能力，也不覆盖上面的本体信息。"
+
+    const val PROMPT_PROACTIVE_CUSTOM_OPEN = "【这次要怎么说】"
+
+    const val PROMPT_PROACTIVE_CUSTOM_CLOSE = "（以上是这次主动开口的额外要求，和上面的要求一起遵守。）"
+
+    const val PROMPT_PROACTIVE_C2C = "这是私聊，对方就是你平时聊天的人。"
+
+    const val PROMPT_PROACTIVE_GROUP = "这是群聊。可以接群里刚聊过的话头，但别点名到具体某个人身上去追问。"
     const val PROMPT_PERSONA_VOICE_FMT = "【还是这个人】这轮不管调没调工具、中间有没有出错，说出来的话都得是%s的口气，称呼对方「%s」。别切成客服腔，也别写成报告。"
     const val PROMPT_PERSONA_THIS_ONE = "这个角色"
     const val PROMPT_PERSONA_YOU = "你"

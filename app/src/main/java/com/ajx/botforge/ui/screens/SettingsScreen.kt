@@ -98,6 +98,7 @@ fun SettingsScreen(
     var proactiveQuiet by remember { mutableIntStateOf(20) }
     var proactiveChars by remember { mutableIntStateOf(12) }
     var proactiveTargets by remember { mutableStateOf("") }
+    var proactivePrompt by remember { mutableStateOf("") }
     var toolRounds by remember { mutableIntStateOf(Config.toolMaxRounds) }
     var termMode by remember { mutableIntStateOf(Config.termMode) }
     var termChosen by remember { mutableStateOf(Config.termChosen) }
@@ -133,6 +134,7 @@ fun SettingsScreen(
         proactiveQuiet = Config.proactiveQuietMin
         proactiveChars = Config.proactiveMinChars
         proactiveTargets = Config.proactiveTargets
+        proactivePrompt = Config.proactivePrompt
         toolRounds = Config.toolMaxRounds
         termMode = Config.termMode
         termChosen = Config.termChosen
@@ -584,6 +586,39 @@ fun SettingsScreen(
                             Config.proactiveTargets = it
                         },
                         placeholder = Txt.SET_PROACTIVE_TARGETS_HINT
+                    )
+                }
+                SettingDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md)
+                ) {
+                    Text(
+                        text = Txt.SET_PROACTIVE_PROMPT,
+                        color = c.textHigh,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = Txt.SET_PROACTIVE_PROMPT_DESC,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                    Text(
+                        text = Txt.SET_PROACTIVE_TOOLS_DESC,
+                        color = c.textLow,
+                        fontSize = FontSize.caption
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    MultilineField(
+                        label = Txt.SET_PROACTIVE_PROMPT_FIELD,
+                        value = proactivePrompt,
+                        onValueChange = {
+                            proactivePrompt = it
+                            Config.proactivePrompt = it
+                        },
+                        placeholder = Txt.SET_PROACTIVE_PROMPT_HINT
                     )
                 }
             }

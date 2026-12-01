@@ -48,6 +48,35 @@ object BuiltinPackages {
             ),
         )
     )
+    fun devicePackage() = ToolPackage(
+        id = "device",
+        displayName = "设备能力",
+        description = "直接读时间、位置、机型存储与权限状态，走应用内桥接，不依赖插件脚本。",
+        category = "基础",
+        defs = listOf(
+            ToolDef(
+                DeviceTools.TimeTool,
+                ToolPermission.ALLOW,
+                "只读：系统时间与时区"
+            ),
+            ToolDef(
+                DeviceTools.LocationTool,
+                ToolPermission.ALLOW,
+                "只读：当前位置坐标，需要定位权限；结果只回给模型，不落盘"
+            ),
+            ToolDef(
+                DeviceTools.DeviceInfoTool,
+                ToolPermission.ALLOW,
+                "只读：机型、系统版本、存储与应用版本"
+            ),
+            ToolDef(
+                DeviceTools.PermissionStateTool,
+                ToolPermission.ALLOW,
+                "只读：查看权限开关状态"
+            ),
+        )
+    )
+
     fun pluginPackage() = ToolPackage(
         id = "plugin",
         displayName = "插件",
@@ -70,6 +99,7 @@ object BuiltinPackages {
     )
     fun all(): List<ToolPackage> = listOf(
         corePackage(),
+        devicePackage(),
         systemPackage(),
         pluginPackage(),
     )

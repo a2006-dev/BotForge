@@ -10,6 +10,21 @@
 
 ---
 
+## [1.10.3]
+
+`versionCode 53`。
+
+### 修复
+
+- **工具调用报文被当成正文发到聊天里**。部分上游在参数被拒（`parameters were rejected
+  by the model provider`）后，会把工具调用以纯文本协议吐进 `content`，形如
+  `<| | DSML | | calls>`、`<| | DSML | | invoke name="run_command">`，再被原样发出去。
+  1.10.3 起新增 `ai/ProtocolLeak.kt`：发送前识别 `<|…|>` 形态的协议标记，把首尾标记
+  之间的整段报文删掉，两侧正常的话保留；整条只剩报文时换成一句口语说明，不当成回复发。
+  同样的剥离也放在工具循环的收敛轮，避免报文被写进记忆后反复复读。
+
+---
+
 ## [1.10.2]
 
 `versionCode 52`。

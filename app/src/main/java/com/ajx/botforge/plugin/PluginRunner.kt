@@ -209,7 +209,26 @@ object PluginRunner {
             else -> "$reason\n${clip(rawOut)}"
         }
         if (r.timedOut) return Result(false, "执行超时（${timeoutSec}s）\n$detail")
+        val missingPy = looksLikeMissingPython(reason + "\n" + rawOut)
+        if (missingPy != null) return Result(false, missingPy)
         return Result(false, "退出码 ${r.exitCode}\n$detail")
+    }
+
+    /**
+     * 容器镜像里没带 python3，脚本一执行就是 127。
+     * 原来只回「退出码 127」，看起来像权限或插件坏了，实际是缺解释器。
+     */
+    private fun looksLikeMissingPython(output: String): String? {
+        val hit = output.contains("python3: not found") ||
+            output.contains("python: not found") ||
+            output.contains("python3: command not found") ||
+            output.contains("python: command not found") ||
+            output.contains("/usr/bin/env: python")
+        if (!hit) return null
+        return "这个包用 python3 渲染结果，但 Linux 容器里没有装 python3，" +
+            "所以脚本一开始就退出了（不是权限问题，也不是包坏了）。\n" +
+            "要么在终端里 pkg install python 装一回，" +
+            "要么改用内置的 device_time / device_location / device_info 这些工具，它们不依赖脚本。"
     }
 
     private fun looksLikeContainerDown(reason: String): Boolean {

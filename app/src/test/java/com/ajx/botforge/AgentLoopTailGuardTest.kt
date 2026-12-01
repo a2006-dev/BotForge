@@ -72,7 +72,8 @@ class AgentLoopTailGuardTest {
         )
         assertTrue(
             "失败说明必须判断模型是否已提到，避免重复贴",
-            src.contains("failureTail")
+            src.contains("mentionFailure") || src.contains("mentionsFailure") ||
+                src.contains("retellFailure")
         )
     }
 

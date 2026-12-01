@@ -7,6 +7,7 @@ import com.ajx.botforge.ai.ImageUtil
 import com.ajx.botforge.ai.Intent
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.NaturalTone
+import com.ajx.botforge.ai.ProtocolLeak
 import com.ajx.botforge.ai.WebSearch
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
@@ -285,11 +286,7 @@ object MessageHandler {
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
             )
-            answer = if (degraded && retried != null) {
-                retried + Txt.AGENT_DEGRADED_SUFFIX
-            } else {
-                retried
-            }
+            answer = retried
         }
 
         if (answer == null) {
@@ -300,6 +297,14 @@ object MessageHandler {
 
         if (usedTools.isNotEmpty()) {
             Logger.i("Msg", "本轮调用工具: ${usedTools.joinToString()}")
+        }
+
+        // 有些上游会把工具调用报文当正文吐出来，先剥掉，别把乱码发出去
+        val beforeStrip = answer
+        if (beforeStrip != null && ProtocolLeak.hit(beforeStrip)) {
+            val stripped = ProtocolLeak.strip(beforeStrip)
+            Logger.w("Msg", "正文含工具调用报文，已剥除：${beforeStrip.length} → ${stripped.length} 字")
+            answer = stripped.ifEmpty { Txt.PROTOCOL_LEAK_FALLBACK }
         }
 
         // 发送前过一遍去味：只改机械可改的局部，改坏了保留原话

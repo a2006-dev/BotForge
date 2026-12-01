@@ -121,10 +121,18 @@ object PluginRegistry {
         for (d in dirs.sortedBy { it.name }) {
             val mf = File(d, "plugin.json")
             if (!mf.isFile) {
-                if (File(d, PackageManifestReader.MANIFEST_JSON).isFile) {
+                val v2 = File(d, PackageManifestReader.MANIFEST_JSON).isFile ||
+                    File(d, PackageManifestReader.TOOL_JSON).isFile
+                if (v2) {
                     scanV2Dir(d)
+                } else if (d.listFiles().isNullOrEmpty()) {
+                    Logger.w("Plugin", "跳过 ${d.name}：目录是空的，包没解开")
                 } else {
-                    Logger.w("Plugin", "跳过 ${d.name}：缺少 plugin.json")
+                    Logger.w(
+                        "Plugin",
+                        "跳过 ${d.name}：没有 plugin.json，也没有 manifest.json 或 tool.json，" +
+                            "认不出这是什么格式的包"
+                    )
                 }
                 continue
             }
