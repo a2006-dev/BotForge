@@ -404,7 +404,7 @@ object BuiltinTools {
                     )
                     val hit = PluginRegistry.findHostOf(name)
                     if (!com.ajx.botforge.qq.ContextBuilder.pluginAllowed(
-                            bot, ev, name, hit ?: ""
+                            bot, ev, name, hit
                         )
                     ) {
                         return ToolResult.fail(
