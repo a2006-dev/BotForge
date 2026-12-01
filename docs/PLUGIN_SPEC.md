@@ -578,6 +578,21 @@ bf_call group.mute '{"members":"A1B2","seconds":600}'
 
 `data` 是接口原始返回，能解析为对象时直接内联，否则为字符串。失败时 `error` 为可直接展示的中文原因，包括成员数超限、接口未开通、缺少上下文等。
 
+取字段时注意两点，`botforge-device` 早期版本就在这里踩过：
+
+- 业务字段在 `data` 里面，不是顶层。`{"ok":true,"data":{"model":"..."}}` 直接 grep `"model"` 能命中，但 `"ok"` 也在顶层，两者层级不同，混着取会互相干扰。
+- `ok` 是布尔值，不是字符串。用 `sed 's/.*"ok":\s*"\([^"]*\)".*/\1/'` 这类只认引号的写法会取空，应单独按 `true`/`false` 匹配。
+
+一个够用的取值写法：
+
+```sh
+RAW=$(bf_call device.info '{}')
+DATA=$(printf '%s' "$RAW" | sed 's/^.*"data"[[:space:]]*:[[:space:]]*//')
+ok()  { printf '%s' "$RAW"  | sed -n 's/.*"ok"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -1; }
+str() { printf '%s' "$DATA" | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1; }
+num() { printf '%s' "$DATA" | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*\(-\{0,1\}[0-9][0-9]*\).*/\1/p' | head -1; }
+```
+
 ### 14.3 能力清单
 
 | action | 参数 | 说明 |
