@@ -2094,6 +2094,16 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_NATURAL_ITEM_5 = "- 句子长短错开，不要每句都一样长。"
     const val PROMPT_NATURAL_ITEM_6 = "- 能用具体动作就不用抽象名词，没说过的不往上加。"
     const val PROMPT_NATURAL_RULE = "这些只管写法，不改人设与语气。"
+    const val PROMPT_MOOD_OPEN = "【心情】"
+    const val PROMPT_MOOD_WORDS_FMT = "你有情绪，它会随对话变化。可用的心情词：%s"
+    const val PROMPT_MOOD_CURRENT_FMT = "此刻你的心情是「%s」。让它自然地影响你怎么说话，但不要直接说出这个词。"
+    const val PROMPT_MOOD_NONE = "此刻你还没有明确的情绪，按对话走向决定一个。"
+    const val PROMPT_MOOD_TAG_FMT = "每次回复的最后，单独写一行 %s%s%s 标出这次回复时的真实心情。这一行会被系统剥掉，不会发给对方，不要为了它改变正文，也不要在正文里提它。"
+    const val MOOD_TAG_OPEN = "<心情>"
+    const val MOOD_TAG_CLOSE = "</心情>"
+    const val MOOD_LOG_SAVE_FMT = "心情已更新：%s"
+    const val MOOD_LOG_CLEAR = "正文里的心情标记不完整，已只剥除标记"
+
     const val PROMPT_OUTPUT_RULE =
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"
     const val PROMPT_IMAGE_NOTE_FMT =

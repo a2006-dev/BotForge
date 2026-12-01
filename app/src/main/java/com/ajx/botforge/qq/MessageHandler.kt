@@ -15,6 +15,7 @@ import com.ajx.botforge.data.LoadResult
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.ai.Learner
+import com.ajx.botforge.ai.Mood
 import com.ajx.botforge.ai.tool.AgentLoop
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.ai.tool.AuditContext
@@ -201,8 +202,9 @@ object MessageHandler {
             emptyList()
         }
         val willUseTools = agentAllowed && tools.isNotEmpty()
+        val moodNow = Mood.load(bot.id, memKey)
         val sb = StringBuilder(
-            ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint)
+            ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint, moodNow)
         )
         if (imagePayload.isNotEmpty()) {
             sb.append("\n\n").append(String.format(Txt.PROMPT_IMAGE_NOTE_FMT, imagePayload.size))
@@ -309,6 +311,20 @@ object MessageHandler {
 
         if (usedTools.isNotEmpty()) {
             Logger.i("Msg", "本轮调用工具: ${usedTools.joinToString()}")
+        }
+
+        // 心情标记是本轮内心状态的副产物，先摘出来，别让它混进要发出去的字里
+        val rawAnswer = answer
+        if (rawAnswer != null) {
+            val parsed = Mood.extract(rawAnswer)
+            if (parsed.mood.isNotEmpty()) {
+                Mood.save(bot.id, memKey, parsed.mood)
+                Logger.i("Mood", String.format(Txt.MOOD_LOG_SAVE_FMT, parsed.mood))
+            }
+            if (parsed.text != rawAnswer) {
+                if (parsed.mood.isEmpty()) Logger.w("Mood", Txt.MOOD_LOG_CLEAR)
+                answer = parsed.text
+            }
         }
 
         // 有些上游会把工具调用报文当正文吐出来，先剥掉，别把乱码发出去

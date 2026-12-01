@@ -3,6 +3,7 @@ package com.ajx.botforge.qq
 import android.content.Context
 import com.ajx.botforge.ai.Intent
 import com.ajx.botforge.ai.LearnedProfile
+import com.ajx.botforge.ai.Mood
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.data.AuthStore
@@ -95,7 +96,8 @@ object ContextBuilder {
         persona: Config.Persona?,
         ev: BotClient.Event,
         tools: List<Tool>,
-        hint: String
+        hint: String,
+        mood: String = ""
     ): String {
         val blocks = ArrayList<String>(8)
         blocks.add(identity(bot, ev))
@@ -115,6 +117,7 @@ object ContextBuilder {
             if (learned.isNotBlank()) blocks.add(learned)
         }
         if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
+        blocks.add(Mood.block(mood))
         if (Config.naturalTone) blocks.add(naturalBlock())
         if (persona != null) {
             blocks.add(
