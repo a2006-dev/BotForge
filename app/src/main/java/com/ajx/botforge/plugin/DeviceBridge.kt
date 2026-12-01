@@ -110,15 +110,10 @@ object DeviceBridge {
         }
         val enabled = runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
         o.put("gpsEnabled", enabled)
-        var best: Location? = null
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
-            val l = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
-            if (l == null) continue
-            if (best == null || l.time > best.time) best = l
-        }
+        val best = newestCached(lm) ?: requestFresh(lm)
         if (best == null) {
             o.put("ok", false)
-            o.put("error", "暂无缓存定位，可稍后再试")
+            o.put("error", "拿不到当前位置：系统定位没开或信号差，开一下定位再试")
             return o
         }
         o.put("ok", true)
@@ -129,6 +124,55 @@ object DeviceBridge {
         o.put("ageSec", ((System.currentTimeMillis() - best.time) / 1000).coerceAtLeast(0))
         o.put("time", timeInfo())
         return o
+    }
+
+    private fun newestCached(lm: LocationManager): Location? {
+        var best: Location? = null
+        for (provider in listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )) {
+            val l = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+            if (best == null || l.time > best.time) best = l
+        }
+        return best
+    }
+
+    /** 缓存为空时现取一次，最多等 8 秒；拿不到就返回 null，别让插件干等。 */
+    @SuppressLint("MissingPermission")
+    private fun requestFresh(lm: LocationManager): Location? {
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        if (providers.isEmpty()) return null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val slot = java.util.concurrent.atomic.AtomicReference<Location?>(null)
+        val listener = object : android.location.LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (slot.get() == null) {
+                    slot.set(location)
+                    latch.countDown()
+                }
+            }
+
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+            @Suppress("DEPRECATION")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+        }
+        return try {
+            val looper = android.os.Looper.getMainLooper()
+            providers.forEach { p ->
+                runCatching { lm.requestLocationUpdates(p, 0L, 0f, listener, looper) }
+            }
+            latch.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            slot.get() ?: newestCached(lm)
+        } catch (e: Exception) {
+            Logger.w("Device", "现取定位失败：${e.message}")
+            null
+        } finally {
+            runCatching { lm.removeUpdates(listener) }
+        }
     }
 
     private fun round(v: Double, digits: Int): Double {

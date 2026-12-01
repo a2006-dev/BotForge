@@ -7,12 +7,40 @@ import com.ajx.botforge.ui.text.Txt
 
 object ReplySender {
 
-    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String): Int {
-        val chunks = MessageSplitter.split(text)
+    private const val GAP_MS = 450L
 
+    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String): Int =
+        deliver(bot, ev, MessageSplitter.split(text), gapMs = 0L)
+
+    /**
+     * 模型说的话走这条：太长就按句断开，像人打字那样分几条发，中间停一下。
+     * 系统文案（帮助、报错）仍走 reply，不该被切成好几段。
+     */
+    fun replyNatural(bot: Config.Bot, ev: BotClient.Event, text: String): Int {
+        val chunks = if (Config.naturalTone) {
+            MessageSplitter.splitNatural(text).flatMap { MessageSplitter.split(it) }
+        } else {
+            MessageSplitter.split(text)
+        }
+        return deliver(bot, ev, chunks, gapMs = if (chunks.size > 1) GAP_MS else 0L)
+    }
+
+    private fun deliver(
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        chunks: List<String>,
+        gapMs: Long
+    ): Int {
         var seq = 1
         var sent = 0
-        chunks.forEach { c ->
+        chunks.forEachIndexed { index, c ->
+            if (index > 0 && gapMs > 0) {
+                try {
+                    Thread.sleep(gapMs)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
             try {
                 val ok = when (ev.scene) {
                     "group" -> QqApi.sendGroup(bot, ev.groupOpenId, c, ev.messageId.ifEmpty { null }, seq)
@@ -27,6 +55,8 @@ object ReplySender {
         }
         return sent
     }
+
+    private const val GAP_MS = 450L
 
     fun sendAskCardIfAny(
         bot: Config.Bot,

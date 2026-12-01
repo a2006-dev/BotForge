@@ -105,4 +105,35 @@ class MessageSplitterTest {
     fun defaultLimit_isStill1200() {
         assertEquals(1200, MessageSplitter.DEFAULT_LIMIT)
     }
+
+    @Test
+    fun shortReply_isNotSegmented() {
+        val out = MessageSplitter.splitNatural("嗯，在的。", 60, 4)
+        assertEquals(1, out.size)
+        assertEquals("嗯，在的。", out[0])
+    }
+
+    @Test
+    fun longReply_isSegmentedAtSentenceEnds() {
+        val text = "今天去看了那场电影，比想象中好。回来路上顺便买了点水果，有点酸。晚上不想做饭，就煮了碗面。"
+        val out = MessageSplitter.splitNatural(text, 20, 4)
+        assertTrue("应该断成多条", out.size > 1)
+        out.forEach { assertTrue("每片都该以句末收尾或足够长：" + it, it.length <= 40) }
+        assertEquals(text, out.joinToString(""))
+    }
+
+    @Test
+    fun segmentation_capsAtMaxParts() {
+        val text = "第一句话在这里。第二句话在这里。第三句话在这里。第四句话在这里。第五句话在这里。第六句话在这里。"
+        val out = MessageSplitter.splitNatural(text, 10, 3)
+        assertEquals(3, out.size)
+        assertEquals(text, out.joinToString(""))
+    }
+
+    @Test
+    fun textWithoutSentenceEnd_isNotForcedApart() {
+        val text = "a".repeat(200)
+        val out = MessageSplitter.splitNatural(text, 60, 4)
+        assertEquals(1, out.size)
+    }
 }

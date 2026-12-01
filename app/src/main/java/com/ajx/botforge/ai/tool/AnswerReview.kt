@@ -1,6 +1,5 @@
 package com.ajx.botforge.ai.tool
 
-import com.ajx.botforge.ai.AiEngine
 import com.ajx.botforge.data.Config
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,18 +24,19 @@ object AnswerReview {
         "看电影", "聊聊天"
     )
 
-    private const val PRE_PROMPT = """你是会话前置审查器。下面给你系统设定节选、最近对话、用户最新一条消息。
-判断用户最新这条消息是否在索要真实环境信息：文件或目录是否存在、目录里有什么、进程、系统状态、装了哪些应用、网络搜索结果等。
-用户只是闲聊、问候、创作、改写、解释概念、讨论方案时判 no。
+    private const val PRE_PROMPT = """你是会话前置审查器。只判断用户最新这一条消息要不要求真实环境信息：文件或目录是否存在、目录里有什么、进程、系统状态、装了哪些应用、网络搜索结果、天气定位这类实时数据。
+闲聊、问候、创作、改写、解释概念、讨论方案、接话、回应上一条，一律判 no。
+只看最新这条消息。别的轮次提过的话题不算，这条没提就别推荐相关工具。
 只输出两行，不要任何解释：
 NEED: yes
-TOOLS: 用逗号分隔的工具名，没有就写 none"""
+TOOLS: 工具名，用逗号分隔，没有就写 none"""
 
-    private const val POST_PROMPT = """你是回复输出前的复审器。下面给你用户本轮要求、待审的回复草稿、本轮工具调用的真实记录。
+    private const val POST_PROMPT = """你是回复输出前的复审器。下面给你用户这一条的要求、待审的回复草稿、本轮工具调用的真实记录。
 判定标准：
 一、草稿断言了环境事实（文件或目录是否存在、目录内容、进程、容量、搜索结果、是否安装等），或声称执行过操作，但工具记录里没有对应的成功调用，判 fail。
 二、草稿只是表达计划、假设，或明确说「我还没查 / 我需要先查」，判 pass。
 三、普通闲聊、创作、解释概念、给建议，判 pass。
+四、草稿在讲用户这一条没提的事（比如追着上一轮的话题继续说），判 fail，理由写「跑题」。
 只输出两行，不要任何解释：
 VERDICT: pass
 REASON: 一句话中文理由"""
@@ -52,7 +52,6 @@ REASON: 一句话中文理由"""
     internal fun preCheck(
         model: Config.Model,
         system: String,
-        history: List<AiEngine.Msg>,
         user: String,
         force: Boolean
     ): String? {
@@ -64,9 +63,6 @@ REASON: 一句话中文理由"""
             val ctx = StringBuilder()
             if (system.isNotBlank()) {
                 ctx.append("【系统设定节选】").append(system.take(800)).append("\n\n")
-            }
-            history.takeLast(6).forEach {
-                ctx.append("【").append(it.role).append("】").append(it.content.take(300)).append("\n")
             }
             ctx.append("【用户最新消息】").append(user.take(1200)).append("\n\n")
             ctx.append("现在只输出 NEED 与 TOOLS 两行。")

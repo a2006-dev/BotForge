@@ -60,9 +60,11 @@ class MainActivity : ComponentActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-        Logger.i("Permission", "通知权限结果 = $granted")
+        permissions.forEachIndexed { i, p ->
+            val ok = grantResults.getOrNull(i) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            Logger.i("Permission", "$p = $ok")
+        }
     }
 
     private fun seedIfEmpty() {

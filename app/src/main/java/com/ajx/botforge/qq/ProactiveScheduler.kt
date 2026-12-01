@@ -302,7 +302,7 @@ object ProactiveScheduler {
                 raw = JSONObject(),
                 images = emptyList()
             )
-            val sent = ReplySender.reply(bot, ev, cleaned)
+            val sent = ReplySender.replyNatural(bot, ev, cleaned)
             if (sent > 0) {
                 if (persona.memoryEnabled) {
                     Memory.append(c, memKey, "assistant", cleaned)

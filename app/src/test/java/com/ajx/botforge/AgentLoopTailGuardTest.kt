@@ -50,16 +50,51 @@ class AgentLoopTailGuardTest {
         val body = sectionAfterTail(src)
 
         assertTrue("缺少轮数上限说明", body.contains("轮数已达上限"))
-        assertTrue("缺少如实汇报要求", body.contains("如实汇报"))
-        assertTrue("缺少禁止谎报完成的硬性要求", body.contains("禁止声称"))
+        assertTrue("缺少按人设口吻说的要求", body.contains("别写成工作报告"))
+        assertTrue("缺少禁止谎报完成的硬性要求", body.contains("别声称"))
     }
 
     @Test
-    fun `收尾轮失败时必须提示模型如实说明失败原因`() {
+    fun `收尾轮失败时必须提示模型交代失败原因`() {
         val body = sectionAfterTail(readAgentLoop())
         assertTrue(
             "lastFailed 分支应要求模型交代失败原因，否则用户只看到一句「已完成」",
-            body.contains("lastFailed") && body.contains("失败原因")
+            body.contains("lastFailed") && body.contains("什么原因")
+        )
+    }
+
+    @Test
+    fun `回复正文不再拼审计括号`() {
+        val src = readAgentLoop()
+        assertTrue(
+            "正文尾部不该再出现「本轮 N 次工具调用失败：… 状态：…」这类审计括号",
+            !src.contains("statusSuffix") && !src.contains("AGENT_STATUS_")
+        )
+        assertTrue(
+            "失败说明必须判断模型是否已提到，避免重复贴",
+            src.contains("failureTail")
+        )
+    }
+
+    @Test
+    fun `预审提示必须并进 system 而不是插在 user 之后`() {
+        val src = readAgentLoop()
+        val putUser = src.indexOf("\"role\", \"user\")")
+        assertTrue("找不到 user 消息的插入点", putUser >= 0)
+        val preHint = src.indexOf("val systemFull")
+        assertTrue("预审结果应合成到 system 里", preHint >= 0 && preHint < putUser)
+        assertTrue(
+            "不应再在 user 之后追加 system 消息盛放预审",
+            !src.contains("content\", preHint)")
+        )
+    }
+
+    @Test
+    fun `复审驳回时必须给出可调用的工具名`() {
+        val src = readAgentLoop()
+        assertTrue(
+            "驳回后要让模型这一轮真的去调工具，得把工具名塞进提示",
+            src.contains("POST_REVIEW_SYSTEM,") && src.contains("toolMap.keys.joinToString")
         )
     }
 

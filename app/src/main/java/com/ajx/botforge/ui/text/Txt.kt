@@ -1552,25 +1552,17 @@ object Txt {
     const val FRIEND_TIME_HOURS_FMT = "%d 小时前"
     const val FRIEND_TIME_DAYS_FMT = "%d 天前"
 
-    const val AGENT_FAIL_HEADER = "【工具执行状态】"
-
-    const val AGENT_FAIL_COUNT_FMT = "本轮共 %d 次工具调用，其中 %d 次失败。"
-
     const val AGENT_FAIL_ITEM_FMT = "- %s：%s"
 
     const val AGENT_FAIL_ITEM_EXIT_FMT = "- %s：退出码 %d，%s"
 
-    const val AGENT_FAIL_RULES = "请在回复中逐项说明上述失败的工具与失败原因，不得宣称整体任务已完成。全部调用失败时标注「未完成」，部分调用失败时标注「部分成功」。"
+    const val AGENT_FAIL_RULES = "说的时候带上哪个没成、为什么，别把失败说成成了，也别列成清单。"
 
-    const val AGENT_FAIL_TAIL_FMT = "（本轮 %d 次工具调用失败：%s。状态：%s。）"
+    const val AGENT_FAIL_TAIL_FMT = "（这轮「%s」没跑通，别当成成了。）"
 
-    const val AGENT_STATUS_PARTIAL = "部分成功"
+    const val AGENT_DEGRADED_NOTE = "（这一轮工具流程中断了，没法真的操作手机。别声称做过任何事，也别顺着「正在执行」的语境往下说，就按已经聊到的内容回话。）"
 
-    const val AGENT_STATUS_INCOMPLETE = "未完成"
-
-    const val AGENT_DEGRADED_NOTE = "【工具调用流程失败，本次重试不具备执行能力。不得声称已执行任何操作，不得沿用「正在执行」的语境，只能基于已有对话内容作答。】"
-
-    const val AGENT_DEGRADED_SUFFIX = "（本次回复为降级重试：工具调用流程已失败，未执行任何操作。）"
+    const val AGENT_DEGRADED_SUFFIX = "（刚那边卡了一下，这轮没真动手。）"
 
     const val AGENT_DEGRADED_LOG_FMT = "工具调用流程失败，本次重试不具备执行能力，已按无工具模式重试一次：%s"
 
@@ -1697,9 +1689,9 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val AGENT_TOOLCALL_UNNAMED = "（未命名工具）"
 
-    const val MSG_TOOL_SKIP_ANTHROPIC = "（本轮未启用工具：当前模型是 anthropic 协议，该协议暂不支持工具调用，上面只是纯对话。）"
+    const val MSG_TOOL_SKIP_ANTHROPIC = "（这个模型暂时用不了工具，上面只是普通聊天。）"
 
-    const val MSG_TOOL_SKIP_NO_TOOLS = "（本轮未启用工具：这次请求没有可用的工具，上面只是纯对话。）"
+    const val MSG_TOOL_SKIP_NO_TOOLS = "（这次没挂上工具，上面只是普通聊天。）"
 
     const val MSG_ANOMALY_LOG_FMT = "本轮模型返回结构异常：%s"
 
@@ -1788,7 +1780,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val LEARNED_REMOVE_MSG = "确认删除“%s”？之后不再带入对话。"
     const val SET_SECTION_TONE = "说话方式"
     const val SET_TONE_TITLE = "自然语气"
-    const val SET_TONE_DESC = "提示词里加写法要求，并在发送前清掉对举句、空泛升华与「值得注意的是」这类套话"
+    const val SET_TONE_DESC = "自动生效：提示词里加写法要求，发送前清掉对举句、空泛升华与「值得注意的是」这类套话，长回复还会按句断成几条发"
     const val SET_SECTION_PROACTIVE = "主动消息"
     const val SET_PROACTIVE_TITLE = "允许主动发消息"
     const val SET_PROACTIVE_DESC = "在设定时段内，由机器人自己挑话题开口，会带人设与记忆"
@@ -2023,6 +2015,9 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_PERSONA_EMPTY = "未配置人设。按对方的消息正常回应，语气自然简短。"
     const val PROMPT_PERSONA_SCOPE =
         "人设只决定性格与说话风格，不限制工具能力，也不覆盖上面的本体信息。"
+    const val PROMPT_PERSONA_VOICE_FMT = "【还是这个人】这轮不管调没调工具、中间有没有出错，说出来的话都得是%s的口气，称呼对方「%s」。别切成客服腔，也别写成报告。"
+    const val PROMPT_PERSONA_THIS_ONE = "这个角色"
+    const val PROMPT_PERSONA_YOU = "你"
     const val PROMPT_PERSONA_TONE_FMT = "【语气要求】%s"
     const val PROMPT_PERSONA_ADDRESS_FMT = "对当前对话方的称呼：%s。"
     const val PROMPT_PERSONA_MEMORY_FMT = "记忆：本会话保留最近 %d 轮对话。"

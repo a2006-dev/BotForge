@@ -82,38 +82,33 @@ object AgentLoop {
     private const val HONEST_FALLBACK =
         "（这一轮我并没有实际执行任何工具，所以没有真实结果。需要我动手的话，请再说一次。）"
 
-    private const val NO_ACTION_SYSTEM = """
+    private fun noActionSystem(tools: String): String = """
 
 ---
-【系统约束 · 必须遵守】
-你在上一轮回复中声称已经执行了操作，但系统记录显示：
-你这一轮一次工具都没有调用，因此不存在任何真实执行结果。
-
-现在请重新回答用户：要么真正调用合适的工具去做，要么如实说明你没有执行。
-禁止在没有调用工具的情况下声称「已执行 / 已成功 / 输出是…」。
-另外：你上一条回复断言了具体环境事实（目录内容、文件是否存在、进程号、容量等），
-但本轮没有任何工具调用产生这些数据。禁止凭印象描述环境。
-要么先调用工具取得真实结果，要么明确说「我还没有去查」。
+（上一条没真的动手）
+你说了自己做了事，但这一轮没有任何工具调用，所以没有真实结果。
+要么就在这一轮直接调工具真去做，可用的有：$tools。
+要么就照实说还没动手。
+按你平时的口气说，别写成汇报或清单，也别提「系统记录」「约束」这类词。
 """
 
     private const val REVIEW_LIMIT = 3
 
     internal const val PRE_REVIEW_SYSTEM = """
----
 
-【系统约束 · 必须遵守】
-本轮用户要的是真实环境信息（文件是否存在、目录内容、进程与系统状态、搜索结果等）。
-必须先调用合适的工具拿到真实结果，再按结果回答。
-没有调用工具时，不要断言任何环境事实，只能说「我还没查，需要我去查吗」。
+---
+（这一轮用户要的是真实情况）
+先调工具拿到真实结果，再照结果回话。还没查就别断言文件、目录、进程、系统状态这类事。
+没查就说没查，问一句要不要去查。
+（这是说给你听的，不要复述给用户，也别因此换成汇报腔。）
 """
 
     private const val POST_REVIEW_SYSTEM = """
----
 
-【系统约束 · 必须遵守】
-复审没有通过：%s
-要么调用合适的工具去查，要么如实说明你还没有查。
-禁止在没有工具结果支撑的情况下断言环境事实或声称已经执行。
+---
+（刚才那段回话有问题：%s。这一轮你一次工具都没调）
+别再用嘴说「我去看看」。要查就直接调工具去查，这一轮就要动手，可用的有：%s。
+实在查不了，就照实说没查到。不管哪种，都按你平时的口气说，别切成客服腔。
 """
 
     private fun failureReason(call: ToolCallResult): String =
@@ -128,26 +123,29 @@ object AgentLoop {
         }
     }
 
-    private fun failureBody(total: Int, failed: List<ToolCallResult>): String {
+    private fun failureBody(failed: List<ToolCallResult>): String {
         val sb = StringBuilder()
-        sb.append(Txt.AGENT_FAIL_HEADER).append("\n")
-        sb.append(String.format(Txt.AGENT_FAIL_COUNT_FMT, total, failed.size)).append("\n")
         failed.forEach { sb.append(failureItem(it)).append("\n") }
         sb.append(Txt.AGENT_FAIL_RULES)
         return sb.toString()
     }
 
-    private fun failureNotice(total: Int, failed: List<ToolCallResult>): String =
-        "\n\n---\n" + failureBody(total, failed)
+    private fun failureNotice(failed: List<ToolCallResult>): String =
+        "\n\n---\n" + failureBody(failed)
 
-    private fun statusSuffix(failed: List<ToolCallResult>, successCount: Int): String {
-        val status = if (successCount > 0) {
-            Txt.AGENT_STATUS_PARTIAL
-        } else {
-            Txt.AGENT_STATUS_INCOMPLETE
-        }
-        val names = failed.map { it.toolName }.distinct().joinToString("、")
-        return "\n\n" + String.format(Txt.AGENT_FAIL_TAIL_FMT, failed.size, names, status)
+    /**
+     * 回复正文里不再贴审计括号。模型自己提到失败就什么都不加，
+     * 没提就补一句人话，免得把没成的事说成成了。
+     */
+    private fun failureTail(failed: List<ToolCallResult>, body: String): String {
+        val names = failed.map { it.toolName }.distinct()
+        val mentioned = names.any { body.contains(it) } ||
+            Regex("""失败|没成功|没跑通|不太行|没查到|报错|没弄成|没连上""").containsMatchIn(body)
+        if (mentioned) return body
+        return body + "\n\n" + String.format(
+            Txt.AGENT_FAIL_TAIL_FMT,
+            names.joinToString("、")
+        )
     }
 
     private fun normalizeBase(base: String): String {
@@ -198,7 +196,7 @@ object AgentLoop {
             return t?.let { RunResult(it, emptyList(), skip) }
         }
 
-        val preHint = AnswerReview.preCheck(model, system, history, user, force = false)
+        val preHint = AnswerReview.preCheck(model, system, user, force = false)
         if (preHint != null) Logger.i("Agent", "预审：本轮需要真实执行")
 
         val evidence = mutableListOf<AnswerReview.Evidence>()
@@ -209,16 +207,16 @@ object AgentLoop {
         tools.forEach { toolSchemas.put(it.toOpenAiSchema()) }
 
         val msgs = JSONArray()
-        if (system.isNotBlank()) {
-            msgs.put(JSONObject().put("role", "system").put("content", system))
+        val systemFull = if (preHint == null) system else {
+            if (system.isBlank()) preHint else system + "\n\n" + preHint
+        }
+        if (systemFull.isNotBlank()) {
+            msgs.put(JSONObject().put("role", "system").put("content", systemFull))
         }
         history.forEach {
             msgs.put(JSONObject().put("role", it.role).put("content", it.content))
         }
         msgs.put(JSONObject().put("role", "user").put("content", user))
-        if (preHint != null) {
-            msgs.put(JSONObject().put("role", "system").put("content", preHint))
-        }
 
         val used = mutableListOf<String>()
         val toolCalls = mutableListOf<ToolCallResult>()
@@ -238,7 +236,7 @@ object AgentLoop {
                     msgs.put(JSONObject().put("role", "assistant").put("content", text))
                     msgs.put(
                         JSONObject().put("role", "system")
-                            .put("content", failureNotice(toolCalls.size, failedCalls))
+                            .put("content", failureNotice(failedCalls))
                     )
                     return@repeat
                 }
@@ -251,7 +249,7 @@ object AgentLoop {
                     if (!guardUsed) {
                         guardUsed = true
                         msgs.put(JSONObject().put("role", "assistant").put("content", text))
-                        msgs.put(JSONObject().put("role", "system").put("content", NO_ACTION_SYSTEM))
+                        msgs.put(JSONObject().put("role", "system").put("content", noActionSystem(toolMap.keys.joinToString("、"))))
                         return@repeat
                     }
                     Logger.w("Agent", "重问后仍然编造，替换为如实说明")
@@ -267,7 +265,14 @@ object AgentLoop {
                             msgs.put(JSONObject().put("role", "assistant").put("content", text))
                             msgs.put(
                                 JSONObject().put("role", "system")
-                                    .put("content", String.format(POST_REVIEW_SYSTEM, verdict.reason))
+                                    .put(
+                                        "content",
+                                        String.format(
+                                            POST_REVIEW_SYSTEM,
+                                            verdict.reason,
+                                            toolMap.keys.joinToString("、")
+                                        )
+                                    )
                             )
                             return@repeat
                         }
@@ -280,7 +285,7 @@ object AgentLoop {
                 val finalText = if (failedCalls.isEmpty()) {
                     body
                 } else {
-                    body + statusSuffix(failedCalls, toolCalls.size - failedCalls.size)
+                    failureTail(failedCalls, body)
                 }
                 return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
             }
@@ -352,14 +357,14 @@ object AgentLoop {
         Logger.w("Agent", "达到轮数上限 $maxRounds，强制收尾")
         val lastFailed = toolCalls.filter { !it.success }
         val tail = buildString {
-            append("\n\n---\n【系统约束 · 必须遵守】\n")
-            append("工具调用轮数已达上限（$maxRounds 轮），任务可能还没有完成。\n")
-            append("请如实汇报现在的真实进度：已经成功做了什么、还差什么没做。\n")
-            append("禁止声称「已完成 / 全部做好 / 任务结束」，除非确实已经全部完成。")
+            append("\n\n---\n")
+            append("工具调用轮数已达上限（$maxRounds 轮），事情可能还没做完。\n")
+            append("用你平常的口气说：做成了什么、还差什么，别写成工作报告。\n")
+            append("别声称「已完成 / 全部做好 / 任务结束」，除非确实已经全部完成。")
             if (lastFailed.isNotEmpty()) {
                 append("\n")
-                append("有工具执行失败，必须在回复里逐项说明失败的工具与失败原因，不得把失败描述成成功。\n")
-                append(failureBody(toolCalls.size, lastFailed))
+                append("有工具失败了，别把失败说成成了；顺口说一句是哪个、什么原因就行，不用列清单。\n")
+                append(failureBody(lastFailed))
             }
         }
         msgs.put(
@@ -385,7 +390,7 @@ object AgentLoop {
         val finalText = if (lastFailed.isEmpty()) {
             body
         } else {
-            body + statusSuffix(lastFailed, toolCalls.size - lastFailed.size)
+            failureTail(lastFailed, body)
         }
         return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
     }

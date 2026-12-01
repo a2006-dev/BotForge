@@ -80,6 +80,15 @@ object ContextBuilder {
         }
         if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
         if (Config.naturalTone) blocks.add(naturalBlock())
+        if (persona != null) {
+            blocks.add(
+                String.format(
+                    Txt.PROMPT_PERSONA_VOICE_FMT,
+                    persona.name.ifBlank { Txt.PROMPT_PERSONA_THIS_ONE },
+                    persona.address.ifBlank { Txt.PROMPT_PERSONA_YOU }
+                )
+            )
+        }
         blocks.add(Txt.PROMPT_OUTPUT_RULE)
         return blocks.joinToString("\n\n")
     }

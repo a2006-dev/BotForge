@@ -329,7 +329,7 @@ object MessageHandler {
         } else {
             answer + "\n\n" + skipNote.orEmpty()
         }
-        val sentCount = ReplySender.reply(bot, ev, replyBody)
+        val sentCount = ReplySender.replyNatural(bot, ev, replyBody)
         ReplySender.sendAskCardIfAny(bot, ev, roundStart, sentCount)
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)

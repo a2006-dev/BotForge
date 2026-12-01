@@ -15,23 +15,27 @@ import com.ajx.botforge.data.Logger
 
 object PermissionGuide {
 
-    private const val REQ_NOTIFICATION = 1001
+    private const val REQ_RUNTIME = 1001
 
     data class Status(
         val notification: Boolean,
         val notificationSupported: Boolean,
         val overlay: Boolean,
-        val battery: Boolean
+        val battery: Boolean,
+        val location: Boolean
     ) {
 
         val needsRuntimeRequest: Boolean
             get() = notificationSupported && !notification
 
+        val needsLocationRequest: Boolean
+            get() = !location
+
         val needsSettingsJump: Boolean
             get() = !overlay || !battery
 
         val allGood: Boolean
-            get() = notification && overlay && battery
+            get() = notification && overlay && battery && location
     }
 
     fun hasNotification(ctx: Context): Boolean {
@@ -44,6 +48,11 @@ object PermissionGuide {
     fun notificationSupported(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    fun hasLocation(ctx: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
     fun hasOverlay(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
     fun hasBatteryWhitelist(ctx: Context): Boolean {
@@ -55,17 +64,25 @@ object PermissionGuide {
         notification = hasNotification(ctx),
         notificationSupported = notificationSupported(),
         overlay = hasOverlay(ctx),
-        battery = hasBatteryWhitelist(ctx)
+        battery = hasBatteryWhitelist(ctx),
+        location = hasLocation(ctx)
     )
 
     fun requestRuntime(activity: Activity) {
-        if (!notificationSupported()) return
-        if (hasNotification(activity)) return
-        Logger.i("Permission", "申请通知权限 POST_NOTIFICATIONS")
+        val wanted = mutableListOf<String>()
+        if (notificationSupported() && !hasNotification(activity)) {
+            wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (!hasLocation(activity)) {
+            wanted.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            wanted.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (wanted.isEmpty()) return
+        Logger.i("Permission", "申请运行时权限 " + wanted.joinToString())
         ActivityCompat.requestPermissions(
             activity,
-            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-            REQ_NOTIFICATION
+            wanted.toTypedArray(),
+            REQ_RUNTIME
         )
     }
 
@@ -109,9 +126,9 @@ object PermissionGuide {
         val st = status(activity)
         Logger.i(
             "Permission",
-            "权限检查 通知=${st.notification} 悬浮窗=${st.overlay} 电池=${st.battery}"
+            "权限检查 通知=${st.notification} 悬浮窗=${st.overlay} 电池=${st.battery} 定位=${st.location}"
         )
-        if (st.needsRuntimeRequest) requestRuntime(activity)
+        if (st.needsRuntimeRequest || st.needsLocationRequest) requestRuntime(activity)
         if (!jumpSettings) return
         if (!st.overlay) openOverlaySettings(activity)
         else if (!st.battery) requestBatteryWhitelist(activity)
@@ -122,7 +139,8 @@ object PermissionGuide {
         val n = if (st.notification) "通知✓" else "通知✗"
         val o = if (st.overlay) "悬浮窗✓" else "悬浮窗✗"
         val b = if (st.battery) "电池✓" else "电池✗"
-        return "$n  $o  $b"
+        val l = if (st.location) "定位✓" else "定位✗"
+        return "$n  $o  $b  $l"
     }
 
     fun missingText(st: Status): String {
@@ -135,6 +153,9 @@ object PermissionGuide {
         }
         if (!st.battery) {
             miss.add("未加入电池优化白名单，熄屏后进程可能被回收")
+        }
+        if (!st.location) {
+            miss.add("定位权限未开，位置插件读不到当前位置")
         }
         return if (miss.isEmpty()) "权限已全部就绪" else miss.joinToString("；")
     }
