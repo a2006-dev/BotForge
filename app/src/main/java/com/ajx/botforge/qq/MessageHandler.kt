@@ -203,6 +203,10 @@ object MessageHandler {
         }
         val willUseTools = agentAllowed && tools.isNotEmpty()
         val moodNow = if (Config.moodEnabled) Mood.load(bot.id, memKey) else ""
+        Logger.i(
+            "Mood",
+            if (moodNow.isEmpty()) Txt.MOOD_LOG_NONE_FMT else String.format(Txt.MOOD_LOG_INJECT_FMT, moodNow)
+        )
         val sb = StringBuilder(
             ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint, moodNow)
         )
