@@ -2103,6 +2103,15 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val MOOD_TAG_CLOSE = "</心情>"
     const val MOOD_LOG_SAVE_FMT = "心情已更新：%s"
     const val MOOD_LOG_CLEAR = "正文里的心情标记不完整，已只剥除标记"
+    const val MOOD_LOG_PICK_OK = "按心情「%s」选了 %s，随后发图"
+    const val MOOD_LOG_PICK_MISS = "心情「%s」在表情目录里没有对应图片，本轮不发"
+    const val MOOD_LOG_NO_TAG = "本轮回复没带心情标记，心情保持不变"
+    const val SET_SECTION_MOOD = "心情"
+    const val SET_MOOD_TITLE = "让回复带心情"
+    const val SET_MOOD_DESC = "每轮回复末尾带一个心情标记，系统会剥掉不发给对方，只用来决定发哪张表情包。"
+    const val SET_MOOD_SEND_TITLE = "按心情发表情包"
+    const val SET_MOOD_SEND_DESC = "心情对上表情库的图名时，回复之后补一张。关掉就只记心情不发图。"
+    const val MOOD_LOG_INJECT_FMT = "注入心情：当前「%s」"
 
     const val PROMPT_OUTPUT_RULE =
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"

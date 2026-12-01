@@ -202,7 +202,7 @@ object MessageHandler {
             emptyList()
         }
         val willUseTools = agentAllowed && tools.isNotEmpty()
-        val moodNow = Mood.load(bot.id, memKey)
+        val moodNow = if (Config.moodEnabled) Mood.load(bot.id, memKey) else ""
         val sb = StringBuilder(
             ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint, moodNow)
         )
@@ -314,12 +314,16 @@ object MessageHandler {
         }
 
         // 心情标记是本轮内心状态的副产物，先摘出来，别让它混进要发出去的字里
+        var moodThisTurn = ""
         val rawAnswer = answer
-        if (rawAnswer != null) {
+        if (Config.moodEnabled && rawAnswer != null) {
             val parsed = Mood.extract(rawAnswer)
             if (parsed.mood.isNotEmpty()) {
                 Mood.save(bot.id, memKey, parsed.mood)
+                moodThisTurn = parsed.mood
                 Logger.i("Mood", String.format(Txt.MOOD_LOG_SAVE_FMT, parsed.mood))
+            } else {
+                Logger.i("Mood", Txt.MOOD_LOG_NO_TAG)
             }
             if (parsed.text != rawAnswer) {
                 if (parsed.mood.isEmpty()) Logger.w("Mood", Txt.MOOD_LOG_CLEAR)
@@ -366,6 +370,21 @@ object MessageHandler {
         ReplySender.sendAskCardIfAny(bot, ev, roundStart, sentCount)
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
+
+        if (Config.moodEnabled && Config.moodSendImage && Mood.shouldSend(moodThisTurn)) {
+            val pic = Mood.pickImage(moodThisTurn)
+            Mood.logPick(moodThisTurn, pic)
+            if (pic != null) {
+                runCatching {
+                    MediaOutbox.bindSession(
+                        ev.scene, ev.userOpenId, ev.groupOpenId, bot.id, ev.messageId
+                    )
+                    MediaOutbox.submit(pic.readBytes(), pic.name, MediaOutbox.Kind.IMAGE)
+                }.onFailure { Logger.w("Mood", "表情排队失败：${it.message}") }
+                    .also { MediaOutbox.unbindSession() }
+                ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 2)
+            }
+        }
 
         return if (degraded) {
             HandleOutcome.degraded(failedTools)

@@ -594,6 +594,14 @@ object Config {
         get() = sp.getBoolean("agent_enabled", false)
         set(v) = sp.edit().putBoolean("agent_enabled", v).apply()
 
+    var moodEnabled: Boolean
+        get() = sp.getBoolean("mood_enabled", true)
+        set(v) = sp.edit().putBoolean("mood_enabled", v).apply()
+
+    var moodSendImage: Boolean
+        get() = sp.getBoolean("mood_send_image", true)
+        set(v) = sp.edit().putBoolean("mood_send_image", v).apply()
+
     var naturalTone: Boolean
         get() = sp.getBoolean("natural_tone", true)
         set(v) = sp.edit().putBoolean("natural_tone", v).apply()

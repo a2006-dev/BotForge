@@ -117,7 +117,7 @@ object ContextBuilder {
             if (learned.isNotBlank()) blocks.add(learned)
         }
         if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
-        blocks.add(Mood.block(mood))
+        if (Config.moodEnabled) blocks.add(Mood.block(mood))
         if (Config.naturalTone) blocks.add(naturalBlock())
         if (persona != null) {
             blocks.add(

@@ -90,6 +90,8 @@ fun SettingsScreen(
     var autoRestart by remember { mutableStateOf(true) }
     var searchEnabled by remember { mutableStateOf(true) }
     var agentEnabled by remember { mutableStateOf(false) }
+    var moodEnabled by remember { mutableStateOf(true) }
+    var moodSendImage by remember { mutableStateOf(true) }
     var naturalTone by remember { mutableStateOf(true) }
     var proactiveEnabled by remember { mutableStateOf(false) }
     var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
@@ -126,6 +128,8 @@ fun SettingsScreen(
         autoRestart = Config.autoRestart
         searchEnabled = Config.searchEnabled
         agentEnabled = Config.agentEnabled
+        moodEnabled = Config.moodEnabled
+        moodSendImage = Config.moodSendImage
         naturalTone = Config.naturalTone
         proactiveEnabled = Config.proactiveEnabled
         proactiveWindow = Config.proactiveWindow
@@ -442,6 +446,28 @@ fun SettingsScreen(
                         SmallButton(text = Txt.SET_ACTION_MANAGE, onClick = onOpenToolPackages)
                     }
                 }
+            }
+
+            SectionHeader(Txt.SET_SECTION_MOOD)
+            SettingGroup {
+                ToggleRow(
+                    title = Txt.SET_MOOD_TITLE,
+                    subtitle = Txt.SET_MOOD_DESC,
+                    checked = moodEnabled,
+                    onCheckedChange = { v ->
+                        moodEnabled = v
+                        Config.moodEnabled = v
+                    }
+                )
+                ToggleRow(
+                    title = Txt.SET_MOOD_SEND_TITLE,
+                    subtitle = Txt.SET_MOOD_SEND_DESC,
+                    checked = moodSendImage,
+                    onCheckedChange = { v ->
+                        moodSendImage = v
+                        Config.moodSendImage = v
+                    }
+                )
             }
 
             SectionHeader(Txt.SET_SECTION_TONE)
