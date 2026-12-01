@@ -81,18 +81,15 @@ object Mood {
 
     fun block(current: String): String {
         val sb = StringBuilder()
-        sb.append(Txt.PROMPT_MOOD_OPEN).append('
-')
+        sb.append(Txt.PROMPT_MOOD_OPEN).append('\n')
         sb.append(String.format(Txt.PROMPT_MOOD_WORDS_FMT, WORDS.joinToString("、")))
-        sb.append('
-')
+        sb.append('\n')
         if (current.isNotEmpty()) {
             sb.append(String.format(Txt.PROMPT_MOOD_CURRENT_FMT, current))
         } else {
             sb.append(Txt.PROMPT_MOOD_NONE)
         }
-        sb.append('
-')
+        sb.append('\n')
         sb.append(String.format(Txt.PROMPT_MOOD_TAG_FMT, TAG_OPEN, WORDS[0], TAG_CLOSE))
         return sb.toString()
     }
@@ -107,7 +104,7 @@ object Mood {
         return out
     }
 
-    // 心情词当文件名关键词用，图名就是心情名（开心.png）
+    /** 心情词直接当文件名关键词用，图名就是心情名（开心.png）。 */
     fun pickImage(mood: String): File? {
         if (mood.isEmpty()) return null
         for (d in libraryDirs()) {
@@ -134,13 +131,14 @@ object Mood {
         val pool = if (fresh.isEmpty()) candidates else fresh
         val picked = pool[(Math.random() * pool.size).toInt().coerceIn(0, pool.size - 1)]
         runCatching {
-            recentFile.writeText((recent + picked.absolutePath).takeLast(RECENT_MAX).joinToString("
-"))
+            recentFile.writeText(
+                (recent + picked.absolutePath).takeLast(RECENT_MAX).joinToString("\n")
+            )
         }
         return picked
     }
 
-    // 只有拿到了心情才考虑发图，并按概率稀疏发，免得每条回复都甩张图
+    /** 只有拿到了心情才考虑发图，并按概率稀疏发，免得每条回复都甩张图。 */
     fun shouldSend(mood: String): Boolean {
         if (mood.isEmpty()) return false
         return (Math.random() * 100).toInt() < DEFAULT_PERCENT
