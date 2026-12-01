@@ -398,7 +398,7 @@ object BuiltinTools {
                         groupOpenId = ctx.groupOpenId,
                         userOpenId = ctx.userOpenId.orEmpty(),
                         messageId = "",
-                        content = argText,
+                        content = args.optString("args").trim(),
                         raw = JSONObject(),
                         images = emptyList()
                     )
