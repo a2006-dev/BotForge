@@ -273,8 +273,31 @@ object Config {
         val groupOpenId: String,
         val note: String,
         val enabled: Boolean,
-        val requireAt: Boolean
-    )
+        val requireAt: Boolean,
+        /** 本群是否允许调工具。关掉后这个群里只聊天，不动手机。 */
+        val toolsEnabled: Boolean = true,
+        /** 允许的工具名，逗号分隔；留空表示不限。 */
+        val toolAllow: String = "",
+        /** 允许的插件 id 或指令名，逗号分隔；留空表示不限。 */
+        val pluginAllow: String = ""
+    ) {
+
+        fun toolAllowed(name: String): Boolean {
+            val raw = toolAllow.trim()
+            if (raw.isEmpty()) return true
+            return raw.split(',', '，', ' ', '\n')
+                .map { it.trim() }
+                .any { it.isNotEmpty() && (it == name || it == "*") }
+        }
+
+        fun pluginAllowed(key: String): Boolean {
+            val raw = pluginAllow.trim()
+            if (raw.isEmpty()) return true
+            return raw.split(',', '，', ' ', '\n')
+                .map { it.trim().removePrefix("/") }
+                .any { it.isNotEmpty() && (it == key || it == "*") }
+        }
+    }
 
     fun loadBots(): MutableList<Bot> = when (val r = loadBotsResult()) {
         is LoadResult.Success -> r.data.toMutableList()
@@ -300,7 +323,10 @@ object Config {
                         g.optString("groupOpenId"),
                         g.optString("note"),
                         g.optBoolean("enabled", true),
-                        g.optBoolean("requireAt", false)
+                        g.optBoolean("requireAt", false),
+                        g.optBoolean("toolsEnabled", true),
+                        g.optString("toolAllow"),
+                        g.optString("pluginAllow")
                     )
                 )
             }
@@ -354,6 +380,9 @@ object Config {
                 go.put("note", g.note)
                 go.put("enabled", g.enabled)
                 go.put("requireAt", g.requireAt)
+                go.put("toolsEnabled", g.toolsEnabled)
+                go.put("toolAllow", g.toolAllow)
+                go.put("pluginAllow", g.pluginAllow)
                 ga.put(go)
             }
             o.put("groups", ga)

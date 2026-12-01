@@ -194,9 +194,13 @@ object MessageHandler {
         val speaker = if (ev.scene == "group") ContextBuilder.speakerName(bot, ev) else ""
         val modelUser = ContextBuilder.withSpeaker(speaker, userContent)
 
-        val willUseTools = Config.agentEnabled && imagePayload.isEmpty() &&
-            ContextBuilder.botAllowedTools(bot, ev)
-        val tools = if (willUseTools) BuiltinTools.all() else emptyList()
+        val agentAllowed = ContextBuilder.botAllowedTools(bot, ev) && imagePayload.isEmpty()
+        val tools = if (agentAllowed) {
+            ContextBuilder.toolsFor(bot, ev, BuiltinTools.all())
+        } else {
+            emptyList()
+        }
+        val willUseTools = agentAllowed && tools.isNotEmpty()
         val sb = StringBuilder(
             ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint)
         )
@@ -210,7 +214,15 @@ object MessageHandler {
         var answer: String? = null
         var usedTools: List<String> = emptyList()
         var failedTools: List<String> = emptyList()
-        var skipNote: String? = null
+        var skipNote: String? = if (agentAllowed && tools.isEmpty()) {
+            Txt.PROMPT_TOOL_OFF_GROUP
+        } else {
+            null
+        }
+        if (!willUseTools) {
+            skipNote = skipNote ?: ContextBuilder.toolBlockedReason(bot, ev)
+            if (skipNote != null) Logger.i("Msg", "本轮未挂工具：$skipNote")
+        }
 
         if (useAgent) {
             val r = AskGate.withSession(ev.scene, ev.userOpenId, ev.groupOpenId) {

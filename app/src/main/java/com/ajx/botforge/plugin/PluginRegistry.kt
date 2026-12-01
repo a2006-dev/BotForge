@@ -246,6 +246,12 @@ object PluginRegistry {
 
     fun hostOf(cmd: PluginCommand): CommandHost? = cmdOwner[cmd.command]
 
+    /** 按指令名查它属于哪个包，群白名单要用包 id 判定。 */
+    fun findHostOf(command: String): String {
+        if (!loaded) reload()
+        return cmdOwner[command.lowercase().removePrefix("/")]?.id.orEmpty()
+    }
+
     fun commandNames(): List<String> = groups().flatMap { g -> g.commands.map { it.command } }
 
     fun specOf(id: String): PackageSpec? {

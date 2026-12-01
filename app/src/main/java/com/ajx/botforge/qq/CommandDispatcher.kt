@@ -408,6 +408,16 @@ object CommandDispatcher {
             return true
         }
 
+        if (ev.scene == "group") {
+            val host = PluginRegistry.findHostOf(pc.command)
+            if (!ContextBuilder.pluginAllowed(bot, ev, pc.command, host)) {
+                val msg = String.format(Locale.US, Txt.CMD_PLUGIN_GROUP_BLOCKED_FMT, pc.command)
+                PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, pc.command, false, msg)
+                ReplySender.reply(bot, ev, msg)
+                return true
+            }
+        }
+
         if (pc.confirm) {
             ReplySender.reply(
                 bot, ev,

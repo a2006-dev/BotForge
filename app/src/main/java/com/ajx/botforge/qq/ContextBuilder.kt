@@ -34,19 +34,51 @@ object ContextBuilder {
 
     fun botAllowedTools(bot: Config.Bot, ev: BotClient.Event): Boolean {
         if (ev.scene == "c2c") {
-
+            if (!Config.agentEnabled) return false
             if (AuthStore.isOwnerOnly(ev.userOpenId)) return true
 
             return PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId) == null
         }
         if (ev.scene == "group") {
+            if (!Config.agentEnabled) return false
 
+            // 群里调工具要同时满足三件事：本群允许调、全局群插件开关开着、本群在插件白名单里
+            val cfg = groupCfg(bot, ev.groupOpenId)
+            if (cfg != null && !cfg.toolsEnabled) return false
             if (PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId) != null) return false
 
             return AuthStore.isPrivileged(ev.userOpenId, ev.groupOpenId)
         }
 
         return false
+    }
+
+    fun groupCfg(bot: Config.Bot?, groupOpenId: String): Config.GroupCfg? {
+        if (bot == null || groupOpenId.isEmpty()) return null
+        return bot.groups.firstOrNull { it.groupOpenId == groupOpenId }
+    }
+
+    /** 按群配置过滤工具；没配就直接放行。 */
+    fun toolsFor(bot: Config.Bot, ev: BotClient.Event, all: List<Tool>): List<Tool> {
+        if (ev.scene != "group") return all
+        val cfg = groupCfg(bot, ev.groupOpenId) ?: return all
+        if (!cfg.toolsEnabled) return emptyList()
+        return all.filter { cfg.toolAllowed(it.name) }
+    }
+
+    /** 这个群里能不能用某条插件指令。 */
+    fun pluginAllowed(bot: Config.Bot, ev: BotClient.Event, command: String, packageId: String): Boolean {
+        val cfg = groupCfg(bot, ev.groupOpenId) ?: return true
+        return cfg.pluginAllowed(command) || cfg.pluginAllowed(packageId)
+    }
+
+    /** 群内工具没开时，回给用户一句能照着改的话。 */
+    fun toolBlockedReason(bot: Config.Bot, ev: BotClient.Event): String? {
+        if (ev.scene != "group") return null
+        if (!Config.agentEnabled) return Txt.PROMPT_TOOL_OFF_AGENT
+        val cfg = groupCfg(bot, ev.groupOpenId) ?: return null
+        if (!cfg.toolsEnabled) return Txt.PROMPT_TOOL_OFF_GROUP
+        return null
     }
 
     fun roleLabel(ev: BotClient.Event): String {
@@ -70,7 +102,11 @@ object ContextBuilder {
         blocks.add(permissions(roleLabel(ev), tools.isNotEmpty()))
         if (tools.isNotEmpty()) {
             blocks.add(toolList(tools))
-            blocks.add(pluginList())
+            val groupCfg = groupCfg(bot, ev.groupOpenId)
+            val filtered = ev.scene == "group" && groupCfg != null &&
+                (groupCfg.toolAllow.trim().isNotEmpty() || groupCfg.pluginAllow.trim().isNotEmpty())
+            if (filtered) blocks.add(Txt.PROMPT_TOOL_FILTERED_GROUP)
+            blocks.add(pluginList(ev, bot))
         }
         blocks.add(dataPaths(ctx))
         blocks.add(personaBlock(persona))
@@ -216,8 +252,23 @@ object ContextBuilder {
         return sb.toString()
     }
 
-    fun pluginList(): String {
-        val groups = PluginRegistry.groups()
+    fun pluginList(ev: BotClient.Event? = null, bot: Config.Bot? = null): String {
+        val all = PluginRegistry.groups()
+        val groups = if (ev != null && bot != null && ev.scene == "group") {
+            val cfg = groupCfg(bot, ev.groupOpenId)
+            if (cfg == null) {
+                all
+            } else {
+                all.mapNotNull { g ->
+                    val keep = g.commands.filter { c ->
+                        cfg.pluginAllowed(c.command) || cfg.pluginAllowed(g.id)
+                    }
+                    if (keep.isEmpty()) null else g.copy(commands = keep)
+                }
+            }
+        } else {
+            all
+        }
         val sb = StringBuilder()
         sb.append(Txt.PROMPT_PLUGIN_OPEN).append('\n')
         if (groups.isEmpty()) {

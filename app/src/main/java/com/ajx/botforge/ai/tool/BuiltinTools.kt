@@ -390,6 +390,29 @@ object BuiltinTools {
                 )
                 if (deny != null) return ToolResult.fail(deny)
             }
+            if (ctx.scene == "group") {
+                val bot = Config.loadBots().firstOrNull { it.id == ctx.botId }
+                if (bot != null) {
+                    val ev = com.ajx.botforge.qq.BotClient.Event(
+                        scene = "group",
+                        groupOpenId = ctx.groupOpenId,
+                        userOpenId = ctx.userOpenId.orEmpty(),
+                        messageId = "",
+                        content = argText,
+                        raw = JSONObject(),
+                        images = emptyList()
+                    )
+                    val hit = PluginRegistry.findHostOf(name)
+                    if (!com.ajx.botforge.qq.ContextBuilder.pluginAllowed(
+                            bot, ev, name, hit ?: ""
+                        )
+                    ) {
+                        return ToolResult.fail(
+                            "这个群没有开放「$name」这条插件指令。想用的话去 群管理 → 本群 → 允许的插件 里加上。"
+                        )
+                    }
+                }
+            }
             val scene = if (ctx.scene == "group") "group" else "c2c"
             if (!cmd.allows(scene)) {
                 return ToolResult.fail(

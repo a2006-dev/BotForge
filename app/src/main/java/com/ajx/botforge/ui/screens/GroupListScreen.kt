@@ -494,8 +494,15 @@ private fun ConfiguredGroupsBlock(
     }
 }
 
-@Composable
-private fun ConfiguredGroupCard(
+fun groupToolSummary(g: Config.GroupCfg): String {
+        if (!g.toolsEnabled) return Txt.GROUP_TOOLS_OFF
+        val tools = g.toolAllow.trim().ifEmpty { Txt.GROUP_TOOLS_ALL }
+        val plugins = g.pluginAllow.trim().ifEmpty { Txt.GROUP_TOOLS_ALL }
+        return String.format(Txt.GROUP_TOOLS_SUMMARY_FMT, tools, plugins)
+    }
+
+    @Composable
+    private fun ConfiguredGroupCard(
     group: Config.GroupCfg,
     busy: Boolean,
     observed: GroupRegistry.SeenGroup?,
@@ -543,6 +550,12 @@ private fun ConfiguredGroupCard(
         Spacer(Modifier.height(Spacing.sm))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() }, !busy)
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() }, !busy)
+        Text(
+            text = groupToolSummary(group),
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
 
         if (observed == null) {
             Spacer(Modifier.height(Spacing.xs))
@@ -826,6 +839,9 @@ private fun GroupEditorDialog(
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var enabled by remember { mutableStateOf(existing?.enabled ?: true) }
     var requireAt by remember { mutableStateOf(existing?.requireAt ?: false) }
+    var toolsEnabled by remember { mutableStateOf(existing?.toolsEnabled ?: true) }
+    var toolAllow by remember { mutableStateOf(existing?.toolAllow ?: "") }
+    var pluginAllow by remember { mutableStateOf(existing?.pluginAllow ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
@@ -835,7 +851,10 @@ private fun GroupEditorDialog(
             existing?.groupOpenId ?: "",
             existing?.note ?: "",
             if (existing?.enabled ?: true) "1" else "0",
-            if (existing?.requireAt ?: false) "1" else "0"
+            if (existing?.requireAt ?: false) "1" else "0",
+            if (existing?.toolsEnabled ?: true) "1" else "0",
+            existing?.toolAllow ?: "",
+            existing?.pluginAllow ?: ""
         ).joinToString("|")
     }
 
@@ -843,7 +862,10 @@ private fun GroupEditorDialog(
         openId,
         note,
         if (enabled) "1" else "0",
-        if (requireAt) "1" else "0"
+        if (requireAt) "1" else "0",
+        if (toolsEnabled) "1" else "0",
+        toolAllow,
+        pluginAllow
     ).joinToString("|")
 
     val dirty = initialSnapshot != snapshotOf()
@@ -870,7 +892,10 @@ private fun GroupEditorDialog(
                     groupOpenId = oid,
                     note = note.trim(),
                     enabled = enabled,
-                    requireAt = requireAt
+                    requireAt = requireAt,
+                    toolsEnabled = toolsEnabled,
+                    toolAllow = toolAllow.trim(),
+                    pluginAllow = pluginAllow.trim()
                 )
                 val oldIdx = originalGroupOpenId?.let { orig ->
                     gs.indexOfFirst { it.groupOpenId == orig }
@@ -925,6 +950,40 @@ private fun GroupEditorDialog(
         Spacer(Modifier.height(Spacing.md))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, enabled, { enabled = it })
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, requireAt, { requireAt = it })
+
+        Spacer(Modifier.height(Spacing.md))
+        ToggleLine(Txt.GROUP_TOOLS_ENABLED, toolsEnabled, { toolsEnabled = it })
+        if (toolsEnabled) {
+            Text(
+                text = Txt.GROUP_TOOLS_ENABLED_DESC,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+            Spacer(Modifier.height(Spacing.md))
+            FormField(
+                label = Txt.GROUP_TOOL_ALLOW,
+                value = toolAllow,
+                onValueChange = { toolAllow = it },
+                placeholder = Txt.GROUP_TOOL_ALLOW_HINT,
+                helper = Txt.GROUP_TOOL_ALLOW_DESC
+            )
+            Spacer(Modifier.height(Spacing.md))
+            FormField(
+                label = Txt.GROUP_PLUGIN_ALLOW,
+                value = pluginAllow,
+                onValueChange = { pluginAllow = it },
+                placeholder = Txt.GROUP_PLUGIN_ALLOW_HINT,
+                helper = Txt.GROUP_PLUGIN_ALLOW_DESC
+            )
+        } else {
+            Text(
+                text = Txt.GROUP_TOOLS_ENABLED_DESC,
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
 
         if (error != null) {
             Spacer(Modifier.height(Spacing.sm))

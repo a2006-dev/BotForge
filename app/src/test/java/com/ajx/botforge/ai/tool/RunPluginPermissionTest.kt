@@ -66,7 +66,7 @@ class RunPluginPermissionTest {
     @Test
     fun `插件清单带指令描述与匹配规则`() {
         val cb = read("src/main/java/com/ajx/botforge/qq/ContextBuilder.kt")
-        val scoped = blockOf(cb, "fun pluginList()")
+        val scoped = blockOf(cb, "fun pluginList(")
 
         assertTrue(
             "只给指令名不给描述，模型无法把用户的大白话对到指令，只能把原话推回去要斜杠。",
@@ -84,8 +84,8 @@ class RunPluginPermissionTest {
         val scoped = blockOf(cb, "fun systemPrompt(")
 
         val toolAt = scoped.indexOf("toolList(tools)")
-        val pluginAt = scoped.indexOf("pluginList()")
-        assertTrue("systemPrompt 里没有 pluginList()", pluginAt >= 0)
+        val pluginAt = scoped.indexOf("pluginList(")
+        assertTrue("systemPrompt 里没有 pluginList(", pluginAt >= 0)
         assertTrue(
             "pluginList() 不能在 tools 判断外面，否则没挂工具时模型看到插件却叫不动 run_plugin。",
             toolAt >= 0 && pluginAt > toolAt

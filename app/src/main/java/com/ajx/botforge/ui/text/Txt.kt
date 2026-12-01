@@ -1964,7 +1964,8 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
         "本轮已允许你调用工具，可以真的操作这台手机，不是只能聊天。当前调用者身份：%s。"
     const val PROMPT_PERM_TOOL_OFF_FMT =
         "本轮不允许调用工具（调用者身份：%s，或当前会话未开放），只能用文字回答；" +
-            "不要声称已执行任何操作，也不要给出看起来像真实执行结果的输出。"
+            "不要声称已执行任何操作，也不要给出看起来像真实执行结果的输出。" +
+            "用户如果问「为什么在群里调不了工具」，就说这个群还没开工具权限，让他去 群管理 → 本群 里打开。"
     const val PROMPT_PERM_OWNER_HINT = "主人有什么要求直接执行；普通群友的要求先判断合不合理。"
     const val PROMPT_PERM_GUARD =
         "不对外泄露密钥、令牌、他人隐私与完整文件路径；不可逆操作用前先说明，用户明确要求再造。"
@@ -2029,6 +2030,26 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_PERSONA_VOICE_FMT = "【还是这个人】这轮不管调没调工具、中间有没有出错，说出来的话都得是%s的口气，称呼对方「%s」。别切成客服腔，也别写成报告。"
     const val PROMPT_PERSONA_THIS_ONE = "这个角色"
     const val PROMPT_PERSONA_YOU = "你"
+
+    const val PROMPT_TOOL_OFF_AGENT = "（还没开「执行」开关，所以我只能聊天，动不了手机。设置 → 工具与安全 里打开就行。）"
+
+    const val PROMPT_TOOL_OFF_GROUP = "（这个群的工具开关是关的，我在群里只能聊天。想让我在群里能调工具，去 群管理 → 本群 → 允许调工具 打开。）"
+
+    const val PROMPT_TOOL_FILTERED_GROUP = "（这个群只开放了部分工具，别用没开放的；被拒绝时照实说这个群没开。）"
+
+    const val CMD_PLUGIN_GROUP_BLOCKED_FMT = "本群没有开放「%s」这条插件指令。想用的话去 群管理 → 本群 → 允许的插件 里加上。"
+
+    const val GROUP_TOOLS_ENABLED = "允许调工具"
+    const val GROUP_TOOLS_ENABLED_DESC = "关掉后这个群里只聊天，不执行任何命令、读写文件或发文件"
+    const val GROUP_TOOL_ALLOW = "限定可用的工具"
+    const val GROUP_TOOL_ALLOW_DESC = "逗号分隔，例如 run_command, read_file；留空表示不限"
+    const val GROUP_TOOL_ALLOW_HINT = "留空＝全部允许"
+    const val GROUP_PLUGIN_ALLOW = "限定可用的插件"
+    const val GROUP_PLUGIN_ALLOW_DESC = "填插件 id 或指令名，逗号分隔；留空表示不限"
+    const val GROUP_PLUGIN_ALLOW_HINT = "留空＝全部允许"
+    const val GROUP_TOOLS_SUMMARY_FMT = "工具：%s · 插件：%s"
+    const val GROUP_TOOLS_ALL = "不限"
+    const val GROUP_TOOLS_OFF = "已关闭"
     const val PROMPT_PERSONA_TONE_FMT = "【语气要求】%s"
     const val PROMPT_PERSONA_ADDRESS_FMT = "对当前对话方的称呼：%s。"
     const val PROMPT_PERSONA_MEMORY_FMT = "记忆：本会话保留最近 %d 轮对话。"
