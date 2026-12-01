@@ -251,7 +251,7 @@ app/src/main/java/com/ajx/botforge/
 
 要求：JDK 17+、Android SDK（`compileSdk 34`）。
 
->当前版本 1.10.3（versionCode 53）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
+>当前版本 1.10.4（versionCode 54）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
 
 ```bash
 git clone https://github.com/a2006-dev/BotForge.git

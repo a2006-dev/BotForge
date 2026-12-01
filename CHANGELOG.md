@@ -10,6 +10,34 @@
 
 ---
 
+## [1.10.4]
+
+`versionCode 54`。
+
+### 修复
+
+- **参数写成半截 JSON 就整轮作废**。模型经常吐出带注释、尾逗号、单引号或裸换行的
+  「差不多是 JSON」的参数，以前一律判成「参数不是合法 JSON」直接失败；坏参数还会被
+  原样回传上游，被整条请求校验拒掉（`upstream_client_error` / `invalid_parameter_value`），
+  连同一轮里正常的调用一起作废。1.10.4 起新增 `ai/tool/ArgsRepair.kt`：先做机械修补
+  （去注释、去尾逗号、单引号转双引号、裸换行转义、补漏引号的 key、剥掉前后废话），
+  修好再交给校验；回传上游前也统一过一遍，保证 `tool_calls.arguments` 一定是合法 JSON。
+  修不好才判失败，且不会再让整轮请求 400。
+- **插件因为缺 python3 而不可用**。容器镜像里没有 python3，市场里的包大多声明
+  `runtime: proot` 又调用 `python3`，一跑就是 127。现在遇到这类失败会先自动执行一次
+  `pkg install -y python` 再重跑，装不上才把原因回给用户。
+
+### 变更
+
+- **分段、表情包、设备信息三个包改成纯 shell**，运行环境由 `proot` 改为 `android_sh`，
+  不再依赖 python3。分段改为按句末标点切句后打包；表情包索引改为 TSV，检索、随机、
+  打标签、状态与重建索引都保留；设备信息直接解析桥接返回的 JSON。
+- `docs/PLUGIN_SPEC.md` 补「容器里到底有什么」与「什么时候该用 `android_sh`」两节：
+  容器只有 `sh`/`awk`/`sed`/`grep`/`tr`/`cut`/`sort`/`find`/`stat`/`date` 和 `pkg`，
+  没有 `python3`、`node`、`jq`。
+
+---
+
 ## [1.10.3]
 
 `versionCode 53`。
