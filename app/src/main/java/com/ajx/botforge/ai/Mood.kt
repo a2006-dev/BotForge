@@ -90,7 +90,12 @@ object Mood {
             sb.append(Txt.PROMPT_MOOD_NONE)
         }
         sb.append('\n')
-        sb.append(String.format(Txt.PROMPT_MOOD_TAG_FMT, TAG_OPEN, WORDS[0], TAG_CLOSE))
+        sb.append(
+            String.format(
+                Txt.PROMPT_MOOD_TAG_FMT,
+                TAG_OPEN, TAG_CLOSE, TAG_OPEN, WORDS[0], TAG_CLOSE
+            )
+        )
         return sb.toString()
     }
 

@@ -117,7 +117,6 @@ object ContextBuilder {
             if (learned.isNotBlank()) blocks.add(learned)
         }
         if (hint.isNotBlank()) blocks.add(String.format(Txt.PROMPT_HINT_FMT, hint))
-        if (Config.moodEnabled) blocks.add(Mood.block(mood))
         if (Config.naturalTone) blocks.add(naturalBlock())
         if (persona != null) {
             blocks.add(
@@ -129,6 +128,8 @@ object ContextBuilder {
             )
         }
         blocks.add(Txt.PROMPT_OUTPUT_RULE)
+        // 心情放最后：前面那些“直接输出要发的话、不要旁白”的规则会盖掉它
+        if (Config.moodEnabled) blocks.add(Mood.block(mood))
         return blocks.joinToString("\n\n")
     }
 
