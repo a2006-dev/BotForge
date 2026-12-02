@@ -16,7 +16,7 @@ object Mood {
     private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "gif", "webp")
 
     private const val RECENT_MAX = 12
-    private const val DEFAULT_PERCENT = 35
+    private const val DEFAULT_PERCENT = 30
 
     private val TAG_OPEN = Txt.MOOD_TAG_OPEN
     private val TAG_CLOSE = Txt.MOOD_TAG_CLOSE
@@ -141,6 +141,73 @@ object Mood {
             )
         }
         return picked
+    }
+
+    // 按上下文推断本轮心情：先看对方说了什么，再看自己回了什么
+    private val CUES = listOf(
+        // 被骂/被凶，优先看这个
+        "生气" to listOf(
+            "滚", "烦死", "闭嘴", "傻", "憨", "笨", "废物", "恶心", "讨厌",
+            "妈的", "你他妈", "去死", "有病", "神经", "找死"
+        ),
+        "哭泣" to listOf(
+            "哭", "难过", "委屈", "想死", "崩了", "撑不住", "心疼",
+            "失恋", "被骂", "骂了", "批评", "不顺利", "很难", "好难"
+        ),
+        "恼怒" to listOf(
+            "凭什么", "过分", "气死", "离谱", "无语死", "受不了",
+            "凭什么啊", "不公平", "欺负"
+        ),
+        "叹气" to listOf(
+            "唉", "算了", "没办法", "随缘", "好累", "没意思", "又搞砸"
+        ),
+        "害羞" to listOf(
+            "喜欢你", "想你", "老婆", "亲亲", "么么", "宝宝", "抱抱",
+            "爱你", "心动", "好可爱"
+        ),
+        "惊讶" to listOf(
+            "居然", "竟然", "真的假的", "卧槽", "天呐", "不可能", "惊了", "不是吧"
+        ),
+        "困" to listOf("困", "睡了", "晚安", "熬夜", "没睡")
+    )
+
+    // 正向/疑问放在后面，避免盖住上面的负面情绪
+    private val POSITIVE_CUES = listOf(
+        "开心" to listOf("哈哈", "笑死", "太好了", "开心", "好耶", "成功了", "过了", "通过"),
+        "疑问" to listOf("？", "?"),
+        "打招呼" to listOf("在吗", "在么", "你好", "早上好", "嗨", "早")
+    )
+
+    private val REPLY_CUES = listOf(
+        "生气" to listOf("别这样", "生气", "不许"),
+        "害羞" to listOf("没啦", "别说了", "不要这么说"),
+        "叹气" to listOf("好吧", "算了", "唉"),
+        "开心" to listOf("嘿嘿", "开心", "好呀", "太好")
+    )
+
+    private fun scan(text: String, table: List<Pair<String, List<String>>>): String {
+        if (text.isEmpty()) return ""
+        for ((mood, keys) in table) {
+            for (k in keys) {
+                if (text.contains(k, ignoreCase = true)) return mood
+            }
+        }
+        return ""
+    }
+
+    /**
+     * 从上下文里推断心情。
+     * 顺序：对方这句话 -> 自己这轮回复 -> 都没有就沿用上一轮。
+     */
+    fun infer(userText: String, reply: String, previous: String): String {
+        // 负面情绪优先：对方在骂或者难过时，不能被句子里的“开心”盖过去
+        val negative = scan(userText, CUES)
+        if (negative.isNotEmpty()) return negative
+        val fromReply = scan(reply, REPLY_CUES)
+        if (fromReply.isNotEmpty()) return fromReply
+        val positive = scan(userText, POSITIVE_CUES)
+        if (positive.isNotEmpty()) return positive
+        return previous
     }
 
     /** 只有拿到了心情才考虑发图，并按概率稀疏发，免得每条回复都甩张图。 */

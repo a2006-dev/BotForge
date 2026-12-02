@@ -322,16 +322,24 @@ object MessageHandler {
         val rawAnswer = answer
         if (Config.moodEnabled && rawAnswer != null) {
             val parsed = Mood.extract(rawAnswer)
-            if (parsed.mood.isNotEmpty()) {
-                Mood.save(bot.id, memKey, parsed.mood)
-                moodThisTurn = parsed.mood
-                Logger.i("Mood", String.format(Txt.MOOD_LOG_SAVE_FMT, parsed.mood))
-            } else {
-                Logger.i("Mood", Txt.MOOD_LOG_NO_TAG)
-            }
             if (parsed.text != rawAnswer) {
                 if (parsed.mood.isEmpty()) Logger.w("Mood", Txt.MOOD_LOG_CLEAR)
                 answer = parsed.text
+            }
+            // 模型肯报标记就信它，不报就按上下文自己推断，别让心情永远卡在旧值
+            val inferred = if (parsed.mood.isNotEmpty()) {
+                parsed.mood
+            } else {
+                Mood.infer(text, parsed.text, moodNow)
+            }
+            if (inferred.isNotEmpty()) {
+                Mood.save(bot.id, memKey, inferred)
+                moodThisTurn = inferred
+                if (parsed.mood.isNotEmpty()) {
+                    Logger.i("Mood", String.format(Txt.MOOD_LOG_SAVE_FMT, inferred))
+                } else {
+                    Logger.i("Mood", String.format(Txt.MOOD_LOG_INFER_FMT, inferred))
+                }
             }
         }
 
