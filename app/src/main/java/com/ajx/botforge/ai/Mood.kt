@@ -181,9 +181,10 @@ object Mood {
 
     private val REPLY_CUES = listOf(
         "生气" to listOf("别这样", "生气", "不许"),
-        "害羞" to listOf("没啦", "别说了", "不要这么说"),
-        "叹气" to listOf("好吧", "算了", "唉"),
-        "开心" to listOf("嘿嘿", "开心", "好呀", "太好")
+        "害羞" to listOf("没啦", "别说了", "不要这么说", "有吗", "不用啦"),
+        "哭泣" to listOf("对不起", "我难过", "舍不得", "别删"),
+        "叹气" to listOf("好吧", "算了", "唉", "那好吧"),
+        "开心" to listOf("嘿嘿", "开心", "好呀", "太好", "嗯嗯", "当然")
     )
 
     private fun scan(text: String, table: List<Pair<String, List<String>>>): String {
@@ -200,12 +201,19 @@ object Mood {
      * 从上下文里推断心情。
      * 顺序：对方这句话 -> 自己这轮回复 -> 都没有就沿用上一轮。
      */
+    // 对方要走/要被删，这种时候不管回复里写了什么，都是难过
+    private val FAREWELL = listOf(
+        "删了", "删掉", "把你删", "卸载", "不要你", "离开", "再见", "不聊了", "走了"
+    )
+
     fun infer(userText: String, reply: String): String {
-        // 负面情绪优先：对方在骂或者难过时，不能被句子里的“开心”盖过去
-        val negative = scan(userText, CUES)
-        if (negative.isNotEmpty()) return negative
+        if (FAREWELL.any { userText.contains(it, ignoreCase = true) }) return "哭泣"
+        // 先看自己这句回复：心情要对应“我刚说的话”，发图也是跟这句话走
         val fromReply = scan(reply, REPLY_CUES)
         if (fromReply.isNotEmpty()) return fromReply
+        // 自己没表态，就看对方这句带来的情绪
+        val negative = scan(userText, CUES)
+        if (negative.isNotEmpty()) return negative
         val positive = scan(userText, POSITIVE_CUES)
         if (positive.isNotEmpty()) return positive
         // 没有任何信号就别猜：沿用上一轮会让心情永远卡死在某个值上
