@@ -152,7 +152,8 @@ object Mood {
         ),
         "哭泣" to listOf(
             "哭", "难过", "委屈", "想死", "崩了", "撑不住", "心疼",
-            "失恋", "被骂", "骂了", "批评", "不顺利", "很难", "好难"
+            "失恋", "被骂", "骂了", "批评", "不顺利", "很难", "好难",
+            "删了", "删掉", "把你删", "卸载", "不要你", "走了", "离开", "再见"
         ),
         "恼怒" to listOf(
             "凭什么", "过分", "气死", "离谱", "无语死", "受不了",
@@ -199,7 +200,7 @@ object Mood {
      * 从上下文里推断心情。
      * 顺序：对方这句话 -> 自己这轮回复 -> 都没有就沿用上一轮。
      */
-    fun infer(userText: String, reply: String, previous: String): String {
+    fun infer(userText: String, reply: String): String {
         // 负面情绪优先：对方在骂或者难过时，不能被句子里的“开心”盖过去
         val negative = scan(userText, CUES)
         if (negative.isNotEmpty()) return negative
@@ -207,7 +208,8 @@ object Mood {
         if (fromReply.isNotEmpty()) return fromReply
         val positive = scan(userText, POSITIVE_CUES)
         if (positive.isNotEmpty()) return positive
-        return previous
+        // 没有任何信号就别猜：沿用上一轮会让心情永远卡死在某个值上
+        return ""
     }
 
     /** 只有拿到了心情才考虑发图，并按概率稀疏发，免得每条回复都甩张图。 */

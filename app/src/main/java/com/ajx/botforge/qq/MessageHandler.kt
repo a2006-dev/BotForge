@@ -330,7 +330,7 @@ object MessageHandler {
             val inferred = if (parsed.mood.isNotEmpty()) {
                 parsed.mood
             } else {
-                Mood.infer(text, parsed.text, moodNow)
+                Mood.infer(text, parsed.text)
             }
             if (inferred.isNotEmpty()) {
                 Mood.save(bot.id, memKey, inferred)
