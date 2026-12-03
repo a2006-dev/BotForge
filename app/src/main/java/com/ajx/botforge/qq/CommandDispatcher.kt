@@ -131,7 +131,7 @@ object CommandDispatcher {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_DENIED)
                     return true
                 }
-                val sample = synthesize(ctx, VOICE_TEST_TEXT)
+                val sample = synthesize(ctx, Txt.VOICE_TEST_TEXT)
                 if (sample == null) {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
                     return true
