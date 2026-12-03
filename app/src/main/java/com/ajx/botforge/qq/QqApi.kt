@@ -329,6 +329,16 @@ object QqApi {
         msgSeq: Int = 1
     ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.FILE, fileName, bytes, msgId, msgSeq)
 
+    fun sendVoice(
+        bot: com.ajx.botforge.data.Config.Bot,
+        scene: String,
+        targetOpenId: String,
+        fileName: String,
+        bytes: ByteArray,
+        msgId: String? = null,
+        msgSeq: Int = 1
+    ): Boolean = sendMedia(sessionOf(bot), scene, targetOpenId, FileType.VOICE, fileName, bytes, msgId, msgSeq)
+
     private fun sendMedia(
         s: Session,
         scene: String,

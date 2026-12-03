@@ -22,6 +22,21 @@ class MediaUploadTest {
     }
 
     @Test
+    fun inferType_voiceFormats_isVoice() {
+        assertEquals(FileType.VOICE, MediaUpload.inferFileType("a.ogg", null))
+        assertEquals(FileType.VOICE, MediaUpload.inferFileType("a.wav", null))
+        assertEquals(FileType.VOICE, MediaUpload.inferFileType("a.silk", null))
+        assertEquals(FileType.VOICE, MediaUpload.inferFileType("a.mp3", null))
+        assertEquals("audio/ogg", MediaUpload.inferMime("a.ogg"))
+    }
+
+    @Test
+    fun checkSize_voiceUsesVoiceLimit() {
+        assertNull(MediaUpload.checkSize(FileType.VOICE, 1L * MB))
+        assertNotNull(MediaUpload.checkSize(FileType.VOICE, 3L * MB))
+    }
+
+    @Test
     fun inferType_unknownExtension_isFile() {
         assertEquals(FileType.FILE, MediaUpload.inferFileType("a.unknownext", null))
     }

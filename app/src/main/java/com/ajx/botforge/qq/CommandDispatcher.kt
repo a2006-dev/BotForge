@@ -25,6 +25,8 @@ object CommandDispatcher {
         Txt.CMD_WORD_RESET to Prefix.OPTIONAL,
         "ping" to Prefix.OPTIONAL,
         Txt.CMD_WORD_PING to Prefix.OPTIONAL,
+        "voicetest" to Prefix.REQUIRED,
+        Txt.CMD_WORD_VOICE_TEST to Prefix.REQUIRED,
         "help" to Prefix.OPTIONAL,
         Txt.CMD_WORD_HELP to Prefix.OPTIONAL,
         Txt.CMD_WORD_CONFIRM to Prefix.OPTIONAL,
@@ -53,6 +55,15 @@ object CommandDispatcher {
     )
 
     private val BARE_NEEDS_ARG = setOf(Txt.CMD_WORD_CONFIRM, "ask-ok", Txt.CMD_WORD_REJECT, "ask-no")
+
+    private const val VOICE_TEST_DIR = "/sdcard/Download"
+
+    private fun voiceTestFile(ctx: Context): java.io.File? {
+        val prefer = java.io.File(VOICE_TEST_DIR, "tts_test.ogg")
+        if (prefer.isFile && prefer.length() > 0) return prefer
+        val fallback = java.io.File("/system/media/audio/notifications/Little.ogg")
+        return if (fallback.isFile && fallback.length() > 0) fallback else null
+    }
 
     private fun splitPrefix(firstToken: String): Pair<String, Boolean> {
         val t = firstToken.trim()
@@ -106,6 +117,37 @@ object CommandDispatcher {
             }
             "ping", Txt.CMD_WORD_PING -> {
                 ReplySender.reply(bot, ev, Txt.CMD_PING_ALIVE)
+                true
+            }
+            "voicetest", Txt.CMD_WORD_VOICE_TEST -> {
+                if (!AuthStore.isOwnerOnly(ev.userOpenId)) {
+                    ReplySender.reply(bot, ev, Txt.VOICE_TEST_DENIED)
+                    return true
+                }
+                val f = voiceTestFile(ctx)
+                if (f == null) {
+                    ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
+                    return true
+                }
+                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT)
+                val target = if (ev.scene == "group") ev.groupOpenId else ev.userOpenId
+                val bytes = runCatching { f.readBytes() }.getOrNull()
+                if (bytes == null) {
+                    ReplySender.reply(bot, ev, Txt.VOICE_TEST_FAILED)
+                    return true
+                }
+                Logger.i(
+                    "Api",
+                    "语音测试：${f.absolutePath}，${bytes.size} 字节，接收方 ${ev.scene}:$target"
+                )
+                val msgId = ev.messageId.ifEmpty { null }
+                val ok = runCatching {
+                    QqApi.sendVoice(bot, ev.scene, target, f.name, bytes, msgId, 2)
+                }.getOrElse { e ->
+                    Logger.w("Api", "语音测试抛异常：${e.javaClass.simpleName}: ${e.message}")
+                    false
+                }
+                ReplySender.reply(bot, ev, if (ok) Txt.VOICE_TEST_OK else Txt.VOICE_TEST_FAILED)
                 true
             }
             "help", Txt.CMD_WORD_HELP -> {
@@ -469,6 +511,7 @@ object CommandDispatcher {
             sb.append(Txt.HELP_LINE_UNBIND).append("\n")
             sb.append(Txt.HELP_LINE_ALLOW).append("\n")
             sb.append(Txt.HELP_LINE_DISALLOW).append("\n")
+            sb.append(Txt.HELP_LINE_VOICE_TEST).append("\n")
         }
         val plug = PluginRegistry.groups()
         if (plug.isEmpty()) {
