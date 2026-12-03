@@ -33,22 +33,29 @@ jobs:
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1"
 
-      - name: Download DaFeiYu TTS model
+      - name: Download ZipVoice TTS model
         run: |
           set -e
           mkdir -p app/src/main/assets/tts
           cd app/src/main/assets/tts
-          BASE=https://hf-mirror.com/yxengram/digitallife-dafeiyu-voice/resolve/main
-          for f in model.onnx lexicon.txt tokens.txt; do
-            echo "fetch $f"
-            for i in 1 2 3 4 5; do
-              if curl -fL --retry 5 --retry-delay 3 -C - -o "$f" "$BASE/$f"; then break; fi
-              sleep 3
-            done
+          BASE=https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+          tar="sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2"
+          for i in 1 2 3 4 5; do
+            if curl -fL --retry 5 --retry-delay 3 -C - -o "$tar" "$BASE/$tar"; then break; fi
+            sleep 3
           done
-          echo "1c5f044b4753d265226c02dfff55a25f79a47d692ff2304aa5c78f1adafce2b1  model.onnx" | sha256sum -c -
-          echo "be76fa98ab761477cfbe04fc0c7ccb66525c6611dd0917fbb023257b677066b1  tokens.txt" | sha256sum -c -
-          echo "7236884b02435ac5d10cf69b4be40a61b45aa676b5300f0e412f185748fee528  lexicon.txt" | sha256sum -c -
+          D=sherpa-onnx-zipvoice-distill-int8-zh-en-emilia
+          mkdir -p $D && tar xjf "$tar" -C . --strip-components=0
+          cp $D/encoder.int8.onnx $D/decoder.int8.onnx $D/tokens.txt $D/lexicon.txt .
+          for i in 1 2 3 4 5; do
+            if curl -fL --retry 5 --retry-delay 3 -C - -o vocos_24khz.onnx               "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"; then break; fi
+            sleep 3
+          done
+          echo "f2de9a761a85e5ddd125dee6e05bad1c7ee92c11b83b4d775dab216a6aa41379  encoder.int8.onnx" | sha256sum -c -
+          echo "3cc2e08a96610d7ea1b227398e97cdbbe0414499741d3aec0b8113db2a2ab251  decoder.int8.onnx" | sha256sum -c -
+          echo "ce98c1afc5f7a20c2484dffdd68a1fff0a4a2cc707328833750c4476c37cdbda  tokens.txt" | sha256sum -c -
+          echo "c94b049d970e971acdc2a7e5e7b23ca594222a9d640e417c711f2ad1e7bb7d46  lexicon.txt" | sha256sum -c -
+          echo "bcb3b970e384161c4d634f0bb9e999ff1c471b34c9bc0b1049a5014065ed3cc0  vocos_24khz.onnx" | sha256sum -c -
           ls -la
 
       - name: Setup Gradle

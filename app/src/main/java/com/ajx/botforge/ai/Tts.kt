@@ -1,17 +1,26 @@
 package com.ajx.botforge.ai
 
 import android.content.Context
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsZipVoiceModelConfig
 
+/**
+ * 本地神经网络 TTS：ZipVoice 零样本音色克隆。
+ * 音色由 assets/tts/ref.wav + ref.txt 决定，推理全程在设备上完成。
+ */
 object Tts {
 
     private const val ASSET_DIR = "tts"
-    private const val MODEL = "model.onnx"
-    private const val LEXICON = "lexicon.txt"
     private const val TOKENS = "tokens.txt"
+    private const val LEXICON = "lexicon.txt"
+    private const val ENCODER = "encoder.int8.onnx"
+    private const val DECODER = "decoder.int8.onnx"
+    private const val VOCODER = "vocos_24khz.onnx"
+    private const val REF_WAV = "ref.wav"
+    private const val REF_TXT = "ref.txt"
 
     @Volatile
     private var engine: OfflineTts? = null
@@ -30,13 +39,20 @@ object Tts {
             return null
         }
         val e = obtain(ctx, outError) ?: return null
+        val ref = loadReference(ctx, outError) ?: return null
         return runCatching {
-            val audio = e.generate(t, 0, speed)
+            val gen = GenerationConfig(
+                speed = speed,
+                referenceAudio = ref.first,
+                referenceSampleRate = ref.second,
+                referenceText = ref.third
+            )
+            val audio = e.generateWithConfig(t, gen)
             if (audio.samples.isEmpty()) {
                 outError("合成结果为空")
                 return null
             }
-            val sr = audio.sampleRate.takeIf { it > 0 } ?: 44100
+            val sr = audio.sampleRate.takeIf { it > 0 } ?: 24000
             wavBytes(audio.samples, sr)
         }.getOrElse {
             outError("合成抛异常：${it.javaClass.simpleName}: ${it.message}")
@@ -51,10 +67,12 @@ object Tts {
             return try {
                 val cfg = OfflineTtsConfig(
                     model = OfflineTtsModelConfig(
-                        vits = OfflineTtsVitsModelConfig(
-                            model = "$ASSET_DIR/$MODEL",
-                            lexicon = "$ASSET_DIR/$LEXICON",
-                            tokens = "$ASSET_DIR/$TOKENS"
+                        zipvoice = OfflineTtsZipVoiceModelConfig(
+                            tokens = "$ASSET_DIR/$TOKENS",
+                            encoder = "$ASSET_DIR/$ENCODER",
+                            decoder = "$ASSET_DIR/$DECODER",
+                            vocoder = "$ASSET_DIR/$VOCODER",
+                            lexicon = "$ASSET_DIR/$LEXICON"
                         ),
                         numThreads = 4,
                         debug = false,
@@ -67,6 +85,71 @@ object Tts {
                 null
             }
         }
+    }
+
+    /** 参考音频（16-bit PCM WAV）与对应文本，音色由此决定。 */
+    private fun loadReference(ctx: Context, outError: (String) -> Unit): Triple<FloatArray, Int, String>? {
+        return try {
+            val bytes = ctx.assets.open("$ASSET_DIR/$REF_WAV").use { it.readBytes() }
+            val text = ctx.assets.open("$ASSET_DIR/$REF_TXT").use { it.readBytes() }
+                .toString(Charsets.UTF_8).trim()
+            val parsed = parseWav(bytes) ?: run {
+                outError("参考音频格式不支持")
+                return null
+            }
+            Triple(parsed.first, parsed.second, text)
+        } catch (t: Throwable) {
+            outError("参考音频读取失败：${t.javaClass.simpleName}: ${t.message}")
+            null
+        }
+    }
+
+    /** 只接受 16-bit PCM 单/双声道 WAV，返回 (单声道采样, 采样率)。 */
+    private fun parseWav(b: ByteArray): Pair<FloatArray, Int>? {
+        if (b.size < 44) return null
+        if (String(b, 0, 4, Charsets.US_ASCII) != "RIFF") return null
+        if (String(b, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+        fun le16(o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)
+        fun le32(o: Int) = le16(o) or (le16(o + 2) shl 16)
+        var p = 12
+        var channels = 1
+        var rate = 24000
+        var bits = 16
+        var dataOff = -1
+        var dataLen = 0
+        while (p + 8 <= b.size) {
+            val id = String(b, p, 4, Charsets.US_ASCII)
+            val size = le32(p + 4)
+            val body = p + 8
+            when (id) {
+                "fmt " -> {
+                    channels = le16(body + 2)
+                    rate = le32(body + 4)
+                    bits = le16(body + 14)
+                }
+                "data" -> {
+                    dataOff = body
+                    dataLen = minOf(size, b.size - body)
+                }
+            }
+            if (id == "data") break
+            p = body + size + (size % 2)
+        }
+        if (dataOff < 0 || bits != 16 || channels < 1) return null
+        val frames = dataLen / (2 * channels)
+        if (frames <= 0) return null
+        val out = FloatArray(frames)
+        var o = dataOff
+        for (i in 0 until frames) {
+            var acc = 0
+            for (c in 0 until channels) {
+                val v = (b[o].toInt() and 0xff) or (b[o + 1].toInt() shl 8)
+                acc += v
+                o += 2
+            }
+            out[i] = (acc.toFloat() / channels / 32768f).coerceIn(-1f, 1f)
+        }
+        return out to rate
     }
 
     private fun wavBytes(samples: FloatArray, sampleRate: Int): ByteArray {
