@@ -9,8 +9,12 @@ object ReplySender {
 
     private const val GAP_MS = 450L
 
-    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String): Int =
-        deliver(bot, ev, MessageSplitter.split(text), gapMs = 0L)
+    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String, seqStart: Int = 1): Int =
+        deliver(
+            bot, ev, MessageSplitter.split(text),
+            gapMs = 0L,
+            seqStart = seqStart
+        )
 
     /**
      * 模型说的话走这条：太长就按句断开，像人打字那样分几条发，中间停一下。
@@ -29,9 +33,10 @@ object ReplySender {
         bot: Config.Bot,
         ev: BotClient.Event,
         chunks: List<String>,
-        gapMs: Long
+        gapMs: Long,
+        seqStart: Int = 1
     ): Int {
-        var seq = 1
+        var seq = seqStart
         var sent = 0
         chunks.forEachIndexed { index, c ->
             if (index > 0 && gapMs > 0) {

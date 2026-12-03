@@ -384,25 +384,24 @@ object MessageHandler {
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
 
-        if (Config.moodEnabled && Config.moodSendImage && Mood.shouldSend(moodThisTurn)) {
-            val pic = Mood.pickImage(moodThisTurn)
-            Mood.logPick(moodThisTurn, pic)
-            if (pic != null) {
-                runCatching {
-                    MediaOutbox.bindSession(
-                        ev.scene, ev.userOpenId, ev.groupOpenId, bot.id, ev.messageId
-                    )
-                    MediaOutbox.submit(pic.readBytes(), pic.name, MediaOutbox.Kind.IMAGE)
-                }.onFailure { Logger.w("Mood", "表情排队失败：${it.message}") }
-                    .also { MediaOutbox.unbindSession() }
-                ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 2)
+        if (Config.moodEnabled && Config.moodSendImage && moodThisTurn.isNotEmpty()) {
+            // 一次掷骰：中与不中都要在日志里留一行，否则看不出是没跑还是没中
+            if (!Mood.shouldSend(moodThisTurn)) {
+                Logger.i("Mood", String.format(Txt.MOOD_LOG_SKIP_FMT, moodThisTurn))
+            } else {
+                val pic = Mood.pickImage(moodThisTurn)
+                Mood.logPick(moodThisTurn, pic)
+                if (pic != null) {
+                    runCatching {
+                        MediaOutbox.bindSession(
+                            ev.scene, ev.userOpenId, ev.groupOpenId, bot.id, ev.messageId
+                        )
+                        MediaOutbox.submit(pic.readBytes(), pic.name, MediaOutbox.Kind.IMAGE)
+                    }.onFailure { Logger.w("Mood", "表情排队失败：${it.message}") }
+                        .also { MediaOutbox.unbindSession() }
+                    ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 2)
+                }
             }
-        }
-
-        return if (degraded) {
-            HandleOutcome.degraded(failedTools)
-        } else {
-            HandleOutcome.sent(failedTools)
         }
     }
 }

@@ -52,7 +52,9 @@ object Mood {
         for (w in WORDS) {
             if (t.contains(w)) return w
         }
-        return if (t.length <= 6) t else null
+        // 只认词表里的词：模型有时回“恼”“有点困”这类不在表内的说法，
+        // 放行会让心情文件里存下一个永远选不到图的值。
+        return null
     }
 
     data class Parsed(val text: String, val mood: String)
@@ -90,12 +92,7 @@ object Mood {
             sb.append(Txt.PROMPT_MOOD_NONE)
         }
         sb.append('\n')
-        sb.append(
-            String.format(
-                Txt.PROMPT_MOOD_TAG_FMT,
-                TAG_OPEN, TAG_CLOSE, TAG_OPEN, WORDS[0], TAG_CLOSE
-            )
-        )
+        sb.append(Txt.PROMPT_MOOD_NO_TAG)
         return sb.toString()
     }
 
@@ -236,7 +233,39 @@ object Mood {
                 model, sys, emptyList<com.ajx.botforge.ai.AiEngine.Msg>(), ask, 0.2f, 12
             )
         }.getOrNull() ?: return ""
-        return normalize(raw) ?: ""
+        // 模型常常回“恼”“有点困”“挺开心”这种表外说法，先按字面近似归一到词表，
+        // 归不上就返回空，交给关键词兜底。
+        return coerce(raw)
+    }
+
+    /** 把一段自由文本映射到 16 个心情词之一，映不上返回空。 */
+    fun coerce(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return ""
+        normalize(t)?.let { return it }
+        // 按语义从窄到宽归桶，前面命中就不往后走，避免“喜欢”被“喜”先吃成高兴。
+        val rules: List<Pair<List<String>, String>> = listOf(
+            listOf("害羞", "脸红", "不好意思") to "害羞",
+            listOf("爱", "喜欢", "心动", "抱抱") to "爱心",
+            listOf("哭", "难过", "伤心", "委屈", "失落") to "哭泣",
+            listOf("生气", "恼", "烦", "愤怒", "讨厌") to "生气",
+            listOf("无语", "服了", "无言") to "无语",
+            listOf("叹气", "无奈", "唉") to "叹气",
+            listOf("困", "累", "困倦", "睡") to "困",
+            listOf("惊讶", "意外", "吃一惊", "震惊") to "惊讶",
+            listOf("兴奋", "激动", "兴") to "兴奋",
+            listOf("疑问", "疑惑", "好奇", "问") to "疑问",
+            listOf("招呼", "嗨", "你好") to "打招呼",
+            listOf("高兴", "开心", "喜", "乐", "笑") to "高兴",
+            listOf("嘿嘿", "坏笑") to "嘿嘿",
+            listOf("嗯") to "嗯嗯"
+        )
+        for ((keys, word) in rules) {
+            for (k in keys) {
+                if (t.contains(k)) return word
+            }
+        }
+        return ""
     }
 
     fun infer(userText: String, reply: String): String {

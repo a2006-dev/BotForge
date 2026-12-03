@@ -61,7 +61,9 @@ object CommandDispatcher {
     private fun voiceTestFile(ctx: Context): java.io.File? {
         val prefer = java.io.File(VOICE_TEST_DIR, "tts_test.ogg")
         if (prefer.isFile && prefer.length() > 0) return prefer
-        val fallback = java.io.File("/system/media/audio/notifications/Little.ogg")
+        // Little.ogg 只有 0.3 秒，听起来就一声“嘟”，换一个十几秒的，
+        // 能听出音质与时长是否正常。
+        val fallback = java.io.File("/system/media/audio/alarms/Get_Up_Action.ogg")
         return if (fallback.isFile && fallback.length() > 0) fallback else null
     }
 
@@ -129,7 +131,7 @@ object CommandDispatcher {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
                     return true
                 }
-                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT)
+                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT, seqStart = 1)
                 val target = if (ev.scene == "group") ev.groupOpenId else ev.userOpenId
                 val bytes = runCatching { f.readBytes() }.getOrNull()
                 if (bytes == null) {
@@ -147,7 +149,11 @@ object CommandDispatcher {
                     Logger.w("Api", "语音测试抛异常：${e.javaClass.simpleName}: ${e.message}")
                     false
                 }
-                ReplySender.reply(bot, ev, if (ok) Txt.VOICE_TEST_OK else Txt.VOICE_TEST_FAILED)
+                ReplySender.reply(
+                    bot, ev,
+                    if (ok) Txt.VOICE_TEST_OK else Txt.VOICE_TEST_FAILED,
+                    seqStart = 3
+                )
                 true
             }
             "help", Txt.CMD_WORD_HELP -> {
