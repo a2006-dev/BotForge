@@ -2,6 +2,7 @@ package com.ajx.botforge.qq
 
 import android.content.Context
 import com.ajx.botforge.ai.Memory
+import com.ajx.botforge.ai.Tts
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
@@ -57,17 +58,18 @@ object CommandDispatcher {
     private val BARE_NEEDS_ARG = setOf(Txt.CMD_WORD_CONFIRM, "ask-ok", Txt.CMD_WORD_REJECT, "ask-no")
 
     /**
-     * 测试音频直接从 assets 读，不依赖外部文件：
-     * /sdcard/Download 下的文件常属于 media_rw 组，App 自己读不到，
-     * 之前就是因为读失败而被静默退回提示句。
+     * 用本地大肥鱼音色把文本合成成 wav。
+     * 模型在 assets/tts/ 下，首次调用要加载 170 MB，必须在后台线程跑；
+     * 这里已经是 MessageHandler 的工作线程，不放主线程。
      */
-    private fun voiceTestBytes(ctx: Context): Pair<String, ByteArray>? {
-        return runCatching {
-            val b = ctx.assets.open("tts_test.wav").use { it.readBytes() }
-            if (b.isEmpty()) null else "tts_test.wav" to b
-        }.onFailure {
-            Logger.w("Api", "语音测试：读取内置音频失败：${it.javaClass.simpleName}: ${it.message}")
-        }.getOrNull()
+    private fun synthesize(ctx: Context, text: String): Pair<String, ByteArray>? {
+        var err = ""
+        val wav = Tts.synth(ctx, text) { err = it }
+        if (wav == null) {
+            Logger.w("Api", "语音合成失败：$err")
+            return null
+        }
+        return "tts.wav" to wav
     }
 
     private fun splitPrefix(firstToken: String): Pair<String, Boolean> {
@@ -129,7 +131,7 @@ object CommandDispatcher {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_DENIED)
                     return true
                 }
-                val sample = voiceTestBytes(ctx)
+                val sample = synthesize(ctx, VOICE_TEST_TEXT)
                 if (sample == null) {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
                     return true

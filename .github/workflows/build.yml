@@ -33,6 +33,24 @@ jobs:
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1"
 
+      - name: Download DaFeiYu TTS model
+        run: |
+          set -e
+          mkdir -p app/src/main/assets/tts
+          cd app/src/main/assets/tts
+          BASE=https://hf-mirror.com/yxengram/digitallife-dafeiyu-voice/resolve/main
+          for f in model.onnx lexicon.txt tokens.txt; do
+            echo "fetch $f"
+            for i in 1 2 3 4 5; do
+              if curl -fL --retry 5 --retry-delay 3 -C - -o "$f" "$BASE/$f"; then break; fi
+              sleep 3
+            done
+          done
+          echo "1c5f044b4753d265226c02dfff55a25f79a47d692ff2304aa5c78f1adafce2b1  model.onnx" | sha256sum -c -
+          echo "be76fa98ab761477cfbe04fc0c7ccb66525c6611dd0917fbb023257b677066b1  tokens.txt" | sha256sum -c -
+          echo "7236884b02435ac5d10cf69b4be40a61b45aa676b5300f0e412f185748fee528  lexicon.txt" | sha256sum -c -
+          ls -la
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
