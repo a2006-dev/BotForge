@@ -131,7 +131,7 @@ object CommandDispatcher {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
                     return true
                 }
-                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT, seqStart = 1)
+                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT)
                 val target = if (ev.scene == "group") ev.groupOpenId else ev.userOpenId
                 val bytes = runCatching { f.readBytes() }.getOrNull()
                 if (bytes == null) {
@@ -144,15 +144,17 @@ object CommandDispatcher {
                 )
                 val msgId = ev.messageId.ifEmpty { null }
                 val ok = runCatching {
-                    QqApi.sendVoice(bot, ev.scene, target, f.name, bytes, msgId, 2)
+                    QqApi.sendVoice(
+                        bot, ev.scene, target, f.name, bytes, msgId,
+                        ReplySender.allocSeq(msgId)
+                    )
                 }.getOrElse { e ->
                     Logger.w("Api", "语音测试抛异常：${e.javaClass.simpleName}: ${e.message}")
                     false
                 }
                 ReplySender.reply(
                     bot, ev,
-                    if (ok) Txt.VOICE_TEST_OK else Txt.VOICE_TEST_FAILED,
-                    seqStart = 3
+                    if (ok) Txt.VOICE_TEST_OK else Txt.VOICE_TEST_FAILED
                 )
                 true
             }

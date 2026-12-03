@@ -9,7 +9,23 @@ object ReplySender {
 
     private const val GAP_MS = 450L
 
-    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String, seqStart: Int = 1): Int =
+    /**
+     * QQ 按 (msg_id, msg_seq) 去重，同一条用户消息下的所有发送共用一个键空间。
+     * 之前每个调用点各自从 1 开始数，第二条必然撞车（40054005 消息被去重）。
+     * 这里按 msg_id 统一发号，任何发送都先取下一个序号。
+     */
+    private val seqs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    /** 公开取号：同一条用户消息下所有出站发送都要经过它。 */
+    fun allocSeq(msgId: String?): Int = nextSeq(msgId)
+
+    private fun nextSeq(msgId: String?): Int {
+        if (msgId.isNullOrEmpty()) return 1
+        if (seqs.size > 256) seqs.clear()
+        return seqs.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger(1) }.getAndIncrement()
+    }
+
+    fun reply(bot: Config.Bot, ev: BotClient.Event, text: String, seqStart: Int = 0): Int =
         deliver(
             bot, ev, MessageSplitter.split(text),
             gapMs = 0L,
@@ -34,9 +50,10 @@ object ReplySender {
         ev: BotClient.Event,
         chunks: List<String>,
         gapMs: Long,
-        seqStart: Int = 1
+        seqStart: Int = 0
     ): Int {
-        var seq = seqStart
+        // seqStart=0 表示走统一分配，调用方不用关心序号
+        var seq = if (seqStart > 0) seqStart else 0
         var sent = 0
         chunks.forEachIndexed { index, c ->
             if (index > 0 && gapMs > 0) {
@@ -47,9 +64,11 @@ object ReplySender {
                 }
             }
             try {
+                val mid = ev.messageId.ifEmpty { null }
+                val use = if (seq > 0) seq else nextSeq(mid)
                 val ok = when (ev.scene) {
-                    "group" -> QqApi.sendGroup(bot, ev.groupOpenId, c, ev.messageId.ifEmpty { null }, seq)
-                    "c2c" -> QqApi.sendC2C(bot, ev.userOpenId, c, ev.messageId.ifEmpty { null }, seq)
+                    "group" -> QqApi.sendGroup(bot, ev.groupOpenId, c, mid, use)
+                    "c2c" -> QqApi.sendC2C(bot, ev.userOpenId, c, mid, use)
                     else -> false
                 }
                 if (ok) sent++
@@ -148,9 +167,9 @@ object ReplySender {
                 val bytes = item.file.readBytes()
                 val ok = when (item.kind) {
                     MediaOutbox.Kind.IMAGE ->
-                        QqApi.sendImage(bot, ev.scene, target, item.name, bytes, msgId, seq + index)
+                        QqApi.sendImage(bot, ev.scene, target, item.name, bytes, msgId, allocSeq(msgId))
                     MediaOutbox.Kind.FILE ->
-                        QqApi.sendFile(bot, ev.scene, target, item.name, bytes, msgId, seq + index)
+                        QqApi.sendFile(bot, ev.scene, target, item.name, bytes, msgId, allocSeq(msgId))
                 }
                 if (ok) null else Txt.MEDIA_FAIL_REJECTED
             } catch (e: Exception) {
@@ -178,8 +197,8 @@ object ReplySender {
             val notice = String.format(Txt.MEDIA_FAIL_NOTICE_FMT, failedName, failedReason)
             val told = runCatching {
                 when (ev.scene) {
-                    "group" -> QqApi.sendGroup(bot, target, notice, msgId, seq + index)
-                    "c2c" -> QqApi.sendC2C(bot, target, notice, msgId, seq + index)
+                    "group" -> QqApi.sendGroup(bot, target, notice, msgId, allocSeq(msgId))
+                    "c2c" -> QqApi.sendC2C(bot, target, notice, msgId, allocSeq(msgId))
                     else -> false
                 }
             }.getOrDefault(false)
