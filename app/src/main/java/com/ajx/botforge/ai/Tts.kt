@@ -1,6 +1,7 @@
 package com.ajx.botforge.ai
 
 import android.content.Context
+import java.io.File
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -87,12 +88,23 @@ object Tts {
         }
     }
 
+    /** 参考音频目录：优先用应用私有目录下的 tts/，可覆盖而不必重新打包；否则回退到 assets。 */
+    private fun refDir(ctx: Context): File? {
+        val d = File(ctx.filesDir, ASSET_DIR)
+        return if (File(d, REF_WAV).isFile && File(d, REF_TXT).isFile) d else null
+    }
+
+    private fun readRef(ctx: Context, name: String): ByteArray {
+        val d = refDir(ctx)
+        return if (d != null) File(d, name).readBytes()
+        else ctx.assets.open("$ASSET_DIR/$name").use { it.readBytes() }
+    }
+
     /** 参考音频（16-bit PCM WAV）与对应文本，音色由此决定。 */
     private fun loadReference(ctx: Context, outError: (String) -> Unit): Triple<FloatArray, Int, String>? {
         return try {
-            val bytes = ctx.assets.open("$ASSET_DIR/$REF_WAV").use { it.readBytes() }
-            val text = ctx.assets.open("$ASSET_DIR/$REF_TXT").use { it.readBytes() }
-                .toString(Charsets.UTF_8).trim()
+            val bytes = readRef(ctx, REF_WAV)
+            val text = readRef(ctx, REF_TXT).toString(Charsets.UTF_8).trim()
             val parsed = parseWav(bytes) ?: run {
                 outError("参考音频格式不支持")
                 return null
