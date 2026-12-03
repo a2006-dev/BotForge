@@ -1447,8 +1447,8 @@ object Txt {
     const val CMD_RESET_DONE = "上下文已清空。"
 
     const val CMD_WORD_VOICE_TEST = "语音测试"
-    const val VOICE_TEST_UNAVAILABLE = "没有可用测试音频，先把一段 ogg/wav 放到 /sdcard/Download/tts_test.ogg。"
-    const val VOICE_TEST_HINT = "正在发一条测试语音，能听到就说明通道通了。"
+    const val VOICE_TEST_UNAVAILABLE = "内置测试音频缺失，见日志里的「Api」行。"
+    const val VOICE_TEST_HINT = "正在发一条测试语音（10 秒），能听完就说明通达且没被截断。"
     const val VOICE_TEST_OK = "语音已发出。"
     const val VOICE_TEST_FAILED = "语音发送失败，看日志里的「Api」行。"
     const val VOICE_TEST_DENIED = "只有主人能发测试语音。"

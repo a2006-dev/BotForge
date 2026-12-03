@@ -56,15 +56,18 @@ object CommandDispatcher {
 
     private val BARE_NEEDS_ARG = setOf(Txt.CMD_WORD_CONFIRM, "ask-ok", Txt.CMD_WORD_REJECT, "ask-no")
 
-    private const val VOICE_TEST_DIR = "/sdcard/Download"
-
-    private fun voiceTestFile(ctx: Context): java.io.File? {
-        val prefer = java.io.File(VOICE_TEST_DIR, "tts_test.ogg")
-        if (prefer.isFile && prefer.length() > 0) return prefer
-        // Little.ogg 只有 0.3 秒，听起来就一声“嘟”，换一个十几秒的，
-        // 能听出音质与时长是否正常。
-        val fallback = java.io.File("/system/media/audio/alarms/Get_Up_Action.ogg")
-        return if (fallback.isFile && fallback.length() > 0) fallback else null
+    /**
+     * 测试音频直接从 assets 读，不依赖外部文件：
+     * /sdcard/Download 下的文件常属于 media_rw 组，App 自己读不到，
+     * 之前就是因为读失败而被静默退回提示句。
+     */
+    private fun voiceTestBytes(ctx: Context): Pair<String, ByteArray>? {
+        return runCatching {
+            val b = ctx.assets.open("tts_test.wav").use { it.readBytes() }
+            if (b.isEmpty()) null else "tts_test.wav" to b
+        }.onFailure {
+            Logger.w("Api", "语音测试：读取内置音频失败：${it.javaClass.simpleName}: ${it.message}")
+        }.getOrNull()
     }
 
     private fun splitPrefix(firstToken: String): Pair<String, Boolean> {
@@ -126,26 +129,21 @@ object CommandDispatcher {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_DENIED)
                     return true
                 }
-                val f = voiceTestFile(ctx)
-                if (f == null) {
+                val sample = voiceTestBytes(ctx)
+                if (sample == null) {
                     ReplySender.reply(bot, ev, Txt.VOICE_TEST_UNAVAILABLE)
                     return true
                 }
-                ReplySender.reply(bot, ev, Txt.VOICE_TEST_HINT)
+                val (name, bytes) = sample
                 val target = if (ev.scene == "group") ev.groupOpenId else ev.userOpenId
-                val bytes = runCatching { f.readBytes() }.getOrNull()
-                if (bytes == null) {
-                    ReplySender.reply(bot, ev, Txt.VOICE_TEST_FAILED)
-                    return true
-                }
                 Logger.i(
                     "Api",
-                    "语音测试：${f.absolutePath}，${bytes.size} 字节，接收方 ${ev.scene}:$target"
+                    "语音测试：${name}，${bytes.size} 字节，接收方 ${ev.scene}:$target"
                 )
                 val msgId = ev.messageId.ifEmpty { null }
                 val ok = runCatching {
                     QqApi.sendVoice(
-                        bot, ev.scene, target, f.name, bytes, msgId,
+                        bot, ev.scene, target, name, bytes, msgId,
                         ReplySender.allocSeq(msgId)
                     )
                 }.getOrElse { e ->
