@@ -43,6 +43,9 @@ android {
                 keyAlias ksProps['keyAlias']
                 keyPassword ksProps['keyPassword']
                 storeType "PKCS12"
+                // 部分机型的安装器会回退检查 v1；一并开启，兼容性最好
+                enableV1Signing true
+                enableV2Signing true
             }
         }
     }
