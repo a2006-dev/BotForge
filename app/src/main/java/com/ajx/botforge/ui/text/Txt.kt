@@ -2114,6 +2114,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val MOOD_LOG_INJECT_FMT = "注入心情：当前「%s」"
     const val MOOD_LOG_NONE_FMT = "本轮没有已记录的心情，等下轮模型回报"
     const val MOOD_LOG_INFER_FMT = "按上下文推断心情：%s"
+    const val MOOD_LOG_MODEL_FMT = "模型判断心情：%s"
 
     const val PROMPT_OUTPUT_RULE =
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"

@@ -191,7 +191,7 @@ object Mood {
         "叹气" to listOf("好吧", "算了", "唉", "那好吧"),
         "嘿嘿" to listOf("嘿嘿", "嘿咻", "兮兮"),
         "兴奋" to listOf("太好了", "太开心", "好耶", "啊啊", "终于"),
-        "无语" to listOf("", "真的无语", "服了"),
+        "无语" to listOf("真的无语", "服了", "无言以对"),
         "嗯嗯" to listOf("嗯嗯", "嗯", "好的", "知道了"),
         "开心" to listOf("开心", "好呀", "太好", "当然")
     )
@@ -200,6 +200,7 @@ object Mood {
         if (text.isEmpty()) return ""
         for ((mood, keys) in table) {
             for (k in keys) {
+                if (k.isEmpty()) continue
                 if (text.contains(k, ignoreCase = true)) return mood
             }
         }
@@ -214,6 +215,29 @@ object Mood {
     private val FAREWELL = listOf(
         "删了", "删掉", "把你删", "卸载", "不要你", "离开", "再见", "不聊了", "走了"
     )
+
+    /**
+     * 用模型自己判一次：只发一次极短的请求，只要一个词，不占对话历史。
+     * 失败就返回空，交给关键词兕底。
+     */
+    fun judgeByModel(
+        model: com.ajx.botforge.data.Config.Model,
+        userText: String,
+        reply: String
+    ): String {
+        if (reply.isBlank()) return ""
+        val sys = "你只需要判断说话的人此刻的心情。可选：" + WORDS.joinToString("、") +
+            "。只输出其中一个词，不要标点，不要解释，不要其它任何字。"
+        val ask = "对方说：" + userText.take(200) +
+            "\n我回复：" + reply.take(200) +
+            "\n我现在的心情是："
+        val raw = runCatching {
+            com.ajx.botforge.ai.ApiPool.chat(
+                model, sys, emptyList<com.ajx.botforge.ai.AiEngine.Msg>(), ask, 0.2f, 12
+            )
+        }.getOrNull() ?: return ""
+        return normalize(raw) ?: ""
+    }
 
     fun infer(userText: String, reply: String): String {
         if (FAREWELL.any { userText.contains(it, ignoreCase = true) }) return "哭泣"

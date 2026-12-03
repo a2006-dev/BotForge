@@ -326,20 +326,21 @@ object MessageHandler {
                 if (parsed.mood.isEmpty()) Logger.w("Mood", Txt.MOOD_LOG_CLEAR)
                 answer = parsed.text
             }
-            // 模型肯报标记就信它，不报就按上下文自己推断，别让心情永远卡在旧值
-            val inferred = if (parsed.mood.isNotEmpty()) {
-                parsed.mood
-            } else {
-                Mood.infer(text, parsed.text)
+            // 优先级：模型主动报的标记 > 另外问模型一次 > 关键词兜底
+            var inferred = parsed.mood
+            var moodSource = Txt.MOOD_LOG_SAVE_FMT
+            if (inferred.isEmpty()) {
+                inferred = Mood.judgeByModel(model, text, parsed.text)
+                moodSource = Txt.MOOD_LOG_MODEL_FMT
+            }
+            if (inferred.isEmpty()) {
+                inferred = Mood.infer(text, parsed.text)
+                moodSource = Txt.MOOD_LOG_INFER_FMT
             }
             if (inferred.isNotEmpty()) {
                 Mood.save(bot.id, memKey, inferred)
                 moodThisTurn = inferred
-                if (parsed.mood.isNotEmpty()) {
-                    Logger.i("Mood", String.format(Txt.MOOD_LOG_SAVE_FMT, inferred))
-                } else {
-                    Logger.i("Mood", String.format(Txt.MOOD_LOG_INFER_FMT, inferred))
-                }
+                Logger.i("Mood", String.format(moodSource, inferred))
             }
         }
 
