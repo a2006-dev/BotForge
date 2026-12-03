@@ -403,5 +403,11 @@ object MessageHandler {
                 }
             }
         }
+
+        return if (degraded) {
+            HandleOutcome.degraded(failedTools)
+        } else {
+            HandleOutcome.sent(failedTools)
+        }
     }
 }
