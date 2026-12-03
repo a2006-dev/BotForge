@@ -1448,7 +1448,7 @@ object Txt {
 
     const val CMD_WORD_VOICE_TEST = "语音测试"
     const val VOICE_TEST_UNAVAILABLE = "语音合成没成功，看日志里的「Api」行。"
-    const val VOICE_TEST_TEXT = "这里是本地合成的大肥鱼声音呀，你听听像不像嘛。"
+    const val VOICE_TEST_TEXT = "哎你听我说呀，这事儿真没那么复杂。我昨儿在楼下转了一圈，风挺大，回来喝口热水就缓过来了嘛。"
     const val VOICE_TEST_OK = "语音已发出。"
     const val VOICE_TEST_FAILED = "语音发送失败，看日志里的「Api」行。"
     const val VOICE_TEST_DENIED = "只有主人能发测试语音。"

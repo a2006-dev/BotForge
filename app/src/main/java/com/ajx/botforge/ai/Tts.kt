@@ -23,6 +23,12 @@ object Tts {
     private const val REF_WAV = "ref.wav"
     private const val REF_TXT = "ref.txt"
 
+    // 实测（骁龙 8 Elite, arm64）：3.5s 参考 + 5 步 + guidance 2.5 时 RTF ≈ 1.5
+    // guidance 默认值 1.0 等于不启用 CFG，输出会有弥散拖尾（听感像混响）；2.5 明显变干净
+    private const val NUM_THREADS = 8
+    private const val NUM_STEPS = 5
+    private const val GUIDANCE_SCALE = 2.5f
+
     @Volatile
     private var engine: OfflineTts? = null
 
@@ -46,7 +52,8 @@ object Tts {
                 speed = speed,
                 referenceAudio = ref.first,
                 referenceSampleRate = ref.second,
-                referenceText = ref.third
+                referenceText = ref.third,
+                numSteps = NUM_STEPS
             )
             val audio = e.generateWithConfig(t, gen)
             if (audio.samples.isEmpty()) {
@@ -73,9 +80,10 @@ object Tts {
                             encoder = "$ASSET_DIR/$ENCODER",
                             decoder = "$ASSET_DIR/$DECODER",
                             vocoder = "$ASSET_DIR/$VOCODER",
-                            lexicon = "$ASSET_DIR/$LEXICON"
+                            lexicon = "$ASSET_DIR/$LEXICON",
+                            guidanceScale = GUIDANCE_SCALE
                         ),
-                        numThreads = 4,
+                        numThreads = NUM_THREADS,
                         debug = false,
                         provider = "cpu"
                     )
