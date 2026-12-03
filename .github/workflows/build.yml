@@ -47,6 +47,7 @@ jobs:
           D=sherpa-onnx-zipvoice-distill-int8-zh-en-emilia
           mkdir -p $D && tar xjf "$tar" -C . --strip-components=0
           cp $D/encoder.int8.onnx $D/decoder.int8.onnx $D/tokens.txt $D/lexicon.txt .
+          rm -rf $D "$tar"
           for i in 1 2 3 4 5; do
             if curl -fL --retry 5 --retry-delay 3 -C - -o vocos_24khz.onnx               "https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx"; then break; fi
             sleep 3
@@ -253,6 +254,17 @@ jobs:
           check "rootfs 数据"             apkx/assets/rootfs/termux-rootfs.tar
           check "classes.dex"             apkx/classes.dex
           check "资源表"                  apkx/resources.arsc
+          check "ZipVoice encoder"         apkx/assets/tts/encoder.int8.onnx
+          check "ZipVoice decoder"         apkx/assets/tts/decoder.int8.onnx
+          check "ZipVoice vocoder"         apkx/assets/tts/vocos_24khz.onnx
+          check "ZipVoice lexicon"         apkx/assets/tts/lexicon.txt
+          check "ZipVoice tokens"          apkx/assets/tts/tokens.txt
+          check "TTS 参考录音"              apkx/assets/tts/ref.wav
+          check "TTS 参考文本"              apkx/assets/tts/ref.txt
+          if [ -e apkx/assets/tts/model.onnx ] || [ -e apkx/assets/tts/*.tar.bz2 ]; then
+            echo "::error title=APK 体积残留::assets/tts 下残留旧模型或压缩包"
+            fail=1
+          fi
 
           abis=$(ls apkx/lib 2>/dev/null | tr '\n' ' ')
           echo "  lib 架构: $abis"
