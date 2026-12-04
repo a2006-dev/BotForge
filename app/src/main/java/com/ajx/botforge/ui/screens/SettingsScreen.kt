@@ -111,6 +111,8 @@ fun SettingsScreen(
     var ttsClaimMsg by remember { mutableStateOf("") }
     var ttsClaiming by remember { mutableStateOf(false) }
     var creditAuto by remember { mutableStateOf(true) }
+    var usageHead by remember { mutableStateOf("") }
+    var usageRows by remember { mutableStateOf(listOf<String>()) }
     var proactiveEnabled by remember { mutableStateOf(false) }
     var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
     var proactiveGap by remember { mutableIntStateOf(90) }
@@ -652,6 +654,30 @@ fun SettingsScreen(
                                 }
                             )
                             SmallButton(
+                                text = Txt.SET_TTS_USAGE,
+                                onClick = {
+                                    if (!ttsClaiming) {
+                                        ttsClaimMsg = ""
+                                        Thread {
+                                            var em = ""
+                                            val r = TtsCloud.usageList { em = it }
+                                            mainHandler.post {
+                                                if (r != null) {
+                                                    usageHead = r.first
+                                                    usageRows = r.second.map { u ->
+                                                        u.whenText + "  " + u.chars + " 字  " +
+                                                            u.cost + " 积分  " + u.keyName
+                                                    }
+                                                } else {
+                                                    usageHead = em
+                                                    usageRows = emptyList()
+                                                }
+                                            }
+                                        }.start()
+                                    }
+                                }
+                            )
+                            SmallButton(
                                 text = Txt.SET_TTS_SUMMARY,
                                 onClick = {
                                     if (!ttsClaiming) {
@@ -687,6 +713,29 @@ fun SettingsScreen(
                                 Config.creditAutoClaim = v
                             }
                         )
+                        if (usageHead.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            Text(
+                                text = usageHead,
+                                color = botColors.textMid,
+                                fontSize = FontSize.caption
+                            )
+                            if (usageRows.isEmpty()) {
+                                Text(
+                                    text = Txt.SET_TTS_USAGE_EMPTY,
+                                    color = botColors.textLow,
+                                    fontSize = FontSize.caption
+                                )
+                            } else {
+                                for (row in usageRows) {
+                                    Text(
+                                        text = row,
+                                        color = botColors.textLow,
+                                        fontSize = FontSize.caption
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(Spacing.md))
                         FormField(
                             label = Txt.SET_TTS_VOICE,

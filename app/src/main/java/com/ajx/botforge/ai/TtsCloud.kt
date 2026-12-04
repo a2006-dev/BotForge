@@ -159,6 +159,59 @@ object TtsCloud {
         }
     }
 
+    data class Usage(val chars: Int, val cost: Double, val whenText: String, val keyName: String)
+
+    fun usageList(outError: (String) -> Unit): Pair<String, List<Usage>>? {
+        val key = SecretStore.get(SecretStore.TTS_KEY).trim()
+        if (key.isEmpty()) {
+            outError("未填写 API Key")
+            return null
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(BASE + "/v1/usage?page_size=10").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_MS
+                readTimeout = 25000
+                setRequestProperty("xi-api-key", key)
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = conn.responseCode
+            val body = readText(if (code == 200) conn.inputStream else conn.errorStream)
+            if (code != 200) {
+                outError("查询失败 $code：" + body.take(140))
+                return null
+            }
+            val root = JSONObject(body)
+            val sum = root.optJSONObject("summary")
+            val head = "共 " + sum?.optInt("request_count", 0) + " 次，消耗 " +
+                sum?.optDouble("total_cost", 0.0) + " 积分"
+            val items = root.optJSONArray("items")
+            val list = ArrayList<Usage>()
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    val o = items.optJSONObject(i) ?: continue
+                    val t = o.optString("created_at")
+                    val short = if (t.length >= 16) t.substring(5, 16).replace("T", " ") else t
+                    list.add(
+                        Usage(
+                            chars = o.optInt("text_characters"),
+                            cost = o.optDouble("cost", 0.0),
+                            whenText = short,
+                            keyName = o.optString("api_key_name")
+                        )
+                    )
+                }
+            }
+            head to list
+        } catch (e: Throwable) {
+            outError("查询异常：" + e.javaClass.simpleName + ": " + e.message)
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
     private fun postJson(
         url: String,
         headers: Map<String, String>,
