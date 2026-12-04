@@ -327,7 +327,9 @@ object TtsCloud {
                 (frames - i).toFloat() / fadeFrames
             } else 1f
             for (c in 0 until channels) {
-                val v = le16(wav, src + c * 2)
+                val raw = le16(wav, src + c * 2)
+                // le16 读出来是无符号的，PCM16 必须转回有符号，否则负半波会变满幅正向
+                val v = if (raw >= 32768) raw - 65536 else raw
                 var s = (v * gain).toInt()
                 if (s > 32767) s = 32767
                 if (s < -32768) s = -32768
