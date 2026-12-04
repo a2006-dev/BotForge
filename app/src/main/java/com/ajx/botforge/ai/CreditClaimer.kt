@@ -45,18 +45,27 @@ object CreditClaimer {
 
     private fun tick() {
         if (!Config.creditAutoClaim) return
-        val cookie = SecretStore.get(SecretStore.TTS_COOKIE)
-        if (cookie.isEmpty()) return
+        val accounts = Config.enabledTtsAccounts()
+        if (accounts.isEmpty()) return
         val today = dayKey()
-        if (Config.creditLastClaimDay == today) return
-        var err = ""
-        val r = TtsCloud.claimDaily(cookie) { err = it }
-        if (r == null) {
-            Logger.w("Credit", "自动签到失败：" + err)
-            return
+        var allDone = true
+        for (a in accounts) {
+            if (SecretStore.get(SecretStore.ttsAccountCookie(a.id)).isEmpty()) {
+                allDone = false
+                continue
+            }
+            if (Config.creditLastClaimDayOf(a.id) == today) continue
+            var err = ""
+            val r = TtsCloud.claimDaily(a) { err = it }
+            if (r == null) {
+                allDone = false
+                Logger.w("Credit", "账号「" + a.name + "」自动签到失败：" + err)
+                continue
+            }
+            Config.markCreditClaimed(a.id, today)
+            Logger.i("Credit", "账号「" + a.name + "」自动签到：" + r)
         }
-        Config.creditLastClaimDay = today
-        Logger.i("Credit", "自动签到：" + r)
+        if (allDone) Config.creditLastClaimDay = today
     }
 
     private fun dayKey(): String {

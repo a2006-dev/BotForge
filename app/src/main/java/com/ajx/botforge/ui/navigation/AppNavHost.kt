@@ -39,6 +39,7 @@ import com.ajx.botforge.ui.screens.TerminalScreen
 import com.ajx.botforge.ui.screens.TestChatScreen
 import com.ajx.botforge.ui.screens.ToolPackageScreen
 import com.ajx.botforge.ui.screens.ToolScreen
+import com.ajx.botforge.ui.screens.TtsLoginScreen
 
 @Composable
 fun AppNavHost(
@@ -236,7 +237,25 @@ fun AppNavHost(
                     onOpenPersonas = { navController.navigate(Routes.PERSONAS) },
                     onOpenModels = { navController.navigate(Routes.MODELS) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
-                    onOpenTerminal = { navController.navigate(Routes.TERMINAL) }
+                    onOpenTerminal = { navController.navigate(Routes.TERMINAL) },
+                    onOpenTtsLogin = { id -> navController.navigate(Routes.ttsLogin(id)) }
+                )
+            }
+
+            composable(
+                route = "${Routes.TTS_LOGIN}?accountId={accountId}",
+                arguments = listOf(
+                    navArgument("accountId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                val id = entry.arguments?.getString("accountId").orEmpty()
+                TtsLoginScreen(
+                    accountId = id,
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() }
                 )
             }
 

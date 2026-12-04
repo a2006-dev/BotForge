@@ -40,8 +40,17 @@ object ReplySender {
             val begin = System.currentTimeMillis()
             var err = ""
             val cloud = Config.ttsBackend == "cloud"
+            var accountName = ""
             val bytes = if (cloud) {
-                TtsCloud.synth(ctx, clean) { err = it }
+                val accounts = Config.enabledTtsAccounts()
+                val active = accounts.firstOrNull { it.id == Config.ttsActiveAccountId }
+                    ?: accounts.firstOrNull()
+                if (active == null) {
+                    Logger.w("Voice", "语音合成失败：没有启用的 BreezeBlue 账号")
+                    return@execute
+                }
+                accountName = active.name
+                TtsCloud.synth(active, clean) { err = it }
             } else {
                 Tts.synth(ctx, clean) { err = it }
             }
@@ -67,7 +76,7 @@ object ReplySender {
             Logger.i(
                 "Voice",
                 if (ok) "语音已发 ${clean.length} 字 / ${bytes.size} 字节，" +
-                    (if (cloud) "云端" else "本地") + "合成 ${synthMs}ms，合计 ${totalMs}ms"
+                    (if (cloud) "云端[$accountName]" else "本地") + "合成 ${synthMs}ms，合计 ${totalMs}ms"
                 else "语音发送失败，合成 ${synthMs}ms"
             )
         }

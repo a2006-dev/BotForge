@@ -64,6 +64,7 @@ object Config {
         appCtx = ctx.applicationContext
         sp = ctx.getSharedPreferences("botforge", Context.MODE_PRIVATE)
         SecretStore.init(ctx)
+        runCatching { migrateTtsAccounts() }
         runCatching { seedDefaults() }
             .onFailure { Logger.w("Config", "初始配置写入失败：${it.message ?: it.javaClass.simpleName}") }
     }
@@ -615,6 +616,79 @@ object Config {
         get() = sp.getString("tts_backend", "local") ?: "local"
         set(v) = sp.edit().putString("tts_backend", v).apply()
 
+    data class TtsAccount(val id: String, val name: String, val enabled: Boolean)
+
+    fun ttsAccounts(): List<TtsAccount> {
+        val raw = sp.getString("tts_accounts", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<TtsAccount>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isEmpty()) continue
+            out.add(
+                TtsAccount(
+                    id = id,
+                    name = o.optString("name").ifEmpty { "账号 " + (i + 1) },
+                    enabled = o.optBoolean("enabled", true)
+                )
+            )
+        }
+        return out
+    }
+
+    fun saveTtsAccounts(list: List<TtsAccount>) = withWriteLock {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(
+                JSONObject()
+                    .put("id", a.id)
+                    .put("name", a.name)
+                    .put("enabled", a.enabled)
+            )
+        }
+        sp.edit().putString("tts_accounts", arr.toString()).apply()
+    }
+
+    fun enabledTtsAccounts(): List<TtsAccount> = ttsAccounts().filter { it.enabled }
+
+    var ttsActiveAccountId: String
+        get() = sp.getString("tts_active_account", "") ?: ""
+        set(v) = sp.edit().putString("tts_active_account", v).apply()
+
+    fun addTtsAccount(name: String): TtsAccount {
+        val list = ttsAccounts().toMutableList()
+        val a = TtsAccount(id = newId("acct"), name = name.trim().ifEmpty { "新账号" }, enabled = true)
+        list.add(a)
+        saveTtsAccounts(list)
+        if (ttsActiveAccountId.isEmpty()) ttsActiveAccountId = a.id
+        return a
+    }
+
+    fun removeTtsAccount(id: String) {
+        saveTtsAccounts(ttsAccounts().filter { it.id != id })
+        SecretStore.remove(SecretStore.ttsAccountKey(id))
+        SecretStore.remove(SecretStore.ttsAccountCookie(id))
+        if (ttsActiveAccountId == id) ttsActiveAccountId = ttsAccounts().firstOrNull()?.id.orEmpty()
+    }
+
+    fun updateTtsAccount(account: TtsAccount) {
+        saveTtsAccounts(ttsAccounts().map { if (it.id == account.id) account else it })
+    }
+
+    fun migrateTtsAccounts() {
+        if (ttsAccounts().isNotEmpty()) return
+        val oldKey = SecretStore.get(SecretStore.TTS_KEY)
+        val oldCookie = SecretStore.get(SecretStore.TTS_COOKIE)
+        if (oldKey.isEmpty() && oldCookie.isEmpty()) return
+        val a = addTtsAccount("BreezeBlue")
+        if (oldKey.isNotEmpty()) SecretStore.put(SecretStore.ttsAccountKey(a.id), oldKey)
+        if (oldCookie.isNotEmpty()) SecretStore.put(SecretStore.ttsAccountCookie(a.id), oldCookie)
+        SecretStore.remove(SecretStore.TTS_KEY)
+        SecretStore.remove(SecretStore.TTS_COOKIE)
+    }
+
     var ttsVoiceId: String
         get() = sp.getString("tts_voice_id", "voc_8yud7hz7c9q2") ?: "voc_8yud7hz7c9q2"
         set(v) = sp.edit().putString("tts_voice_id", v.trim()).apply()
@@ -630,6 +704,13 @@ object Config {
     var creditLastClaimDay: String
         get() = sp.getString("credit_last_day", "") ?: ""
         set(v) = sp.edit().putString("credit_last_day", v).apply()
+
+    fun creditLastClaimDayOf(accountId: String): String =
+        sp.getString("credit_last_day_" + accountId, "") ?: ""
+
+    fun markCreditClaimed(accountId: String, day: String) {
+        sp.edit().putString("credit_last_day_" + accountId, day).apply()
+    }
 
     var ttsInstructions: String
         get() = sp.getString("tts_instructions", "") ?: ""

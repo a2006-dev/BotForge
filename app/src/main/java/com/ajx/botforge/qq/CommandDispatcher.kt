@@ -3,6 +3,7 @@ package com.ajx.botforge.qq
 import android.content.Context
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.Tts
+import com.ajx.botforge.ai.TtsCloud
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
@@ -59,7 +60,18 @@ object CommandDispatcher {
 
     private fun synthesize(ctx: Context, text: String): Pair<String, ByteArray>? {
         var err = ""
-        val wav = Tts.synth(ctx, text) { err = it }
+        val wav = if (Config.ttsBackend == "cloud") {
+            val accounts = Config.enabledTtsAccounts()
+            val active = accounts.firstOrNull { it.id == Config.ttsActiveAccountId }
+                ?: accounts.firstOrNull()
+            if (active == null) {
+                Logger.w("Api", "语音合成失败：没有启用的 BreezeBlue 账号")
+                return null
+            }
+            TtsCloud.synth(active, text) { err = it }
+        } else {
+            Tts.synth(ctx, text) { err = it }
+        }
         if (wav == null) {
             Logger.w("Api", "语音合成失败：$err")
             return null

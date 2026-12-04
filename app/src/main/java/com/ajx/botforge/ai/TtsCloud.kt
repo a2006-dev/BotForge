@@ -1,6 +1,5 @@
 package com.ajx.botforge.ai
 
-import android.content.Context
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.SecretStore
@@ -10,22 +9,25 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
+/**
+ * BreezeBlue 云端语音。每个账号各自持有 API Key 与网页 Cookie，
+ * 合成走 Key，签到与余额走 Cookie。
+ */
 object TtsCloud {
 
     private const val BASE = "https://api.breeze.blue"
     private const val CONNECT_MS = 15000
     private const val READ_MS = 90000
 
-    @Synchronized
-    fun synth(ctx: Context, text: String, outError: (String) -> Unit): ByteArray? {
+    fun synth(account: Config.TtsAccount, text: String, outError: (String) -> Unit): ByteArray? {
         val t = text.trim()
         if (t.isEmpty()) {
             outError("待合成文本为空")
             return null
         }
-        val key = SecretStore.get(SecretStore.TTS_KEY).trim()
+        val key = SecretStore.get(SecretStore.ttsAccountKey(account.id)).trim()
         if (key.isEmpty()) {
-            outError("未填写 BreezeBlue API Key")
+            outError("账号「" + account.name + "」未填写 API Key")
             return null
         }
         val voice = Config.ttsVoiceId.trim()
@@ -67,7 +69,7 @@ object TtsCloud {
                 outError("云端返回内容为空")
                 return null
             }
-            bytes
+            tailPadded(bytes)
         } catch (e: Throwable) {
             outError("云端合成异常：" + e.javaClass.simpleName + ": " + e.message)
             null
@@ -107,14 +109,15 @@ object TtsCloud {
         }
     }
 
-    fun claimDaily(cookie: String, outError: (String) -> Unit): String? {
-        if (cookie.trim().isEmpty()) {
-            outError("未填写 Cookie")
+    fun claimDaily(account: Config.TtsAccount, outError: (String) -> Unit): String? {
+        val cookie = SecretStore.get(SecretStore.ttsAccountCookie(account.id)).trim()
+        if (cookie.isEmpty()) {
+            outError("账号「" + account.name + "」未获取 Cookie")
             return null
         }
         return postJson(
             BASE + "/api/credits/daily-claim",
-            mapOf("Cookie" to cookie.trim()),
+            mapOf("Cookie" to cookie),
             outError
         ) { body ->
             val o = runCatching { JSONObject(body) }.getOrNull()
@@ -127,9 +130,10 @@ object TtsCloud {
         }
     }
 
-    fun creditSummary(cookie: String, outError: (String) -> Unit): String? {
-        if (cookie.trim().isEmpty()) {
-            outError("未填写 Cookie")
+    fun creditSummary(account: Config.TtsAccount, outError: (String) -> Unit): String? {
+        val cookie = SecretStore.get(SecretStore.ttsAccountCookie(account.id)).trim()
+        if (cookie.isEmpty()) {
+            outError("账号「" + account.name + "」未获取 Cookie")
             return null
         }
         var conn: HttpURLConnection? = null
@@ -138,7 +142,7 @@ object TtsCloud {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_MS
                 readTimeout = 20000
-                setRequestProperty("Cookie", cookie.trim())
+                setRequestProperty("Cookie", cookie)
                 setRequestProperty("Accept", "application/json")
             }
             val code = conn.responseCode
@@ -148,9 +152,9 @@ object TtsCloud {
                 return null
             }
             val o = runCatching { JSONObject(body) }.getOrNull()
-            val bal = o?.optString("balance").orEmpty()
-            val claimed = o?.optString("claimed_today").orEmpty()
-            "余额 " + bal.ifEmpty { "?" } + "，今日" + if (claimed == "true") "已领" else "未领"
+            val bal = pickNumber(o, "balance")
+            val claimed = o?.optBoolean("claimed_today", false) ?: false
+            "余额 " + bal + "，今日" + if (claimed) "已领" else "未领"
         } catch (e: Throwable) {
             outError("查询异常：" + e.javaClass.simpleName + ": " + e.message)
             null
@@ -159,12 +163,21 @@ object TtsCloud {
         }
     }
 
+    private fun pickNumber(o: JSONObject?, name: String): String {
+        if (o == null) return "?"
+        val v = o.opt(name)
+        if (v == null || v == JSONObject.NULL) return "?"
+        val d = runCatching { (v as? Number)?.toDouble() ?: v.toString().toDouble() }.getOrNull()
+        if (d == null) return v.toString()
+        return if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.1f", d)
+    }
+
     data class Usage(val chars: Int, val cost: Double, val whenText: String, val keyName: String)
 
-    fun usageList(outError: (String) -> Unit): Pair<String, List<Usage>>? {
-        val key = SecretStore.get(SecretStore.TTS_KEY).trim()
+    fun usageList(account: Config.TtsAccount, outError: (String) -> Unit): Pair<String, List<Usage>>? {
+        val key = SecretStore.get(SecretStore.ttsAccountKey(account.id)).trim()
         if (key.isEmpty()) {
-            outError("未填写 API Key")
+            outError("账号「" + account.name + "」未填写 API Key")
             return null
         }
         var conn: HttpURLConnection? = null
@@ -184,7 +197,7 @@ object TtsCloud {
             }
             val root = JSONObject(body)
             val sum = root.optJSONObject("summary")
-            val head = "共 " + sum?.optInt("request_count", 0) + " 次，消耗 " +
+            val head = account.name + "：共 " + sum?.optInt("request_count", 0) + " 次，消耗 " +
                 sum?.optDouble("total_cost", 0.0) + " 积分"
             val items = root.optJSONArray("items")
             val list = ArrayList<Usage>()
@@ -243,6 +256,82 @@ object TtsCloud {
         } finally {
             runCatching { conn?.disconnect() }
         }
+    }
+
+    /**
+     * 云端返回的 wav 在最后一帧仍是满音量就被切断，听着像末尾半句被吃掉。
+     * 统一给尾部补 30ms 淡出与 300ms 静音，同时重算 RIFF 与 data 长度。
+     */
+    private fun tailPadded(wav: ByteArray): ByteArray {
+        if (wav.size < 64) return wav
+        if (String(wav, 0, 4, Charsets.US_ASCII) != "RIFF") return wav
+        var p = 12
+        var channels = 1
+        var sampleRate = 24000
+        var bits = 16
+        var dataOff = -1
+        var dataLen = 0
+        while (p + 8 <= wav.size) {
+            val id = String(wav, p, 4, Charsets.US_ASCII)
+            val size = le32(wav, p + 4)
+            if (id == "fmt " && p + 24 <= wav.size) {
+                channels = le16(wav, p + 10).coerceAtLeast(1)
+                sampleRate = le32(wav, p + 12).coerceAtLeast(8000)
+                bits = le16(wav, p + 22)
+            } else if (id == "data") {
+                dataOff = p + 8
+                dataLen = minOf(size, wav.size - dataOff)
+                break
+            }
+            if (size < 0) return wav
+            p += 8 + size + (size and 1)
+        }
+        if (dataOff < 0 || bits != 16 || channels > 2) return wav
+        val frameBytes = channels * 2
+        val frames = dataLen / frameBytes
+        if (frames <= 0) return wav
+        val fadeFrames = minOf((sampleRate * 0.03f).toInt(), frames).coerceAtLeast(1)
+        val padFrames = (sampleRate * 0.30f).toInt()
+        val total = frames + padFrames
+        val out = ByteArray(dataOff + total * frameBytes)
+        System.arraycopy(wav, 0, out, 0, dataOff)
+        var o = dataOff
+        for (i in 0 until frames) {
+            val src = dataOff + i * frameBytes
+            val gain = if (i >= frames - fadeFrames) {
+                (frames - i).toFloat() / fadeFrames
+            } else 1f
+            for (c in 0 until channels) {
+                val v = le16(wav, src + c * 2)
+                var s = (v * gain).toInt()
+                if (s > 32767) s = 32767
+                if (s < -32768) s = -32768
+                out[o] = (s and 0xff).toByte()
+                out[o + 1] = ((s shr 8) and 0xff).toByte()
+                o += 2
+            }
+        }
+        writeLe32(out, 4, out.size - 8)
+        writeLe32(out, dataOff - 4, total * frameBytes)
+        return out
+    }
+
+    private fun le16(b: ByteArray, off: Int): Int =
+        if (off + 1 >= b.size) 0 else (b[off].toInt() and 0xff) or ((b[off + 1].toInt() and 0xff) shl 8)
+
+    private fun le32(b: ByteArray, off: Int): Int =
+        if (off + 3 >= b.size) 0
+        else (b[off].toInt() and 0xff) or
+            ((b[off + 1].toInt() and 0xff) shl 8) or
+            ((b[off + 2].toInt() and 0xff) shl 16) or
+            ((b[off + 3].toInt() and 0xff) shl 24)
+
+    private fun writeLe32(b: ByteArray, off: Int, v: Int) {
+        if (off + 3 >= b.size) return
+        b[off] = (v and 0xff).toByte()
+        b[off + 1] = ((v shr 8) and 0xff).toByte()
+        b[off + 2] = ((v shr 16) and 0xff).toByte()
+        b[off + 3] = ((v shr 24) and 0xff).toByte()
     }
 
     private fun readText(s: InputStream?): String {

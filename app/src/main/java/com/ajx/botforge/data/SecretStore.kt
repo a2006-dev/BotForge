@@ -133,6 +133,10 @@ object SecretStore {
 
     const val TTS_COOKIE = "tts_cloud_cookie"
 
+    fun ttsAccountKey(accountId: String) = "tts_acct_key_" + accountId
+
+    fun ttsAccountCookie(accountId: String) = "tts_acct_cookie_" + accountId
+
     fun botKey(botId: String) = BOT_PREFIX + botId
     fun modelKey(modelId: String) = MODEL_PREFIX + modelId
 

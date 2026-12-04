@@ -15,6 +15,7 @@ object Routes {
     const val MODEL_EDIT = "models/edit"
     const val LOGS = "logs"
     const val SETTINGS = "settings"
+    const val TTS_LOGIN = "settings/tts-login"
     const val PLUGIN_DETAIL = "plugins/detail"
     const val ABOUT = "about"
     const val PERMISSIONS = "permissions"
@@ -32,6 +33,8 @@ object Routes {
     const val EXTENSION_DETAIL = "extensions/detail"
 
     const val TEST_CHAT = "tools/test_chat"
+
+    fun ttsLogin(accountId: String): String = "$TTS_LOGIN?accountId=$accountId"
 
     fun botEdit(id: String? = null): String =
         if (id.isNullOrEmpty()) BOT_EDIT else "$BOT_EDIT?id=$id"

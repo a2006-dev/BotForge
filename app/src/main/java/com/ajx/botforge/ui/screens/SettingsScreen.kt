@@ -82,6 +82,7 @@ fun SettingsScreen(
     onOpenPersonas: () -> Unit = {},
     onOpenModels: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
+    onOpenTtsLogin: (String) -> Unit = {},
     onExportConfig: (() -> Unit)? = null,
     onImportConfig: (() -> Unit)? = null
 ) {
@@ -102,12 +103,13 @@ fun SettingsScreen(
     var ttsBackend by remember { mutableStateOf("local") }
     var ttsVoice by remember { mutableStateOf("") }
     var ttsIns by remember { mutableStateOf("") }
+    var accounts by remember { mutableStateOf(Config.ttsAccounts()) }
+    var activeAcct by remember { mutableStateOf(Config.ttsActiveAccountId) }
+    var acctName by remember { mutableStateOf("") }
     var ttsKey by remember { mutableStateOf("") }
-    var ttsKeySaved by remember { mutableStateOf(false) }
     var ttsKeyMsg by remember { mutableStateOf("") }
     var ttsChecking by remember { mutableStateOf(false) }
     var ttsCookie by remember { mutableStateOf("") }
-    var ttsCookieSaved by remember { mutableStateOf(false) }
     var ttsClaimMsg by remember { mutableStateOf("") }
     var ttsClaiming by remember { mutableStateOf(false) }
     var creditAuto by remember { mutableStateOf(true) }
@@ -156,8 +158,8 @@ fun SettingsScreen(
         ttsBackend = Config.ttsBackend
         ttsVoice = Config.ttsVoiceId
         ttsIns = Config.ttsInstructions
-        ttsKeySaved = SecretStore.get(SecretStore.TTS_KEY).isNotEmpty()
-        ttsCookieSaved = SecretStore.get(SecretStore.TTS_COOKIE).isNotEmpty()
+        accounts = Config.ttsAccounts()
+        activeAcct = Config.ttsActiveAccountId
         creditAuto = Config.creditAutoClaim
         proactiveEnabled = Config.proactiveEnabled
         proactiveWindow = Config.proactiveWindow
@@ -563,45 +565,173 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .padding(horizontal = Spacing.md, vertical = Spacing.md)
                     ) {
-                        FormField(
-                            label = Txt.SET_TTS_KEY,
-                            value = ttsKey,
-                            onValueChange = { ttsKey = it },
-                            placeholder = if (ttsKeySaved) Txt.SET_TTS_KEY_SAVED else "brz_...",
-                            helper = Txt.SET_TTS_KEY_DESC
+                        Text(
+                            text = Txt.SET_TTS_ACCOUNTS,
+                            color = botColors.textHigh,
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = Txt.SET_TTS_ACCOUNTS_DESC,
+                            color = botColors.textLow,
+                            fontSize = FontSize.caption
                         )
                         Spacer(Modifier.height(Spacing.sm))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            SmallButton(
-                                text = if (ttsChecking) Txt.SET_TTS_CHECKING else Txt.SET_TTS_CHECK,
-                                onClick = {
-                                    if (!ttsChecking) {
-                                        val use = ttsKey.trim().ifEmpty {
-                                            SecretStore.get(SecretStore.TTS_KEY)
-                                        }
-                                        ttsChecking = true
-                                        ttsKeyMsg = ""
-                                        Thread {
-                                            var em = ""
-                                            val ok = TtsCloud.probe(use) { em = it }
-                                            if (ok != null) {
-                                                SecretStore.put(SecretStore.TTS_KEY, use)
-                                            }
-                                            mainHandler.post {
-                                                ttsChecking = false
-                                                if (ok != null) {
-                                                    ttsKeySaved = true
-                                                    ttsKey = ""
-                                                    ttsKeyMsg = ok
-                                                } else {
-                                                    ttsKeyMsg = em
-                                                }
-                                            }
-                                        }.start()
+                        if (accounts.isEmpty()) {
+                            Text(
+                                text = Txt.SET_TTS_ACCOUNT_NONE,
+                                color = botColors.textLow,
+                                fontSize = FontSize.caption
+                            )
+                        }
+                        for (a in accounts) {
+                            val isActive = a.id == activeAcct
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = Spacing.xs)
+                                    .background(
+                                        if (isActive) botColors.bg3 else botColors.bg2,
+                                        RoundedCornerShape(Radius.md)
+                                    )
+                                    .border(
+                                        Sizes.hairline,
+                                        if (isActive) botColors.brand else botColors.line,
+                                        RoundedCornerShape(Radius.md)
+                                    )
+                                    .padding(Spacing.sm)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                ) {
+                                    Text(
+                                        text = a.name,
+                                        color = botColors.textHigh,
+                                        fontSize = FontSize.body,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (isActive) {
+                                        Text(
+                                            text = Txt.SET_TTS_ACCOUNT_ACTIVE,
+                                            color = botColors.brand,
+                                            fontSize = FontSize.caption
+                                        )
                                     }
+                                    Text(
+                                        text = (if (SecretStore.get(SecretStore.ttsAccountKey(a.id)).isNotEmpty())
+                                            Txt.SET_TTS_ACCOUNT_KEY_DONE else Txt.SET_TTS_ACCOUNT_KEY_NONE) +
+                                            " · " +
+                                            (if (SecretStore.get(SecretStore.ttsAccountCookie(a.id)).isNotEmpty())
+                                                Txt.SET_TTS_ACCOUNT_COOKIE_DONE else Txt.SET_TTS_ACCOUNT_COOKIE_NONE),
+                                        color = botColors.textLow,
+                                        fontSize = FontSize.caption
+                                    )
+                                }
+                                Spacer(Modifier.height(Spacing.xs))
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    if (!isActive) {
+                                        SmallButton(
+                                            text = Txt.SET_TTS_ACCOUNT_SET_ACTIVE,
+                                            onClick = {
+                                                Config.ttsActiveAccountId = a.id
+                                                activeAcct = a.id
+                                            }
+                                        )
+                                    }
+                                    SmallButton(
+                                        text = Txt.SET_TTS_ACCOUNT_LOGIN,
+                                        onClick = { onOpenTtsLogin(a.id) }
+                                    )
+                                    SmallButton(
+                                        text = Txt.SET_TTS_CLAIM,
+                                        enabled = !ttsClaiming,
+                                        onClick = {
+                                            ttsClaiming = true
+                                            ttsClaimMsg = ""
+                                            Thread {
+                                                var em = ""
+                                                val r = TtsCloud.claimDaily(a) { em = it }
+                                                if (r != null) {
+                                                    Config.markCreditClaimed(a.id, todayKey())
+                                                }
+                                                mainHandler.post {
+                                                    ttsClaiming = false
+                                                    ttsClaimMsg = a.name + "：" + (r ?: em)
+                                                    accounts = Config.ttsAccounts()
+                                                }
+                                            }.start()
+                                        }
+                                    )
+                                    SmallButton(
+                                        text = Txt.SET_TTS_SUMMARY,
+                                        enabled = !ttsClaiming,
+                                        onClick = {
+                                            ttsClaimMsg = ""
+                                            Thread {
+                                                var em = ""
+                                                val r = TtsCloud.creditSummary(a) { em = it }
+                                                mainHandler.post {
+                                                    ttsClaimMsg = a.name + "：" + (r ?: em)
+                                                }
+                                            }.start()
+                                        }
+                                    )
+                                    SmallButton(
+                                        text = Txt.SET_TTS_USAGE,
+                                        enabled = !ttsClaiming,
+                                        onClick = {
+                                            ttsClaimMsg = ""
+                                            Thread {
+                                                var em = ""
+                                                val r = TtsCloud.usageList(a) { em = it }
+                                                mainHandler.post {
+                                                    if (r != null) {
+                                                        usageHead = r.first
+                                                        usageRows = r.second.map { u ->
+                                                            u.whenText + "  " + u.chars + " 字  " +
+                                                                u.cost + " 积分  " + u.keyName
+                                                        }
+                                                    } else {
+                                                        usageHead = a.name + "：" + em
+                                                        usageRows = emptyList()
+                                                    }
+                                                }
+                                            }.start()
+                                        }
+                                    )
+                                }
+                                Spacer(Modifier.height(Spacing.xs))
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    SmallButton(
+                                        text = Txt.SET_TTS_ACCOUNT_DELETE,
+                                        onClick = {
+                                            Config.removeTtsAccount(a.id)
+                                            accounts = Config.ttsAccounts()
+                                            activeAcct = Config.ttsActiveAccountId
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.sm))
+                        FormField(
+                            label = Txt.SET_TTS_ACCOUNT_ADD,
+                            value = acctName,
+                            onValueChange = { acctName = it },
+                            placeholder = Txt.SET_TTS_ACCOUNT_NAME_PH
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            SmallButton(
+                                text = Txt.SET_TTS_ACCOUNT_ADD,
+                                primary = true,
+                                onClick = {
+                                    val created = Config.addTtsAccount(acctName)
+                                    acctName = ""
+                                    accounts = Config.ttsAccounts()
+                                    activeAcct = Config.ttsActiveAccountId
+                                    ttsKeyMsg = created.name + " 已添加，接着填 Key 或登录"
                                 }
                             )
                             if (ttsKeyMsg.isNotEmpty()) {
@@ -612,96 +742,91 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(Spacing.md))
-                        FormField(
-                            label = Txt.SET_TTS_COOKIE,
-                            value = ttsCookie,
-                            onValueChange = { ttsCookie = it },
-                            placeholder = if (ttsCookieSaved) Txt.SET_TTS_KEY_SAVED else "breeze_blue_session=...",
-                            helper = Txt.SET_TTS_COOKIE_DESC,
-                            singleLine = false
-                        )
-                        Spacer(Modifier.height(Spacing.sm))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            SmallButton(
-                                text = if (ttsClaiming) Txt.SET_TTS_CLAIMING else Txt.SET_TTS_CLAIM,
-                                onClick = {
-                                    if (!ttsClaiming) {
-                                        val use = ttsCookie.trim().ifEmpty {
-                                            SecretStore.get(SecretStore.TTS_COOKIE)
-                                        }
-                                        ttsClaiming = true
-                                        ttsClaimMsg = ""
-                                        Thread {
-                                            var em = ""
-                                            val r = TtsCloud.claimDaily(use) { em = it }
-                                            if (r != null) SecretStore.put(SecretStore.TTS_COOKIE, use)
-                                            mainHandler.post {
-                                                ttsClaiming = false
-                                                if (r != null) {
-                                                    ttsCookieSaved = true
-                                                    ttsCookie = ""
-                                                    ttsClaimMsg = r
-                                                } else {
-                                                    ttsClaimMsg = em
-                                                }
-                                            }
-                                        }.start()
-                                    }
-                                }
+                        val sel = accounts.firstOrNull { it.id == activeAcct } ?: accounts.firstOrNull()
+                        if (sel != null) {
+                            Spacer(Modifier.height(Spacing.md))
+                            Text(
+                                text = Txt.SET_TTS_ACCOUNT_TITLE + " · " + sel.name,
+                                color = botColors.textHigh,
+                                fontSize = FontSize.small,
+                                fontWeight = FontWeight.Medium
                             )
-                            SmallButton(
-                                text = Txt.SET_TTS_USAGE,
-                                onClick = {
-                                    if (!ttsClaiming) {
-                                        ttsClaimMsg = ""
-                                        Thread {
-                                            var em = ""
-                                            val r = TtsCloud.usageList { em = it }
-                                            mainHandler.post {
-                                                if (r != null) {
-                                                    usageHead = r.first
-                                                    usageRows = r.second.map { u ->
-                                                        u.whenText + "  " + u.chars + " 字  " +
-                                                            u.cost + " 积分  " + u.keyName
+                            Spacer(Modifier.height(Spacing.xs))
+                            FormField(
+                                label = Txt.SET_TTS_KEY,
+                                value = ttsKey,
+                                onValueChange = { ttsKey = it },
+                                placeholder = if (SecretStore.get(SecretStore.ttsAccountKey(sel.id)).isNotEmpty())
+                                    Txt.SET_TTS_KEY_SAVED else "brz_...",
+                                helper = Txt.SET_TTS_KEY_DESC
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                SmallButton(
+                                    text = if (ttsChecking) Txt.SET_TTS_CHECKING else Txt.SET_TTS_CHECK,
+                                    onClick = {
+                                        if (!ttsChecking) {
+                                            val use = ttsKey.trim().ifEmpty {
+                                                SecretStore.get(SecretStore.ttsAccountKey(sel.id))
+                                            }
+                                            ttsChecking = true
+                                            ttsKeyMsg = ""
+                                            Thread {
+                                                var em = ""
+                                                val ok = TtsCloud.probe(use) { em = it }
+                                                if (ok != null) {
+                                                    SecretStore.put(SecretStore.ttsAccountKey(sel.id), use)
+                                                }
+                                                mainHandler.post {
+                                                    ttsChecking = false
+                                                    if (ok != null) {
+                                                        ttsKey = ""
+                                                        ttsKeyMsg = sel.name + "：" + ok
+                                                        accounts = Config.ttsAccounts()
+                                                    } else {
+                                                        ttsKeyMsg = em
                                                     }
-                                                } else {
-                                                    usageHead = em
-                                                    usageRows = emptyList()
                                                 }
-                                            }
-                                        }.start()
-                                    }
-                                }
-                            )
-                            SmallButton(
-                                text = Txt.SET_TTS_SUMMARY,
-                                onClick = {
-                                    if (!ttsClaiming) {
-                                        val use = ttsCookie.trim().ifEmpty {
-                                            SecretStore.get(SecretStore.TTS_COOKIE)
+                                            }.start()
                                         }
-                                        ttsClaimMsg = ""
-                                        Thread {
-                                            var em = ""
-                                            val r = TtsCloud.creditSummary(use) { em = it }
-                                            mainHandler.post {
-                                                ttsClaimMsg = r ?: em
-                                            }
-                                        }.start()
                                     }
-                                }
-                            )
-                            if (ttsClaimMsg.isNotEmpty()) {
-                                Text(
-                                    text = ttsClaimMsg,
-                                    color = botColors.textLow,
-                                    fontSize = FontSize.caption
                                 )
                             }
+                            Spacer(Modifier.height(Spacing.md))
+                            FormField(
+                                label = Txt.SET_TTS_COOKIE,
+                                value = ttsCookie,
+                                onValueChange = { ttsCookie = it },
+                                placeholder = if (SecretStore.get(SecretStore.ttsAccountCookie(sel.id)).isNotEmpty())
+                                    Txt.SET_TTS_KEY_SAVED else "breeze_blue_session=...",
+                                helper = Txt.SET_TTS_COOKIE_DESC,
+                                singleLine = false
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                SmallButton(
+                                    text = Txt.SET_TTS_LOGIN_GRAB,
+                                    onClick = {
+                                        val v = ttsCookie.trim()
+                                        if (v.isNotEmpty()) {
+                                            SecretStore.put(SecretStore.ttsAccountCookie(sel.id), v)
+                                            ttsCookie = ""
+                                            ttsKeyMsg = sel.name + " Cookie 已保存"
+                                            accounts = Config.ttsAccounts()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        if (ttsClaimMsg.isNotEmpty()) {
+                            Text(
+                                text = ttsClaimMsg,
+                                color = botColors.textMid,
+                                fontSize = FontSize.caption
+                            )
                         }
                         Spacer(Modifier.height(Spacing.sm))
                         ToggleRow(
@@ -759,6 +884,7 @@ fun SettingsScreen(
                         )
                     }
                 }
+
                 SettingDivider()
                 StepRow(
                     title = Txt.SET_VOICE_CHARS,
@@ -1438,3 +1564,6 @@ private fun readTextFromUri(context: Context, uri: Uri): String {
         ins.bufferedReader().readText()
     }
 }
+
+private fun todayKey(): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
