@@ -129,6 +129,8 @@ object SecretStore {
         return plain?.contains(key) ?: false
     }
 
+    const val TTS_KEY = "tts_cloud_key"
+
     fun botKey(botId: String) = BOT_PREFIX + botId
     fun modelKey(modelId: String) = MODEL_PREFIX + modelId
 

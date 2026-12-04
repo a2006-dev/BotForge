@@ -611,6 +611,22 @@ object Config {
         get() = sp.getInt("voice_reply_max_chars", 40).coerceIn(10, 120)
         set(v) = sp.edit().putInt("voice_reply_max_chars", v.coerceIn(10, 120)).apply()
 
+    var ttsBackend: String
+        get() = sp.getString("tts_backend", "local") ?: "local"
+        set(v) = sp.edit().putString("tts_backend", v).apply()
+
+    var ttsVoiceId: String
+        get() = sp.getString("tts_voice_id", "voc_8yud7hz7c9q2") ?: "voc_8yud7hz7c9q2"
+        set(v) = sp.edit().putString("tts_voice_id", v.trim()).apply()
+
+    var ttsModelId: String
+        get() = sp.getString("tts_model_id", "breeze-tts-2") ?: "breeze-tts-2"
+        set(v) = sp.edit().putString("tts_model_id", v.trim()).apply()
+
+    var ttsInstructions: String
+        get() = sp.getString("tts_instructions", "") ?: ""
+        set(v) = sp.edit().putString("tts_instructions", v).apply()
+
     var proactiveEnabled: Boolean
         get() = sp.getBoolean("proactive_enabled", false)
         set(v) = sp.edit().putBoolean("proactive_enabled", v).apply()

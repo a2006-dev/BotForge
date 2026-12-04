@@ -1,6 +1,8 @@
 package com.ajx.botforge.ui.screens
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,9 +43,11 @@ import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.ConfigBundle
 import com.ajx.botforge.data.ConfigLoadError
 import com.ajx.botforge.data.SecretStore
+import com.ajx.botforge.ai.TtsCloud
 import com.ajx.botforge.ui.components.AppTextField
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.MultilineField
+import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.PageTopBar
 import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
@@ -95,6 +99,13 @@ fun SettingsScreen(
     var naturalTone by remember { mutableStateOf(true) }
     var voiceReply by remember { mutableStateOf(false) }
     var voiceChars by remember { mutableIntStateOf(40) }
+    var ttsBackend by remember { mutableStateOf("local") }
+    var ttsVoice by remember { mutableStateOf("") }
+    var ttsIns by remember { mutableStateOf("") }
+    var ttsKey by remember { mutableStateOf("") }
+    var ttsKeySaved by remember { mutableStateOf(false) }
+    var ttsKeyMsg by remember { mutableStateOf("") }
+    var ttsChecking by remember { mutableStateOf(false) }
     var proactiveEnabled by remember { mutableStateOf(false) }
     var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
     var proactiveGap by remember { mutableIntStateOf(90) }
@@ -135,6 +146,10 @@ fun SettingsScreen(
         naturalTone = Config.naturalTone
         voiceReply = Config.voiceReplyEnabled
         voiceChars = Config.voiceReplyMaxChars
+        ttsBackend = Config.ttsBackend
+        ttsVoice = Config.ttsVoiceId
+        ttsIns = Config.ttsInstructions
+        ttsKeySaved = SecretStore.get(SecretStore.TTS_KEY).isNotEmpty()
         proactiveEnabled = Config.proactiveEnabled
         proactiveWindow = Config.proactiveWindow
         proactiveGap = Config.proactiveMinGapMin
@@ -495,6 +510,122 @@ fun SettingsScreen(
                         Config.voiceReplyEnabled = v
                     }
                 )
+                SettingDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.md)
+                ) {
+                    Text(
+                        text = Txt.SET_TTS_BACKEND,
+                        color = botColors.textHigh,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = Txt.SET_TTS_BACKEND_DESC,
+                        color = botColors.textLow,
+                        fontSize = FontSize.caption
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        SmallButton(
+                            text = Txt.SET_TTS_LOCAL,
+                            primary = ttsBackend == "local",
+                            onClick = {
+                                ttsBackend = "local"
+                                Config.ttsBackend = "local"
+                            }
+                        )
+                        SmallButton(
+                            text = Txt.SET_TTS_CLOUD,
+                            primary = ttsBackend == "cloud",
+                            onClick = {
+                                ttsBackend = "cloud"
+                                Config.ttsBackend = "cloud"
+                            }
+                        )
+                    }
+                }
+                if (ttsBackend == "cloud") {
+                    SettingDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md, vertical = Spacing.md)
+                    ) {
+                        FormField(
+                            label = Txt.SET_TTS_KEY,
+                            value = ttsKey,
+                            onValueChange = { ttsKey = it },
+                            placeholder = if (ttsKeySaved) Txt.SET_TTS_KEY_SAVED else "brz_...",
+                            helper = Txt.SET_TTS_KEY_DESC
+                        )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            SmallButton(
+                                text = if (ttsChecking) Txt.SET_TTS_CHECKING else Txt.SET_TTS_CHECK,
+                                onClick = {
+                                    if (!ttsChecking) {
+                                        val use = ttsKey.trim().ifEmpty {
+                                            SecretStore.get(SecretStore.TTS_KEY)
+                                        }
+                                        ttsChecking = true
+                                        ttsKeyMsg = ""
+                                        Thread {
+                                            var em = ""
+                                            val ok = TtsCloud.probe(use) { em = it }
+                                            if (ok != null) {
+                                                SecretStore.put(SecretStore.TTS_KEY, use)
+                                            }
+                                            mainHandler.post {
+                                                ttsChecking = false
+                                                if (ok != null) {
+                                                    ttsKeySaved = true
+                                                    ttsKey = ""
+                                                    ttsKeyMsg = ok
+                                                } else {
+                                                    ttsKeyMsg = em
+                                                }
+                                            }
+                                        }.start()
+                                    }
+                                }
+                            )
+                            if (ttsKeyMsg.isNotEmpty()) {
+                                Text(
+                                    text = ttsKeyMsg,
+                                    color = botColors.textLow,
+                                    fontSize = FontSize.caption
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.SET_TTS_VOICE,
+                            value = ttsVoice,
+                            onValueChange = {
+                                ttsVoice = it
+                                Config.ttsVoiceId = it
+                            },
+                            helper = Txt.SET_TTS_VOICE_DESC
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.SET_TTS_INSTRUCTION,
+                            value = ttsIns,
+                            onValueChange = {
+                                ttsIns = it
+                                Config.ttsInstructions = it
+                            },
+                            placeholder = Txt.SET_TTS_INSTRUCTION_DESC,
+                            singleLine = false
+                        )
+                    }
+                }
                 SettingDivider()
                 StepRow(
                     title = Txt.SET_VOICE_CHARS,
@@ -1005,6 +1136,8 @@ private fun ThemeRow(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
         }
     }
 }
+
+private val mainHandler = Handler(Looper.getMainLooper())
 
 @Composable
 private fun StepRow(

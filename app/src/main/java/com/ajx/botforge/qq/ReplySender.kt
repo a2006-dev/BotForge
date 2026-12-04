@@ -2,6 +2,7 @@ package com.ajx.botforge.qq
 
 import android.content.Context
 import com.ajx.botforge.ai.Tts
+import com.ajx.botforge.ai.TtsCloud
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
@@ -38,7 +39,13 @@ object ReplySender {
         voiceWorker.execute {
             val begin = System.currentTimeMillis()
             var err = ""
-            val bytes = Tts.synth(ctx, clean) { err = it } ?: run {
+            val cloud = Config.ttsBackend == "cloud"
+            val bytes = if (cloud) {
+                TtsCloud.synth(ctx, clean) { err = it }
+            } else {
+                Tts.synth(ctx, clean) { err = it }
+            }
+            if (bytes == null) {
                 Logger.w("Voice", "语音合成失败：$err")
                 return@execute
             }
@@ -59,7 +66,8 @@ object ReplySender {
             val totalMs = System.currentTimeMillis() - begin
             Logger.i(
                 "Voice",
-                if (ok) "语音已发 ${clean.length} 字 / ${bytes.size} 字节，合成 ${synthMs}ms，合计 ${totalMs}ms"
+                if (ok) "语音已发 ${clean.length} 字 / ${bytes.size} 字节，" +
+                    (if (cloud) "云端" else "本地") + "合成 ${synthMs}ms，合计 ${totalMs}ms"
                 else "语音发送失败，合成 ${synthMs}ms"
             )
         }
