@@ -261,7 +261,7 @@ object TtsCloud {
                 setRequestProperty("Accept", "application/json")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
-            if (conn.getRequestProperty("Cookie") != null) {
+            if (url.startsWith(SESSION_BASE)) {
                 conn.setRequestProperty("User-Agent", WEB_UA)
                 conn.setRequestProperty("Origin", SESSION_BASE)
                 conn.setRequestProperty("Referer", SESSION_BASE + "/app/home")
