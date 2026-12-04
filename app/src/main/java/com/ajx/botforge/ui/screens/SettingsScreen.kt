@@ -93,6 +93,8 @@ fun SettingsScreen(
     var moodEnabled by remember { mutableStateOf(true) }
     var moodSendImage by remember { mutableStateOf(true) }
     var naturalTone by remember { mutableStateOf(true) }
+    var voiceReply by remember { mutableStateOf(false) }
+    var voiceChars by remember { mutableIntStateOf(40) }
     var proactiveEnabled by remember { mutableStateOf(false) }
     var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
     var proactiveGap by remember { mutableIntStateOf(90) }
@@ -131,6 +133,8 @@ fun SettingsScreen(
         moodEnabled = Config.moodEnabled
         moodSendImage = Config.moodSendImage
         naturalTone = Config.naturalTone
+        voiceReply = Config.voiceReplyEnabled
+        voiceChars = Config.voiceReplyMaxChars
         proactiveEnabled = Config.proactiveEnabled
         proactiveWindow = Config.proactiveWindow
         proactiveGap = Config.proactiveMinGapMin
@@ -479,6 +483,32 @@ fun SettingsScreen(
                     onCheckedChange = { v ->
                         naturalTone = v
                         Config.naturalTone = v
+                    }
+                )
+                SettingDivider()
+                ToggleRow(
+                    title = Txt.SET_VOICE_TITLE,
+                    subtitle = Txt.SET_VOICE_DESC,
+                    checked = voiceReply,
+                    onCheckedChange = { v ->
+                        voiceReply = v
+                        Config.voiceReplyEnabled = v
+                    }
+                )
+                SettingDivider()
+                StepRow(
+                    title = Txt.SET_VOICE_CHARS,
+                    desc = Txt.SET_VOICE_CHARS_DESC,
+                    value = voiceChars,
+                    onDec = {
+                        val next = (voiceChars - 10).coerceAtLeast(10)
+                        voiceChars = next
+                        Config.voiceReplyMaxChars = next
+                    },
+                    onInc = {
+                        val next = (voiceChars + 10).coerceAtMost(120)
+                        voiceChars = next
+                        Config.voiceReplyMaxChars = next
                     }
                 )
             }

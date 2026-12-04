@@ -380,6 +380,7 @@ object MessageHandler {
             answer + "\n\n" + skipNote.orEmpty()
         }
         val sentCount = ReplySender.replyNatural(bot, ev, replyBody)
+        ReplySender.sendVoiceIfEnabled(ctx, bot, ev, answer)
         ReplySender.sendAskCardIfAny(bot, ev, roundStart, sentCount)
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)

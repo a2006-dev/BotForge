@@ -606,6 +606,16 @@ object Config {
         get() = sp.getBoolean("natural_tone", true)
         set(v) = sp.edit().putBoolean("natural_tone", v).apply()
 
+    /** 聊天回复是否额外发一条语音（文本仍照常发）。默认关：合成 + 上传有数秒延迟。 */
+    var voiceReplyEnabled: Boolean
+        get() = sp.getBoolean("voice_reply_enabled", false)
+        set(v) = sp.edit().putBoolean("voice_reply_enabled", v).apply()
+
+    /** 单条语音最长字数，超过就不发，避免合成拖太久。 */
+    var voiceReplyMaxChars: Int
+        get() = sp.getInt("voice_reply_max_chars", 40).coerceIn(10, 120)
+        set(v) = sp.edit().putInt("voice_reply_max_chars", v.coerceIn(10, 120)).apply()
+
     var proactiveEnabled: Boolean
         get() = sp.getBoolean("proactive_enabled", false)
         set(v) = sp.edit().putBoolean("proactive_enabled", v).apply()

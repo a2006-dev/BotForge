@@ -34,6 +34,7 @@ object Tts {
 
     private val lock = Any()
 
+    @Synchronized
     fun synth(
         ctx: Context,
         text: String,

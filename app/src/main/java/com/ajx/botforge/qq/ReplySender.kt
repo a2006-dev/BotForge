@@ -1,5 +1,7 @@
 package com.ajx.botforge.qq
 
+import android.content.Context
+import com.ajx.botforge.ai.Tts
 import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
@@ -23,6 +25,55 @@ object ReplySender {
         if (msgId.isNullOrEmpty()) return 1
         if (seqs.size > 256) seqs.clear()
         return seqs.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger(1) }.getAndIncrement()
+    }
+
+    /**
+     * 聊天回复的语音补充：文本照常发，随后再追一条语音。
+     * 合成比实时慢约 1.5 倍，再加上上传要十几秒，所以扔到独立线程，
+     * 不占消息线程池、也不拖慢文本。失败不重试，只在日志里留一行。
+     */
+    private val voiceWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "voice-sender").also { it.isDaemon = true }
+    }
+
+    fun sendVoiceIfEnabled(ctx: Context, bot: Config.Bot, ev: BotClient.Event, text: String) {
+        if (!Config.voiceReplyEnabled) return
+        val clean = text.replace(Regex("[\r\n]+"), " ")
+            .replace(Regex("[*`#>~|\\[\\]]"), "")
+            .trim()
+        if (clean.isEmpty()) return
+        if (clean.length > Config.voiceReplyMaxChars) {
+            Logger.i("Voice", "跳过语音：文本 ${clean.length} 字超过上限 ${Config.voiceReplyMaxChars}")
+            return
+        }
+        voiceWorker.execute {
+            val begin = System.currentTimeMillis()
+            var err = ""
+            val bytes = Tts.synth(ctx, clean) { err = it } ?: run {
+                Logger.w("Voice", "语音合成失败：$err")
+                return@execute
+            }
+            val synthMs = System.currentTimeMillis() - begin
+            val target = when (ev.scene) {
+                "group" -> ev.groupOpenId
+                "c2c" -> ev.userOpenId
+                else -> return@execute
+            }
+            if (target.isEmpty()) return@execute
+            val name = "reply-${bot.name}.wav"
+            val ok = runCatching {
+                QqApi.sendVoice(bot, ev.scene, target, name, bytes, ev.messageId.ifEmpty { null }, allocSeq(ev.messageId))
+            }.getOrElse { e ->
+                Logger.w("Voice", "语音发送异常：${e.javaClass.simpleName}: ${e.message}")
+                false
+            }
+            val totalMs = System.currentTimeMillis() - begin
+            Logger.i(
+                "Voice",
+                if (ok) "语音已发 ${clean.length} 字 / ${bytes.size} 字节，合成 ${synthMs}ms，合计 ${totalMs}ms"
+                else "语音发送失败，合成 ${synthMs}ms"
+            )
+        }
     }
 
     fun reply(bot: Config.Bot, ev: BotClient.Event, text: String, seqStart: Int = 0): Int =
