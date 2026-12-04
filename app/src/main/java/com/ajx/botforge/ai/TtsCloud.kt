@@ -16,6 +16,24 @@ import org.json.JSONObject
 object TtsCloud {
 
     private const val BASE = "https://api.breeze.blue"
+
+    /**
+     * 签到与余额是网页端会话接口，且会话 Cookie 写在 breezeblue.ai 域下。
+     * 必须请求同域才会带上 Cookie，发到 api.breeze.blue 拿不到会话。
+     */
+    private const val SESSION_BASE = "https://breezeblue.ai"
+
+    private const val WEB_UA =
+        "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/122.0.0.0 Mobile Safari/537.36"
+
+    private fun applySessionHeaders(conn: HttpURLConnection, cookie: String) {
+        conn.setRequestProperty("Cookie", cookie)
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("User-Agent", WEB_UA)
+        conn.setRequestProperty("Origin", SESSION_BASE)
+        conn.setRequestProperty("Referer", SESSION_BASE + "/app/home")
+    }
     private const val CONNECT_MS = 15000
     private const val READ_MS = 90000
 
@@ -116,7 +134,7 @@ object TtsCloud {
             return null
         }
         return postJson(
-            BASE + "/api/credits/daily-claim",
+            SESSION_BASE + "/api/credits/daily-claim",
             mapOf("Cookie" to cookie),
             outError
         ) { body ->
@@ -138,21 +156,22 @@ object TtsCloud {
         }
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(BASE + "/api/credits/summary").openConnection() as HttpURLConnection).apply {
+            conn = (URL(SESSION_BASE + "/api/credits/summary").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_MS
                 readTimeout = 20000
-                setRequestProperty("Cookie", cookie)
-                setRequestProperty("Accept", "application/json")
             }
+            applySessionHeaders(conn, cookie)
             val code = conn.responseCode
             val body = readText(if (code == 200) conn.inputStream else conn.errorStream)
+            Logger.i("Voice", "余额查询 ${account.name} -> $code")
             if (code != 200) {
                 outError("查询失败 $code：" + body.take(140))
                 return null
             }
             val o = runCatching { JSONObject(body) }.getOrNull()
             val bal = pickNumber(o, "balance")
+            if (bal == "?") return body.take(160)
             val claimed = o?.optBoolean("claimed_today", false) ?: false
             "余额 " + bal + "，今日" + if (claimed) "已领" else "未领"
         } catch (e: Throwable) {
@@ -242,9 +261,15 @@ object TtsCloud {
                 setRequestProperty("Accept", "application/json")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
+            if (conn.getRequestProperty("Cookie") != null) {
+                conn.setRequestProperty("User-Agent", WEB_UA)
+                conn.setRequestProperty("Origin", SESSION_BASE)
+                conn.setRequestProperty("Referer", SESSION_BASE + "/app/home")
+            }
             conn.outputStream.use { it.write("{}".toByteArray()) }
             val code = conn.responseCode
             val body = readText(if (code == 200) conn.inputStream else conn.errorStream)
+            Logger.i("Voice", "会话请求 $url -> $code")
             if (code != 200) {
                 outError("请求失败 $code：" + body.take(140))
                 return null

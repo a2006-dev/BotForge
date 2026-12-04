@@ -1826,6 +1826,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val SET_TTS_LOGIN_SAVED = "已保存该账号的 Cookie"
     const val SET_TTS_LOGIN_RELOAD = "重载页面"
     const val SET_TTS_LOGIN_GRAB = "保存 Cookie"
+    const val SET_TTS_WORKING = "查询中…"
     const val SET_TTS_CLAIM = "领取今日积分"
     const val SET_TTS_CLAIMING = "领取中…"
     const val SET_TTS_SUMMARY = "查余额"

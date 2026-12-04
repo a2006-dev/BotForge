@@ -111,6 +111,7 @@ fun SettingsScreen(
     var ttsChecking by remember { mutableStateOf(false) }
     var ttsCookie by remember { mutableStateOf("") }
     var ttsClaimMsg by remember { mutableStateOf("") }
+    var msgFor by remember { mutableStateOf("") }
     var ttsClaiming by remember { mutableStateOf(false) }
     var creditAuto by remember { mutableStateOf(true) }
     var usageHead by remember { mutableStateOf("") }
@@ -630,15 +631,6 @@ fun SettingsScreen(
                                 }
                                 Spacer(Modifier.height(Spacing.xs))
                                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                    if (!isActive) {
-                                        SmallButton(
-                                            text = Txt.SET_TTS_ACCOUNT_SET_ACTIVE,
-                                            onClick = {
-                                                Config.ttsActiveAccountId = a.id
-                                                activeAcct = a.id
-                                            }
-                                        )
-                                    }
                                     SmallButton(
                                         text = Txt.SET_TTS_ACCOUNT_LOGIN,
                                         onClick = { onOpenTtsLogin(a.id) }
@@ -648,7 +640,9 @@ fun SettingsScreen(
                                         enabled = !ttsClaiming,
                                         onClick = {
                                             ttsClaiming = true
-                                            ttsClaimMsg = ""
+                                            msgFor = a.id
+                                            usageRows = emptyList()
+                                            ttsClaimMsg = Txt.SET_TTS_WORKING
                                             Thread {
                                                 var em = ""
                                                 val r = TtsCloud.claimDaily(a) { em = it }
@@ -657,22 +651,26 @@ fun SettingsScreen(
                                                 }
                                                 mainHandler.post {
                                                     ttsClaiming = false
-                                                    ttsClaimMsg = a.name + "：" + (r ?: em)
-                                                    accounts = Config.ttsAccounts()
+                                                    ttsClaimMsg = r ?: em
                                                 }
                                             }.start()
                                         }
                                     )
+                                }
+                                Spacer(Modifier.height(Spacing.xs))
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                                     SmallButton(
                                         text = Txt.SET_TTS_SUMMARY,
                                         enabled = !ttsClaiming,
                                         onClick = {
-                                            ttsClaimMsg = ""
+                                            msgFor = a.id
+                                            usageRows = emptyList()
+                                            ttsClaimMsg = Txt.SET_TTS_WORKING
                                             Thread {
                                                 var em = ""
                                                 val r = TtsCloud.creditSummary(a) { em = it }
                                                 mainHandler.post {
-                                                    ttsClaimMsg = a.name + "：" + (r ?: em)
+                                                    ttsClaimMsg = r ?: em
                                                 }
                                             }.start()
                                         }
@@ -681,28 +679,53 @@ fun SettingsScreen(
                                         text = Txt.SET_TTS_USAGE,
                                         enabled = !ttsClaiming,
                                         onClick = {
-                                            ttsClaimMsg = ""
+                                            msgFor = a.id
+                                            usageRows = emptyList()
+                                            ttsClaimMsg = Txt.SET_TTS_WORKING
                                             Thread {
                                                 var em = ""
                                                 val r = TtsCloud.usageList(a) { em = it }
                                                 mainHandler.post {
                                                     if (r != null) {
-                                                        usageHead = r.first
+                                                        ttsClaimMsg = r.first
                                                         usageRows = r.second.map { u ->
                                                             u.whenText + "  " + u.chars + " 字  " +
-                                                                u.cost + " 积分  " + u.keyName
+                                                                u.cost + " 积分"
                                                         }
                                                     } else {
-                                                        usageHead = a.name + "：" + em
-                                                        usageRows = emptyList()
+                                                        ttsClaimMsg = em
                                                     }
                                                 }
                                             }.start()
                                         }
                                     )
                                 }
+                                if (msgFor == a.id && ttsClaimMsg.isNotEmpty()) {
+                                    Spacer(Modifier.height(Spacing.xs))
+                                    Text(
+                                        text = ttsClaimMsg,
+                                        color = botColors.textMid,
+                                        fontSize = FontSize.caption
+                                    )
+                                    for (row in usageRows) {
+                                        Text(
+                                            text = row,
+                                            color = botColors.textLow,
+                                            fontSize = FontSize.caption
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.height(Spacing.xs))
                                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    if (!isActive) {
+                                        SmallButton(
+                                            text = Txt.SET_TTS_ACCOUNT_SET_ACTIVE,
+                                            onClick = {
+                                                Config.ttsActiveAccountId = a.id
+                                                activeAcct = a.id
+                                            }
+                                        )
+                                    }
                                     SmallButton(
                                         text = Txt.SET_TTS_ACCOUNT_DELETE,
                                         onClick = {
@@ -820,13 +843,6 @@ fun SettingsScreen(
                                     }
                                 )
                             }
-                        }
-                        if (ttsClaimMsg.isNotEmpty()) {
-                            Text(
-                                text = ttsClaimMsg,
-                                color = botColors.textMid,
-                                fontSize = FontSize.caption
-                            )
                         }
                         Spacer(Modifier.height(Spacing.sm))
                         ToggleRow(
