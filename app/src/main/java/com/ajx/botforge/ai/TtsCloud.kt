@@ -107,6 +107,91 @@ object TtsCloud {
         }
     }
 
+    fun claimDaily(cookie: String, outError: (String) -> Unit): String? {
+        if (cookie.trim().isEmpty()) {
+            outError("未填写 Cookie")
+            return null
+        }
+        return postJson(
+            BASE + "/api/credits/daily-claim",
+            mapOf("Cookie" to cookie.trim()),
+            outError
+        ) { body ->
+            val o = runCatching { JSONObject(body) }.getOrNull()
+            when {
+                o == null -> "返回无法解析"
+                o.optBoolean("claimed") -> "已领取 " + o.optString("credits_issued", "?") + " 积分"
+                o.optBoolean("already_claimed") -> "今日已领过"
+                else -> body.take(160)
+            }
+        }
+    }
+
+    fun creditSummary(cookie: String, outError: (String) -> Unit): String? {
+        if (cookie.trim().isEmpty()) {
+            outError("未填写 Cookie")
+            return null
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(BASE + "/api/credits/summary").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_MS
+                readTimeout = 20000
+                setRequestProperty("Cookie", cookie.trim())
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = conn.responseCode
+            val body = readText(if (code == 200) conn.inputStream else conn.errorStream)
+            if (code != 200) {
+                outError("查询失败 $code：" + body.take(140))
+                return null
+            }
+            val o = runCatching { JSONObject(body) }.getOrNull()
+            val bal = o?.optString("balance").orEmpty()
+            val claimed = o?.optString("claimed_today").orEmpty()
+            "余额 " + bal.ifEmpty { "?" } + "，今日" + if (claimed == "true") "已领" else "未领"
+        } catch (e: Throwable) {
+            outError("查询异常：" + e.javaClass.simpleName + ": " + e.message)
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    private fun postJson(
+        url: String,
+        headers: Map<String, String>,
+        outError: (String) -> Unit,
+        pick: (String) -> String
+    ): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = CONNECT_MS
+                readTimeout = 30000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+                headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            }
+            conn.outputStream.use { it.write("{}".toByteArray()) }
+            val code = conn.responseCode
+            val body = readText(if (code == 200) conn.inputStream else conn.errorStream)
+            if (code != 200) {
+                outError("请求失败 $code：" + body.take(140))
+                return null
+            }
+            pick(body)
+        } catch (e: Throwable) {
+            outError("请求异常：" + e.javaClass.simpleName + ": " + e.message)
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
     private fun readText(s: InputStream?): String {
         if (s == null) return ""
         return try {

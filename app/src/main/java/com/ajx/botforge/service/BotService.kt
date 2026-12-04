@@ -39,6 +39,7 @@ class BotService : Service() {
         startGuard()
         BotManager.start(applicationContext)
         ProactiveScheduler.start(applicationContext)
+        com.ajx.botforge.ai.CreditClaimer.start(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

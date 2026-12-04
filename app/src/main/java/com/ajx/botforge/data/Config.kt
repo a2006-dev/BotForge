@@ -623,6 +623,14 @@ object Config {
         get() = sp.getString("tts_model_id", "breeze-tts-2") ?: "breeze-tts-2"
         set(v) = sp.edit().putString("tts_model_id", v.trim()).apply()
 
+    var creditAutoClaim: Boolean
+        get() = sp.getBoolean("credit_auto_claim", true)
+        set(v) = sp.edit().putBoolean("credit_auto_claim", v).apply()
+
+    var creditLastClaimDay: String
+        get() = sp.getString("credit_last_day", "") ?: ""
+        set(v) = sp.edit().putString("credit_last_day", v).apply()
+
     var ttsInstructions: String
         get() = sp.getString("tts_instructions", "") ?: ""
         set(v) = sp.edit().putString("tts_instructions", v).apply()

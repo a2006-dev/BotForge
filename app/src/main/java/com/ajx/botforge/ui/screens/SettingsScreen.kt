@@ -106,6 +106,11 @@ fun SettingsScreen(
     var ttsKeySaved by remember { mutableStateOf(false) }
     var ttsKeyMsg by remember { mutableStateOf("") }
     var ttsChecking by remember { mutableStateOf(false) }
+    var ttsCookie by remember { mutableStateOf("") }
+    var ttsCookieSaved by remember { mutableStateOf(false) }
+    var ttsClaimMsg by remember { mutableStateOf("") }
+    var ttsClaiming by remember { mutableStateOf(false) }
+    var creditAuto by remember { mutableStateOf(true) }
     var proactiveEnabled by remember { mutableStateOf(false) }
     var proactiveWindow by remember { mutableStateOf("09:00-23:00") }
     var proactiveGap by remember { mutableIntStateOf(90) }
@@ -150,6 +155,8 @@ fun SettingsScreen(
         ttsVoice = Config.ttsVoiceId
         ttsIns = Config.ttsInstructions
         ttsKeySaved = SecretStore.get(SecretStore.TTS_KEY).isNotEmpty()
+        ttsCookieSaved = SecretStore.get(SecretStore.TTS_COOKIE).isNotEmpty()
+        creditAuto = Config.creditAutoClaim
         proactiveEnabled = Config.proactiveEnabled
         proactiveWindow = Config.proactiveWindow
         proactiveGap = Config.proactiveMinGapMin
@@ -603,6 +610,83 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.SET_TTS_COOKIE,
+                            value = ttsCookie,
+                            onValueChange = { ttsCookie = it },
+                            placeholder = if (ttsCookieSaved) Txt.SET_TTS_KEY_SAVED else "breeze_blue_session=...",
+                            helper = Txt.SET_TTS_COOKIE_DESC,
+                            singleLine = false
+                        )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            SmallButton(
+                                text = if (ttsClaiming) Txt.SET_TTS_CLAIMING else Txt.SET_TTS_CLAIM,
+                                onClick = {
+                                    if (!ttsClaiming) {
+                                        val use = ttsCookie.trim().ifEmpty {
+                                            SecretStore.get(SecretStore.TTS_COOKIE)
+                                        }
+                                        ttsClaiming = true
+                                        ttsClaimMsg = ""
+                                        Thread {
+                                            var em = ""
+                                            val r = TtsCloud.claimDaily(use) { em = it }
+                                            if (r != null) SecretStore.put(SecretStore.TTS_COOKIE, use)
+                                            mainHandler.post {
+                                                ttsClaiming = false
+                                                if (r != null) {
+                                                    ttsCookieSaved = true
+                                                    ttsCookie = ""
+                                                    ttsClaimMsg = r
+                                                } else {
+                                                    ttsClaimMsg = em
+                                                }
+                                            }
+                                        }.start()
+                                    }
+                                }
+                            )
+                            SmallButton(
+                                text = Txt.SET_TTS_SUMMARY,
+                                onClick = {
+                                    if (!ttsClaiming) {
+                                        val use = ttsCookie.trim().ifEmpty {
+                                            SecretStore.get(SecretStore.TTS_COOKIE)
+                                        }
+                                        ttsClaimMsg = ""
+                                        Thread {
+                                            var em = ""
+                                            val r = TtsCloud.creditSummary(use) { em = it }
+                                            mainHandler.post {
+                                                ttsClaimMsg = r ?: em
+                                            }
+                                        }.start()
+                                    }
+                                }
+                            )
+                            if (ttsClaimMsg.isNotEmpty()) {
+                                Text(
+                                    text = ttsClaimMsg,
+                                    color = botColors.textLow,
+                                    fontSize = FontSize.caption
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.sm))
+                        ToggleRow(
+                            title = Txt.SET_TTS_AUTO,
+                            subtitle = Txt.SET_TTS_AUTO_DESC,
+                            checked = creditAuto,
+                            onCheckedChange = { v ->
+                                creditAuto = v
+                                Config.creditAutoClaim = v
+                            }
+                        )
                         Spacer(Modifier.height(Spacing.md))
                         FormField(
                             label = Txt.SET_TTS_VOICE,
