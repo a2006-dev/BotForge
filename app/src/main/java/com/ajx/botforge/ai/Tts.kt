@@ -56,7 +56,7 @@ object Tts {
                 return null
             }
             val sr = audio.sampleRate.takeIf { it > 0 } ?: 24000
-            wavBytes(audio.samples, sr)
+            wavBytes(tailPadded(audio.samples, sr), sr)
         }.getOrElse {
             outError("合成抛异常：${it.javaClass.simpleName}: ${it.message}")
             null
@@ -162,6 +162,20 @@ object Tts {
             out[i] = (acc.toFloat() / channels / 32768f).coerceIn(-1f, 1f)
         }
         return out to rate
+    }
+
+    private fun tailPadded(samples: FloatArray, sampleRate: Int): FloatArray {
+        val fade = (sampleRate * 0.03f).toInt().coerceAtLeast(1)
+        val pad = (sampleRate * 0.12f).toInt().coerceAtLeast(1)
+        val n = samples.size
+        val fadeLen = minOf(fade, n)
+        val out = FloatArray(n + pad)
+        System.arraycopy(samples, 0, out, 0, n)
+        for (i in 0 until fadeLen) {
+            val g = i.toFloat() / fadeLen
+            out[n - fadeLen + i] = samples[n - fadeLen + i] * g
+        }
+        return out
     }
 
     private fun wavBytes(samples: FloatArray, sampleRate: Int): ByteArray {
