@@ -20,7 +20,7 @@ object Tts {
     private const val REF_TXT = "ref.txt"
 
     private const val NUM_THREADS = 8
-    private const val NUM_STEPS = 5
+    private const val NUM_STEPS = 12
     private const val GUIDANCE_SCALE = 2.5f
 
     @Volatile
