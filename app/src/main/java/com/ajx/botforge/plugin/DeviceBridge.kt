@@ -125,7 +125,6 @@ object DeviceBridge {
         val cached = newestCached(lm)
         val best = cached ?: requestFresh(lm)
         if (best == null) {
-            // 后台应用在 Android 10+ 只能拿到「仅前台」的定位，这是系统限制，不是没授权
             o.put("ok", false)
             o.put(
                 "error",
@@ -161,7 +160,6 @@ object DeviceBridge {
         return best
     }
 
-    /** 缓存为空时现取一次，最多等 8 秒；拿不到就返回 null，别让插件干等。 */
     @SuppressLint("MissingPermission")
     private fun requestFresh(lm: LocationManager): Location? {
         val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)

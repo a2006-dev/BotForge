@@ -274,11 +274,8 @@ object Config {
         val note: String,
         val enabled: Boolean,
         val requireAt: Boolean,
-        /** 本群是否允许调工具。关掉后这个群里只聊天，不动手机。 */
         val toolsEnabled: Boolean = true,
-        /** 允许的工具名，逗号分隔；留空表示不限。 */
         val toolAllow: String = "",
-        /** 允许的插件 id 或指令名，逗号分隔；留空表示不限。 */
         val pluginAllow: String = ""
     ) {
 
@@ -606,12 +603,10 @@ object Config {
         get() = sp.getBoolean("natural_tone", true)
         set(v) = sp.edit().putBoolean("natural_tone", v).apply()
 
-    /** 聊天回复是否额外发一条语音（文本仍照常发）。默认关：合成 + 上传有数秒延迟。 */
     var voiceReplyEnabled: Boolean
         get() = sp.getBoolean("voice_reply_enabled", false)
         set(v) = sp.edit().putBoolean("voice_reply_enabled", v).apply()
 
-    /** 单条语音最长字数，超过就不发，避免合成拖太久。 */
     var voiceReplyMaxChars: Int
         get() = sp.getInt("voice_reply_max_chars", 40).coerceIn(10, 120)
         set(v) = sp.edit().putInt("voice_reply_max_chars", v.coerceIn(10, 120)).apply()
@@ -644,7 +639,6 @@ object Config {
         get() = sp.getString("proactive_targets", "") ?: ""
         set(v) = sp.edit().putString("proactive_targets", v).apply()
 
-    /** 主动消息的额外要求，用户可改；留空表示只用内置默认要求。 */
     var proactivePrompt: String
         get() = sp.getString("proactive_prompt", "") ?: ""
         set(v) = sp.edit().putString("proactive_prompt", v).apply()

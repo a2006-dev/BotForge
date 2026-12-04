@@ -37,24 +37,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 配置页已全部迁移到 Compose（ui/screens），旧的 8 个 AppCompat Activity 已删除 -->
 
-
-        <!-- 主服务：前台常驻，保活核心 -->
         <service
             android:name=".service.BotService"
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
-        <!-- 守护服务：与主服务互相拉起 -->
         <service
             android:name=".service.GuardService"
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:process=":guard" />
 
-        <!-- 开机自启 -->
         <receiver
             android:name=".service.BootReceiver"
             android:exported="true">
@@ -65,7 +60,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- 定时拉起 -->
         <receiver
             android:name=".service.RestartReceiver"
             android:exported="false" />
@@ -80,7 +74,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Shizuku 权限声明：必须，否则 API 会抛异常 -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

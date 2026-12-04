@@ -317,7 +317,6 @@ object MessageHandler {
             Logger.i("Msg", "本轮调用工具: ${usedTools.joinToString()}")
         }
 
-        // 心情标记是本轮内心状态的副产物，先摘出来，别让它混进要发出去的字里
         var moodThisTurn = ""
         val rawAnswer = answer
         if (Config.moodEnabled && rawAnswer != null) {
@@ -326,7 +325,6 @@ object MessageHandler {
                 if (parsed.mood.isEmpty()) Logger.w("Mood", Txt.MOOD_LOG_CLEAR)
                 answer = parsed.text
             }
-            // 优先级：模型主动报的标记 > 另外问模型一次 > 关键词兜底
             var inferred = parsed.mood
             var moodSource = Txt.MOOD_LOG_SAVE_FMT
             if (inferred.isEmpty()) {
@@ -344,7 +342,6 @@ object MessageHandler {
             }
         }
 
-        // 有些上游会把工具调用报文当正文吐出来，先剥掉，别把乱码发出去
         val beforeStrip = answer
         if (beforeStrip != null && ProtocolLeak.hit(beforeStrip)) {
             val stripped = ProtocolLeak.strip(beforeStrip)
@@ -352,7 +349,6 @@ object MessageHandler {
             answer = stripped.ifEmpty { Txt.PROTOCOL_LEAK_FALLBACK }
         }
 
-        // 发送前过一遍去味：只改机械可改的局部，改坏了保留原话
         if (Config.naturalTone) {
             val draft = answer
             if (draft != null) {
@@ -386,7 +382,6 @@ object MessageHandler {
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
 
         if (Config.moodEnabled && Config.moodSendImage && moodThisTurn.isNotEmpty()) {
-            // 一次掷骰：中与不中都要在日志里留一行，否则看不出是没跑还是没中
             if (!Mood.shouldSend(moodThisTurn)) {
                 Logger.i("Mood", String.format(Txt.MOOD_LOG_SKIP_FMT, moodThisTurn))
             } else {

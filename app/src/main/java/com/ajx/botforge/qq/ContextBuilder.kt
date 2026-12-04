@@ -43,7 +43,6 @@ object ContextBuilder {
         if (ev.scene == "group") {
             if (!Config.agentEnabled) return false
 
-            // 群里调工具要同时满足三件事：本群允许调、全局群插件开关开着、本群在插件白名单里
             val cfg = groupCfg(bot, ev.groupOpenId)
             if (cfg != null && !cfg.toolsEnabled) return false
             if (PluginGuard.check(ev.scene, ev.userOpenId, ev.groupOpenId) != null) return false
@@ -59,7 +58,6 @@ object ContextBuilder {
         return bot.groups.firstOrNull { it.groupOpenId == groupOpenId }
     }
 
-    /** 按群配置过滤工具；没配就直接放行。 */
     fun toolsFor(bot: Config.Bot, ev: BotClient.Event, all: List<Tool>): List<Tool> {
         if (ev.scene != "group") return all
         val cfg = groupCfg(bot, ev.groupOpenId) ?: return all
@@ -67,13 +65,11 @@ object ContextBuilder {
         return all.filter { cfg.toolAllowed(it.name) }
     }
 
-    /** 这个群里能不能用某条插件指令。 */
     fun pluginAllowed(bot: Config.Bot, ev: BotClient.Event, command: String, packageId: String): Boolean {
         val cfg = groupCfg(bot, ev.groupOpenId) ?: return true
         return cfg.pluginAllowed(command) || cfg.pluginAllowed(packageId)
     }
 
-    /** 群内工具没开时，回给用户一句能照着改的话。 */
     fun toolBlockedReason(bot: Config.Bot, ev: BotClient.Event): String? {
         if (ev.scene != "group") return null
         if (!Config.agentEnabled) return Txt.PROMPT_TOOL_OFF_AGENT
@@ -128,7 +124,6 @@ object ContextBuilder {
             )
         }
         blocks.add(Txt.PROMPT_OUTPUT_RULE)
-        // 心情放最后：前面那些“直接输出要发的话、不要旁白”的规则会盖掉它
         if (Config.moodEnabled) blocks.add(Mood.block(mood))
         return blocks.joinToString("\n\n")
     }

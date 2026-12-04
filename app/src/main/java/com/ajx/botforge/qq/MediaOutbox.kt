@@ -67,7 +67,6 @@ object MediaOutbox {
         boundMessage.set(sourceMessageId)
     }
 
-    // 绑定是线程级的，用完必须解开，否则同线程下一轮的消息会沿用这里的接收方
     fun unbindSession() {
         bound.remove()
         boundBot.remove()

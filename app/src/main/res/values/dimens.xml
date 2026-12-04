@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BotForge 尺寸令牌 · v2：只保留实际用到的刻度，避免定义一堆没人用的 -->
 <resources>
 
-    <!-- 间距：4 的倍数 -->
     <dimen name="s1">4dp</dimen>
     <dimen name="s2">8dp</dimen>
     <dimen name="s3">12dp</dimen>
@@ -11,13 +9,11 @@
     <dimen name="s6">24dp</dimen>
     <dimen name="s8">32dp</dimen>
 
-    <!-- 圆角 -->
     <dimen name="r_sm">8dp</dimen>
     <dimen name="r_md">14dp</dimen>
     <dimen name="r_lg">20dp</dimen>
     <dimen name="r_full">999dp</dimen>
 
-    <!-- 字号 -->
     <dimen name="f_cap">11sp</dimen>
     <dimen name="f_sm">12sp</dimen>
     <dimen name="f_md">14sp</dimen>
@@ -25,7 +21,6 @@
     <dimen name="f_xl">20sp</dimen>
     <dimen name="f_hero">30sp</dimen>
 
-    <!-- 组件 -->
     <dimen name="h_btn">50dp</dimen>
     <dimen name="h_btn_sm">38dp</dimen>
     <dimen name="h_row">56dp</dimen>

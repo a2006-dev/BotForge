@@ -145,10 +145,6 @@ object AgentLoop {
 整段回话改好再输出，只输出改好的那条消息本身。
 """
 
-    /**
-     * 模型没交代失败时，带上完整上下文让它自己重说一遍，保住人设口气。
-     * 重说失败就退回原文，不硬贴旁白。
-     */
     private fun retellFailure(
         model: Config.Model,
         msgs: JSONArray,
@@ -430,11 +426,6 @@ object AgentLoop {
         return null
     }
 
-    /**
-     * 回传给上游之前，把每个 tool_call 的 arguments 修成合法 JSON。
-     * 上游会校验整条请求，参数里有一个坏 JSON 就整轮 400，正常的调用也跟着作废。
-     * 这里只保证「是合法 JSON」，内容不猜；能不能执行仍由本地校验判。
-     */
     private fun sanitizeCalls(msg: JSONObject): JSONObject {
         val calls = msg.optJSONArray("tool_calls") ?: return msg
         for (i in 0 until calls.length()) {

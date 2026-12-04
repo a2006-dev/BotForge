@@ -589,7 +589,6 @@ object TerminalEnvironment {
         bind("/sys")
         bind(tmp.absolutePath, "/dev/shm")
 
-        // 应用私有 files 目录挂进容器：插件、桥接脚本都在这里，模型要能直接看到
         val filesGuest = "/data/data/$pkg/files"
         File(rootfs, filesGuest.removePrefix("/")).mkdirs()
         bind(context.filesDir.absolutePath, filesGuest)

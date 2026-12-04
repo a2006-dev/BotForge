@@ -1,16 +1,9 @@
 package com.ajx.botforge.ai
 
-/**
- * 发送前的文字清洗：按规则去掉书面腔，只做机械可改的局部处理。
- * 规则与 botforge-detone 插件的 rules.json 同源，但只保留能安全自动改的几类：
- * 对举句（不是 A 而是 B）、总结升华收尾、句首连接词、套话起手。
- * 改不动、或清洗后比原文短一半以上时，一律保留原话。
- */
 object NaturalTone {
 
     private val SENT_END = charArrayOf('。', '！', '？', '；', '!', '?', ';')
 
-    /** 「不是 A，而是 B」→「B，不是 A」 */
     private val CONTRAST = Regex(
         "([^，,。；;！!？?\\s]{0,14})?(不是|并非)([^，,。；;！!？?]{1,25})[，,]?\\s*(?:而是|是)([^。；;！!？?]{1,40})"
     )
@@ -44,24 +37,20 @@ object NaturalTone {
         }
         val result = out.toString().trim()
         if (result.isEmpty()) return src
-        // 长文本被删掉三分之二以上，说明规则误判，宁可保留原话；短句允许删掉整截套话
         if (src.length >= 30 && result.length * 3 < src.length) return src
         return result
     }
 
-    /** 返回 null 表示整句是空话，直接删掉 */
     private fun fixSentence(raw: String): String? {
         var s = raw.trim()
         if (s.isEmpty()) return null
 
-        // 1. 对举句
         repeat(3) {
             val next = CONTRAST.replace(s) { m -> contrastRepl(m) }
             if (next == s) return@repeat
             s = next
         }
 
-        // 2. 总结升华：带大词又没具体数字的整句删掉，否则只去掉句首提示
         val summary = SUMMARY_WORDS.firstOrNull { s.contains(it) }
         if (summary != null) {
             val big = BIG_WORDS.any { s.contains(it) }
@@ -70,7 +59,6 @@ object NaturalTone {
             if (s.isEmpty()) return null
         }
 
-        // 3. 句首连接词（只处理带逗号的，避免误伤「同时在做两件事」）
         for (w in CONNECTIVES) {
             val re = Regex("^\\s*" + Regex.escape(w) + "[，,]\\s*")
             if (re.containsMatchIn(s)) {
@@ -79,7 +67,6 @@ object NaturalTone {
             }
         }
 
-        // 4. 套话起手
         s = FILLER.replace(s, "").trimStart('，', ',', '；', ';', '：', ':', ' ')
 
         if (s.isEmpty()) return null

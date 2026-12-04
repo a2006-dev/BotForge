@@ -203,7 +203,6 @@ object PluginRunner {
             return Result(false, CONTAINER_DOWN_HINT + reason)
         }
 
-        // 容器里没带 python3。与其让用户自己去装，不如这里补装一次再重跑。
         val missingPy = looksLikeMissingPython(reason + "\n" + rawOut)
         if (missingPy != null) {
             val fixed = installPython(ctx, timeoutSec)
@@ -227,10 +226,6 @@ object PluginRunner {
         return Result(false, "退出码 ${r.exitCode}\n$detail")
     }
 
-    /**
-     * 容器镜像里没带 python3，脚本一执行就是 127。
-     * 原来只回「退出码 127」，看起来像权限或插件坏了，实际是缺解释器。
-     */
     private fun looksLikeMissingPython(output: String): String? {
         val hit = output.contains("python3: not found") ||
             output.contains("python: not found") ||
@@ -244,7 +239,6 @@ object PluginRunner {
             "或者改用内置的 device_time / device_location / device_info，它们不依赖脚本。"
     }
 
-    /** 容器里补装 python3。装完能用返回 true。 */
     private fun installPython(context: Context, timeoutSec: Int): Boolean {
         val probe = { script: String ->
             runCatching {

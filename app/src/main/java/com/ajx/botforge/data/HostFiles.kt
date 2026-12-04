@@ -5,11 +5,6 @@ import android.provider.MediaStore
 import com.ajx.botforge.App
 import java.io.File
 
-/**
- * 宿主共享存储里的文件。Android 11 起应用不能拿 File 直接读 /sdcard 下别人写的东西
- * （清单里没有 MANAGE_EXTERNAL_STORAGE），只能走 MediaStore 拿 content uri。
- * 这里先试直连，失败再查媒体库，两条路都不通才算没有这个文件。
- */
 object HostFiles {
 
     data class Entry(val name: String, val size: Long, private val loader: () -> ByteArray?) {

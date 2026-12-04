@@ -7,10 +7,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * 参数修补：模型写的参数经常只是「差不多是 JSON」。
- * 这里锁住能修好的几类写法和不该被误修的情况。
- */
 class ArgsRepairTest {
 
     @Test

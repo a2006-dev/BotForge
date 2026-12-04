@@ -10,11 +10,6 @@ import com.ajx.botforge.data.Logger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 用系统 WebView 真正渲染搜索结果页，再在页面内提取 li.b_algo，
- * 避开裸 HTTP 被识别为爬虫、拿不到真实 DOM 的问题。
- * 只在主线程创建 WebView，调用方可在任意线程等待结果。
- */
 object WebSearchView {
 
     private const val UA =
@@ -62,7 +57,6 @@ object WebSearchView {
                 settings.loadsImagesAutomatically = false
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(v: WebView?, u: String?) {
-                        // 页面可能还在补内容，稍等一拍再取
                         main.postDelayed({
                             try {
                                 v?.evaluateJavascript(EXTRACT_JS) { value ->
@@ -93,7 +87,6 @@ object WebSearchView {
                 latch.countDown()
                 return@post
             }
-            // 无论成功与否，超时都要收工并释放
             main.postDelayed({
                 if (latch.count > 0) {
                     Logger.w("SearchView", "取结果超时")
@@ -115,7 +108,6 @@ object WebSearchView {
         return parse(raw, limit)
     }
 
-    /** evaluateJavascript 回传的是被转义的 JSON 字符串字面量，需要先还原 */
     private fun parse(raw: String, limit: Int): List<WebSearch.Item> {
         val json = unquote(raw)
         if (!json.startsWith("[")) return emptyList()

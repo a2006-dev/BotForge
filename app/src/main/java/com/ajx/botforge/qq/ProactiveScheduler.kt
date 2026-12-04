@@ -33,7 +33,6 @@ object ProactiveScheduler {
         "不写旁白、不加引号、不说明自己在做什么；不提「主动」「定时」「系统」这类词；" +
         "可以延续之前聊过的话题，但不要重复已经说过的话。只输出这条消息本身。"
 
-    /** 主动开口前允许用到的工具：只给只读的设备能力，别在没人看着的时候动手机。 */
     private val PROACTIVE_TOOLS = setOf(
         "device_time",
         "device_location",

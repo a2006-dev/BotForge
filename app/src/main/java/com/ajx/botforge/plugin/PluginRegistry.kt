@@ -33,12 +33,6 @@ object PluginRegistry {
             .onFailure { Logger.w("Plugin", "目录迁移失败（不影响加载）: ${it.message}") }
     }
 
-    /**
-     * 插件目录必须同时满足两件事：应用能读写，proot 容器里也能看见。
-     * 公共存储 /sdcard 在 Android 11+ 要 MANAGE_EXTERNAL_STORAGE，本应用没有这个权限，
-     * 所以固定放私有目录：容器启动时已把 /data/user/0/<pkg> 绑到 /data/data/<pkg>，
-     * 模型在容器里能直接看到 /data/data/com.ajx.botforge/files/plugins。
-     */
     private fun resolvePluginDir(ctx: Context): File {
         val dir = File(ctx.filesDir, "plugins")
         dir.mkdirs()
@@ -47,13 +41,11 @@ object PluginRegistry {
         return dir
     }
 
-    /** 插件目录在容器里的路径，供提示词和运行器共用 */
     fun containerDir(): String {
         val pkg = ctxRef?.packageName ?: "com.ajx.botforge"
         return "/data/data/$pkg/files/plugins"
     }
 
-    /** 老版本把插件放在容器看不见的 Android/data 下，这里搬一次，免得用户重装 */
     private fun migrateFromExternal(ctx: Context, dest: File) {
         val old = ctx.getExternalFilesDir("plugins") ?: return
         if (!old.isDirectory) return
@@ -228,7 +220,6 @@ object PluginRegistry {
         return out
     }
 
-    /** 插件被关掉后，它的指令应当消失，而不是继续能触发 */
     fun enabled(id: String): Boolean = PackagePrefs.pluginEnabled(id)
 
     fun setEnabled(id: String, on: Boolean) {
@@ -246,7 +237,6 @@ object PluginRegistry {
 
     fun hostOf(cmd: PluginCommand): CommandHost? = cmdOwner[cmd.command]
 
-    /** 按指令名查它属于哪个包，群白名单要用包 id 判定。 */
     fun findHostOf(command: String): String {
         if (!loaded) reload()
         return cmdOwner[command.lowercase().removePrefix("/")]?.id.orEmpty()

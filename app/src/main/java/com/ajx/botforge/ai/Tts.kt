@@ -8,10 +8,6 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsZipVoiceModelConfig
 
-/**
- * 本地神经网络 TTS：ZipVoice 零样本音色克隆。
- * 音色由 assets/tts/ref.wav + ref.txt 决定，推理全程在设备上完成。
- */
 object Tts {
 
     private const val ASSET_DIR = "tts"
@@ -23,8 +19,6 @@ object Tts {
     private const val REF_WAV = "ref.wav"
     private const val REF_TXT = "ref.txt"
 
-    // 实测（骁龙 8 Elite, arm64）：3.5s 参考 + 5 步 + guidance 2.5 时 RTF ≈ 1.5
-    // guidance 默认值 1.0 等于不启用 CFG，输出会有弥散拖尾（听感像混响）；2.5 明显变干净
     private const val NUM_THREADS = 8
     private const val NUM_STEPS = 5
     private const val GUIDANCE_SCALE = 2.5f
@@ -97,7 +91,6 @@ object Tts {
         }
     }
 
-    /** 参考音频目录：优先用应用私有目录下的 tts/，可覆盖而不必重新打包；否则回退到 assets。 */
     private fun refDir(ctx: Context): File? {
         val d = File(ctx.filesDir, ASSET_DIR)
         return if (File(d, REF_WAV).isFile && File(d, REF_TXT).isFile) d else null
@@ -109,7 +102,6 @@ object Tts {
         else ctx.assets.open("$ASSET_DIR/$name").use { it.readBytes() }
     }
 
-    /** 参考音频（16-bit PCM WAV）与对应文本，音色由此决定。 */
     private fun loadReference(ctx: Context, outError: (String) -> Unit): Triple<FloatArray, Int, String>? {
         return try {
             val bytes = readRef(ctx, REF_WAV)
@@ -125,7 +117,6 @@ object Tts {
         }
     }
 
-    /** 只接受 16-bit PCM 单/双声道 WAV，返回 (单声道采样, 采样率)。 */
     private fun parseWav(b: ByteArray): Pair<FloatArray, Int>? {
         if (b.size < 44) return null
         if (String(b, 0, 4, Charsets.US_ASCII) != "RIFF") return null

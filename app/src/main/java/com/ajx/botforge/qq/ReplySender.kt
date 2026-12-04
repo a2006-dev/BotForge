@@ -11,14 +11,8 @@ object ReplySender {
 
     private const val GAP_MS = 450L
 
-    /**
-     * QQ 按 (msg_id, msg_seq) 去重，同一条用户消息下的所有发送共用一个键空间。
-     * 之前每个调用点各自从 1 开始数，第二条必然撞车（40054005 消息被去重）。
-     * 这里按 msg_id 统一发号，任何发送都先取下一个序号。
-     */
     private val seqs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
-    /** 公开取号：同一条用户消息下所有出站发送都要经过它。 */
     fun allocSeq(msgId: String?): Int = nextSeq(msgId)
 
     private fun nextSeq(msgId: String?): Int {
@@ -27,11 +21,6 @@ object ReplySender {
         return seqs.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger(1) }.getAndIncrement()
     }
 
-    /**
-     * 聊天回复的语音补充：文本照常发，随后再追一条语音。
-     * 合成比实时慢约 1.5 倍，再加上上传要十几秒，所以扔到独立线程，
-     * 不占消息线程池、也不拖慢文本。失败不重试，只在日志里留一行。
-     */
     private val voiceWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "voice-sender").also { it.isDaemon = true }
     }
@@ -83,10 +72,6 @@ object ReplySender {
             seqStart = seqStart
         )
 
-    /**
-     * 模型说的话走这条：太长就按句断开，像人打字那样分几条发，中间停一下。
-     * 系统文案（帮助、报错）仍走 reply，不该被切成好几段。
-     */
     fun replyNatural(bot: Config.Bot, ev: BotClient.Event, text: String): Int {
         val chunks = if (Config.naturalTone) {
             MessageSplitter.splitNatural(text).flatMap { MessageSplitter.split(it) }
@@ -103,7 +88,6 @@ object ReplySender {
         gapMs: Long,
         seqStart: Int = 0
     ): Int {
-        // seqStart=0 表示走统一分配，调用方不用关心序号
         var seq = if (seqStart > 0) seqStart else 0
         var sent = 0
         chunks.forEachIndexed { index, c ->

@@ -11,23 +11,19 @@
         minSdk 26 完全覆盖），同样具备完整的深色控件分支，不再需要 appcompat。
     -->
     <style name="Theme.BotForge" parent="android:Theme.Material.NoActionBar">
-        <!-- 品牌 -->
         <item name="android:colorPrimary">@color/brand</item>
         <item name="android:colorPrimaryDark">@color/ink_0</item>
         <item name="android:colorAccent">@color/brand</item>
-        <!-- 窗口与系统栏 -->
         <item name="android:colorBackground">@color/ink_1</item>
         <item name="android:windowBackground">@color/ink_1</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
-        <!-- 文字 -->
         <item name="android:textColorPrimary">@color/t_hi</item>
         <item name="android:textColorSecondary">@color/t_mid</item>
         <item name="android:textColorHint">@color/t_low</item>
         <item name="android:colorBackgroundFloating">@color/ink_2</item>
-        <!-- 分割线 -->
         <item name="android:listDivider">@color/line</item>
     </style>
 
@@ -39,7 +35,6 @@
         <item name="android:windowBackground">@color/ink_1</item>
     </style>
 
-    <!-- 兼容别名：其它页面可能引用了旧名字（注意不能与 colors.xml 重名） -->
     <color name="bg">@color/ink_1</color>
     <color name="card">@color/ink_2</color>
     <color name="accent">@color/brand</color>

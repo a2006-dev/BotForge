@@ -52,8 +52,6 @@ object Mood {
         for (w in WORDS) {
             if (t.contains(w)) return w
         }
-        // 只认词表里的词：模型有时回“恼”“有点困”这类不在表内的说法，
-        // 放行会让心情文件里存下一个永远选不到图的值。
         return null
     }
 
@@ -106,7 +104,6 @@ object Mood {
         return out
     }
 
-    /** 心情词直接当文件名关键词用，图名就是心情名（开心.png）。 */
     fun pickImage(mood: String): File? {
         if (mood.isEmpty()) return null
         for (d in libraryDirs()) {
@@ -140,9 +137,7 @@ object Mood {
         return picked
     }
 
-    // 按上下文推断本轮心情：先看对方说了什么，再看自己回了什么
     private val CUES = listOf(
-        // 被骂/被凶，优先看这个
         "生气" to listOf(
             "滚", "烦死", "闭嘴", "傻", "憨", "笨", "废物", "恶心", "讨厌",
             "妈的", "你他妈", "去死", "有病", "神经", "找死"
@@ -171,7 +166,6 @@ object Mood {
         "嗯嗯" to listOf("嗯嗯", "嗯", "好", "可以", "行", "知道了", "收到", "好的呀")
     )
 
-    // 正向/疑问放在后面，避免盖住上面的负面情绪
     private val POSITIVE_CUES = listOf(
         "兴奋" to listOf("啊啊啊", "冲了", "中奖", "赢了", "拿到", "终于", "太棒了", "激动"),
         "高兴" to listOf("舒服", "顺利", "挺好"),
@@ -204,19 +198,10 @@ object Mood {
         return ""
     }
 
-    /**
-     * 从上下文里推断心情。
-     * 顺序：对方这句话 -> 自己这轮回复 -> 都没有就沿用上一轮。
-     */
-    // 对方要走/要被删，这种时候不管回复里写了什么，都是难过
     private val FAREWELL = listOf(
         "删了", "删掉", "把你删", "卸载", "不要你", "离开", "再见", "不聊了", "走了"
     )
 
-    /**
-     * 用模型自己判一次：只发一次极短的请求，只要一个词，不占对话历史。
-     * 失败就返回空，交给关键词兕底。
-     */
     fun judgeByModel(
         model: com.ajx.botforge.data.Config.Model,
         userText: String,
@@ -233,17 +218,13 @@ object Mood {
                 model, sys, emptyList<com.ajx.botforge.ai.AiEngine.Msg>(), ask, 0.2f, 12
             )
         }.getOrNull() ?: return ""
-        // 模型常常回“恼”“有点困”“挺开心”这种表外说法，先按字面近似归一到词表，
-        // 归不上就返回空，交给关键词兜底。
         return coerce(raw)
     }
 
-    /** 把一段自由文本映射到 16 个心情词之一，映不上返回空。 */
     fun coerce(raw: String): String {
         val t = raw.trim()
         if (t.isEmpty()) return ""
         normalize(t)?.let { return it }
-        // 按语义从窄到宽归桶，前面命中就不往后走，避免“喜欢”被“喜”先吃成高兴。
         val rules: List<Pair<List<String>, String>> = listOf(
             listOf("害羞", "脸红", "不好意思") to "害羞",
             listOf("爱", "喜欢", "心动", "抱抱") to "爱心",
@@ -270,19 +251,15 @@ object Mood {
 
     fun infer(userText: String, reply: String): String {
         if (FAREWELL.any { userText.contains(it, ignoreCase = true) }) return "哭泣"
-        // 先看自己这句回复：心情要对应“我刚说的话”，发图也是跟这句话走
         val fromReply = scan(reply, REPLY_CUES)
         if (fromReply.isNotEmpty()) return fromReply
-        // 自己没表态，就看对方这句带来的情绪
         val negative = scan(userText, CUES)
         if (negative.isNotEmpty()) return negative
         val positive = scan(userText, POSITIVE_CUES)
         if (positive.isNotEmpty()) return positive
-        // 没有任何信号就别猜：沿用上一轮会让心情永远卡死在某个值上
         return ""
     }
 
-    /** 只有拿到了心情才考虑发图，并按概率稀疏发，免得每条回复都甩张图。 */
     fun shouldSend(mood: String): Boolean {
         if (mood.isEmpty()) return false
         return (Math.random() * 100).toInt() < DEFAULT_PERCENT

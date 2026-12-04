@@ -28,7 +28,6 @@ object WebSearch {
         return searchSogou(query, limit)
     }
 
-    /** 由 App 启动时注入，避免核心层直接依赖 Application */
     @Volatile
     private var ctxProvider: () -> android.content.Context? = { null }
 

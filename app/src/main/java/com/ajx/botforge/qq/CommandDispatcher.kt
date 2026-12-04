@@ -57,11 +57,6 @@ object CommandDispatcher {
 
     private val BARE_NEEDS_ARG = setOf(Txt.CMD_WORD_CONFIRM, "ask-ok", Txt.CMD_WORD_REJECT, "ask-no")
 
-    /**
-     * 用本地大肥鱼音色把文本合成成 wav。
-     * 模型在 assets/tts/ 下，首次调用要加载 170 MB，必须在后台线程跑；
-     * 这里已经是 MessageHandler 的工作线程，不放主线程。
-     */
     private fun synthesize(ctx: Context, text: String): Pair<String, ByteArray>? {
         var err = ""
         val wav = Tts.synth(ctx, text) { err = it }

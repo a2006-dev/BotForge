@@ -6,10 +6,6 @@ import com.ajx.botforge.plugin.PermissionGate
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 设备能力直接做成内置工具，模型不用再绕插件脚本。
- * 插件那套要走 proot 容器里的 python3，镜像里没有 python，装完也是 127。
- */
 object DeviceTools {
 
     private fun ctx() = runCatching { App.instance }.getOrNull()

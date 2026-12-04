@@ -3,15 +3,6 @@ package com.ajx.botforge.ai.tool
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 模型写出来的参数经常只是「差不多是 JSON」：带注释、带尾逗号、用单引号、
- * 字符串里有没转义的换行、前后还裹着一点废话。
- *
- * 这些以前一律判成「参数不是合法 JSON」直接失败，坏参数原样回传上游还会被
- * 整个拒掉（HTTP 400），一轮请求就废了。这里先尽量修成合法 JSON 再交给校验。
- *
- * 只做机械可逆的修补，不猜语义：修不好就返回 null，交给上层判失败。
- */
 object ArgsRepair {
 
     private val FENCE = Regex("```(?:json)?\\s*", RegexOption.IGNORE_CASE)
@@ -30,7 +21,6 @@ object ArgsRepair {
         runCatching { JSONObject(it) }.getOrNull()
     }
 
-    /** 已经是合法 JSON 就原样返回，否则给修复结果，修不好给 "{}"，保证能回传上游。 */
     fun forUpstream(raw: String): String =
         if (raw.isBlank()) "{}" else if (ok(raw)) raw else repair(raw) ?: "{}"
 
@@ -39,7 +29,6 @@ object ArgsRepair {
     private fun strip(raw: String): String {
         var s = FENCE.replace(raw, "").trim()
         s = FULLWIDTH_QUOTE.replace(s, "\"")
-        // 前后夹带的解释文字：取第一个 { 到配对的最后一个 }
         val start = s.indexOf('{')
         val end = s.lastIndexOf('}')
         if (start >= 0 && end > start) s = s.substring(start, end + 1)
@@ -137,7 +126,6 @@ object ArgsRepair {
         return sb.toString()
     }
 
-    /** 把只在「值」位置上的单引号字符串换成双引号字符串。 */
     private fun toDoubleQuoted(s: String): String {
         val sb = StringBuilder(s.length)
         var i = 0
@@ -187,7 +175,6 @@ object ArgsRepair {
         return -1
     }
 
-    /** {"a": 1} 里漏了引号的 key 补上引号。 */
     private fun quoteBareKeys(s: String): String {
         val sb = StringBuilder(s.length + 16)
         var i = 0
@@ -236,7 +223,6 @@ object ArgsRepair {
         return p.isLetterOrDigit() || p == '_' || p == '"' || p == '-'
     }
 
-    /** 字符串字面量里裸写的换行 → \n。 */
     private fun escapeBareNewlines(s: String): String {
         val sb = StringBuilder(s.length + 8)
         var inStr = false
@@ -275,7 +261,6 @@ object ArgsRepair {
         return sb.toString()
     }
 
-    /** 手搓一个合法 JSON，用于「模型给的是纯文本不是对象」时兜底。 */
     fun wrapText(key: String, value: String): String =
         JSONObject().put(key, value).toString()
 

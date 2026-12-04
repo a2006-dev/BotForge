@@ -4,7 +4,6 @@ object MessageSplitter {
 
     const val DEFAULT_LIMIT = 1200
 
-    /** 被动分段：一条回复太长就按句断开，像人打字那样分几条发出去。 */
     const val NATURAL_LIMIT = 60
 
     const val NATURAL_MAX_PARTS = 4
