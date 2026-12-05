@@ -69,10 +69,11 @@ object Usage {
                     val k = keys.next()
                     val b = o.optJSONObject(k) ?: continue
                     all[k] = Bucket(
-                        input = b.optLong("input"),
-                        output = b.optLong("output"),
+                        // prompt/completion/cached 是 1.15.1 的旧键名，读回落盘数据避免升级后归零
+                        input = b.optLong("input", b.optLong("prompt", 0)),
+                        output = b.optLong("output", b.optLong("completion", 0)),
                         reasoning = b.optLong("reasoning"),
-                        cachedInput = b.optLong("cachedInput"),
+                        cachedInput = b.optLong("cachedInput", b.optLong("cached", 0)),
                         calls = b.optLong("calls"),
                         fails = b.optLong("fails")
                     )

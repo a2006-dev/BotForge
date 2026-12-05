@@ -1766,7 +1766,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val MODELEDIT_ADVANCED_ACTION_COLLAPSE = "收起"
 
-    const val MODELEDIT_ADVANCED_HINT = "协议类型、超时、maxTokens 与 API 池仅在需要时调整；日常使用保持默认即可。"
+    const val MODELEDIT_ADVANCED_HINT = "协议类型、超时、maxTokens、思考模式与 API 池仅在需要时调整；日常使用保持默认即可。"
 
     const val LOG_CLEAR_VIEW = "清空当前视图"
     const val LOG_CLEAR_SCOPE_HINT = "「清空当前视图」仅移除内存中的当前记录，磁盘存档不受影响"
