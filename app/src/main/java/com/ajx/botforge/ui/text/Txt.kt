@@ -972,7 +972,7 @@ object Txt {
 
     const val DASH_METRIC_TOKEN_DETAIL = "令牌明细"
 
-    const val DASH_TOKEN_DETAIL_FMT = "入 %d / 出 %d（含推理 %d）"
+    const val DASH_TOKEN_DETAIL_FMT = "入 %d（缓存 %d）/ 出 %d（含推理 %d）"
 
     const val DASH_SUMMARY_STOPPED = "服务未运行，点下方按钮启动"
 
@@ -1059,6 +1059,16 @@ object Txt {
     const val MODELEDIT_SECTION_PARAMS = "参数"
 
     const val MODELEDIT_TIMEOUT_LABEL = "超时（秒）"
+
+    const val MODELEDIT_THINKING_LABEL = "思考模式"
+
+    const val MODELEDIT_THINKING_HINT = "DeepSeek 默认开启思考，小 maxTokens 会被推理吃光、正文为空；需要正文时选「关闭」。"
+
+    const val MODELEDIT_THINKING_DEFAULT = "厂商默认"
+
+    const val MODELEDIT_THINKING_ON = "开启"
+
+    const val MODELEDIT_THINKING_OFF = "关闭"
 
     const val MODELEDIT_SECTION_TEST = "连通性"
 

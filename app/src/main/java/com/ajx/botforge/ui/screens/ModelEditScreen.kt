@@ -76,8 +76,14 @@ private val MODEL_TYPES = listOf(
     "llama" to "llama.cpp"
 )
 
+private val THINKING_OPTIONS = listOf(
+    "default" to Txt.MODELEDIT_THINKING_DEFAULT,
+    "enabled" to Txt.MODELEDIT_THINKING_ON,
+    "disabled" to Txt.MODELEDIT_THINKING_OFF
+)
+
 private fun probeSignature(m: Config.Model): String =
-    listOf(m.baseUrl, m.model, m.type, m.timeout.toString(), m.maxTokens.toString()).joinToString("|")
+    listOf(m.baseUrl, m.model, m.type, m.timeout.toString(), m.maxTokens.toString(), m.thinking).joinToString("|")
 
 private fun clockOf(at: Long): String =
     if (at <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
@@ -103,6 +109,7 @@ fun ModelEditScreen(
     var type by remember { mutableStateOf("openai") }
     var timeout by remember { mutableStateOf("120") }
     var maxTokens by remember { mutableStateOf("400") }
+    var thinking by remember { mutableStateOf("default") }
 
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
@@ -142,6 +149,7 @@ fun ModelEditScreen(
             type,
             timeout,
             maxTokens,
+            thinking,
             poolPart
         ).joinToString("|")
     }
@@ -171,6 +179,7 @@ fun ModelEditScreen(
                     type = m.type
                     timeout = m.timeout.toString()
                     maxTokens = m.maxTokens.toString()
+                    thinking = m.thinking
                     pool = m.pool
                 }
             } catch (e: Exception) {
@@ -192,7 +201,8 @@ fun ModelEditScreen(
         type = type,
         timeout = (timeout.toIntOrNull() ?: 120).coerceIn(5, 600),
         maxTokens = (maxTokens.toIntOrNull() ?: 400).coerceIn(32, 32000),
-        pool = pool
+        pool = pool,
+        thinking = thinking
     )
 
     val sig = probeSignature(draftModel())
@@ -315,7 +325,8 @@ fun ModelEditScreen(
                         type = type,
                         timeout = (timeout.toIntOrNull() ?: 120).coerceIn(5, 600),
                         maxTokens = (maxTokens.toIntOrNull() ?: 400).coerceIn(32, 32000),
-                        pool = pool
+                        pool = pool,
+                        thinking = thinking
                     )
                 )
                 saving = false
@@ -567,6 +578,30 @@ fun ModelEditScreen(
                     placeholder = "400",
                     keyboardType = KeyboardType.Number
                 )
+                Spacer(Modifier.height(Spacing.lg))
+                Text(
+                    text = Txt.MODELEDIT_THINKING_LABEL,
+                    color = c.textHigh,
+                    fontSize = FontSize.body
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.MODELEDIT_THINKING_HINT,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    for ((value, label) in THINKING_OPTIONS) {
+                        TypeChip(
+                            label = label,
+                            selected = thinking == value,
+                            modifier = Modifier.weight(1f),
+                            onClick = { thinking = value }
+                        )
+                    }
+                }
                 Spacer(Modifier.height(Spacing.lg))
                 SectionHeader(Txt.MP_SECTION_POOL)
                 Spacer(Modifier.height(Spacing.xs))

@@ -631,7 +631,7 @@ private fun heroMetrics(
     if (u.calls > 0L) {
         list += HeroMetric(
             Txt.DASH_METRIC_TOKEN_DETAIL,
-            String.format(Txt.DASH_TOKEN_DETAIL_FMT, u.prompt, u.completion, u.reasoning)
+            String.format(Txt.DASH_TOKEN_DETAIL_FMT, u.input, u.cachedInput, u.output, u.reasoning)
         )
     }
     return list

@@ -22,11 +22,14 @@ object AiEngine {
         val isToolUse: Boolean get() = stopReason == AnthropicCodec.STOP_TOOL_USE
         fun textOrEmpty(): String = text ?: ""
     }
-    private fun normalizeBase(base: String): String {
-        var b = base.trim().trimEnd('/')
-        if (b.endsWith("/chat/completions")) return b
-        if (!b.endsWith("/v1")) b = "$b/v1"
-        return "$b/chat/completions"
+    /** 与 Operit2 一致的端点补全：不再无条件插入 /v1，避免完整路径被二次拼接。 */
+    private fun normalizeBase(base: String): String = EndpointCompleter.chatCompletions(base)
+
+    /** DeepSeek 思考模式默认开启，必须在需要时显式发送 thinking.type；其它厂商不传即不启用。 */
+    private fun applyThinking(body: JSONObject, model: Config.Model) {
+        val t = model.thinking.trim().lowercase()
+        if (t != "enabled" && t != "disabled") return
+        body.put("thinking", JSONObject().put("type", t))
     }
     private fun noTools(tools: List<Tool>): Boolean = tools.isEmpty()
     fun chat(
@@ -155,6 +158,7 @@ object AiEngine {
             .put("temperature", temperature.toDouble())
             .put("max_tokens", maxTokens)
             .put("stream", false)
+        applyThinking(body, model)
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -177,7 +181,7 @@ object AiEngine {
                 return null
             }
             val obj = JSONObject(text)
-            recordUsage(model, obj)
+                Usage.fromOpenAi(obj.optJSONObject("usage"))?.let { Usage.recordOk(model.id, model.name, it) }
             val choices = obj.optJSONArray("choices") ?: return null
             if (choices.length() == 0) return null
             val m = choices.getJSONObject(0).optJSONObject("message") ?: return null
@@ -216,8 +220,7 @@ object AiEngine {
         tools: List<Tool>,
         toolChoice: String?
     ): AiReply? {
-        val base = model.baseUrl.trim().trimEnd('/')
-        val url = if (base.endsWith("/messages")) base else "$base/v1/messages"
+        val url = EndpointCompleter.messages(model.baseUrl)
         val turns = history.map { AnthropicCodec.HistoryTurn(it.role, it.content) }
         val imageList = images.mapNotNull { AnthropicCodec.imageFromDataUrl(it) }
         val specs = tools.map { specOf(it) }
@@ -255,17 +258,7 @@ object AiEngine {
                 return null
             }
             val rawObj = JSONObject(text)
-            val anthropicUsage = rawObj.optJSONObject("usage")
-            if (anthropicUsage != null) {
-                Usage.recordOk(
-                    modelId = model.id,
-                    label = model.name,
-                    prompt = anthropicUsage.optInt("input_tokens", 0),
-                    completion = anthropicUsage.optInt("output_tokens", 0),
-                    reasoning = 0,
-                    cached = anthropicUsage.optInt("cache_read_input_tokens", 0)
-                )
-            }
+            Usage.fromAnthropic(rawObj.optJSONObject("usage"))?.let { Usage.recordOk(model.id, model.name, it) }
             val reply = AnthropicCodec.parseResponse(asStringMap(rawObj)) ?: return null
             if (reply.unknownTypes.isNotEmpty()) {
                 Logger.i("AI", "anthropic 返回了未处理的块类型: ${reply.unknownTypes.joinToString(",")}")
@@ -286,18 +279,6 @@ object AiEngine {
             } catch (_: Exception) {
             }
         }
-    }
-    private fun recordUsage(model: Config.Model, obj: JSONObject) {
-        val u = obj.optJSONObject("usage") ?: return
-        val detail = u.optJSONObject("completion_tokens_details")
-        Usage.recordOk(
-            modelId = model.id,
-            label = model.name,
-            prompt = u.optInt("prompt_tokens", 0),
-            completion = u.optInt("completion_tokens", 0),
-            reasoning = detail?.optInt("reasoning_tokens", 0) ?: 0,
-            cached = u.optInt("prompt_cache_hit_tokens", 0)
-        )
     }
     fun ping(model: Config.Model): String {
         val r = chat(model, "你是测试助手，只回一个字。", emptyList(), "回一个字：好", 0f, 64)

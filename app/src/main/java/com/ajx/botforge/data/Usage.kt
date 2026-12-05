@@ -4,17 +4,40 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONObject
 
+/**
+ * 大模型 token 计量。
+ *
+ * 语义对齐 Operit2 的 ProviderUsageNormalizer：null 表示 provider 未提供（未知），
+ * 0 表示 provider 明确报了 0。未知分量不会累加到统计里，但“至少这么多”的已知分量会。
+ *
+ * - OpenAI 兼容系（含 DeepSeek）：prompt_tokens 已含缓存命中，completion_tokens 已含推理。
+ *   因此 uncached = prompt - cached，推理不得重复计入总量。
+ * - Anthropic：input_tokens 不含 cache_read_input_tokens，二者相加才是总输入；
+ *   output_tokens 已含 thinking。
+ */
 object Usage {
 
+    /** 单次上报的归一化结果。 */
+    data class Snapshot(
+        val uncachedInput: Long? = null,
+        val cachedInput: Long? = null,
+        val output: Long? = null,
+        val reasoning: Long? = null,
+        val reasoningIncludedInOutput: Boolean = true
+    ) {
+        val input: Long? get() = if (uncachedInput != null && cachedInput != null) uncachedInput + cachedInput else null
+        fun hasKnownFields(): Boolean = uncachedInput != null || cachedInput != null || output != null || reasoning != null
+    }
+
     data class Bucket(
-        var prompt: Long = 0,
-        var completion: Long = 0,
+        var input: Long = 0,
+        var output: Long = 0,
         var reasoning: Long = 0,
-        var cached: Long = 0,
+        var cachedInput: Long = 0,
         var calls: Long = 0,
         var fails: Long = 0
     ) {
-        val total: Long get() = prompt + completion
+        val total: Long get() = input + output
     }
 
     data class ModelStat(
@@ -46,10 +69,10 @@ object Usage {
                     val k = keys.next()
                     val b = o.optJSONObject(k) ?: continue
                     all[k] = Bucket(
-                        prompt = b.optLong("prompt"),
-                        completion = b.optLong("completion"),
+                        input = b.optLong("input"),
+                        output = b.optLong("output"),
                         reasoning = b.optLong("reasoning"),
-                        cached = b.optLong("cached"),
+                        cachedInput = b.optLong("cachedInput"),
                         calls = b.optLong("calls"),
                         fails = b.optLong("fails")
                     )
@@ -60,20 +83,58 @@ object Usage {
         }
     }
 
-    fun recordOk(
-        modelId: String,
-        label: String,
-        prompt: Int,
-        completion: Int,
-        reasoning: Int,
-        cached: Int
-    ) {
+    /**
+     * OpenAI 兼容系的 usage 字段解析。兼容 prompt_tokens/input_tokens 两套命名，
+     * 缓存命中兼容 prompt_tokens_details.cached_tokens 与 prompt_cache_hit_tokens。
+     */
+    fun fromOpenAi(usage: JSONObject?): Snapshot? {
+        usage ?: return null
+        val prompt = usage.optLong("prompt_tokens", usage.optLong("input_tokens", -1))
+        val completion = usage.optLong("completion_tokens", usage.optLong("output_tokens", -1))
+        val cached =
+            usage.optJSONObject("prompt_tokens_details")?.optLong("cached_tokens", -1)?.takeIf { it >= 0 }
+                ?: usage.optJSONObject("input_tokens_details")?.optLong("cached_tokens", -1)?.takeIf { it >= 0 }
+                ?: usage.optLong("prompt_cache_hit_tokens", -1).takeIf { it >= 0 }
+                ?: usage.optLong("cached_tokens", -1).takeIf { it >= 0 }
+        val reasoning =
+            usage.optJSONObject("completion_tokens_details")?.optLong("reasoning_tokens", -1)?.takeIf { it >= 0 }
+                ?: usage.optJSONObject("output_tokens_details")?.optLong("reasoning_tokens", -1)?.takeIf { it >= 0 }
+        val totalInput = prompt.takeIf { it >= 0 }
+        // 缓存拆分未知时不得把总输入当成 uncached
+        val uncached = if (totalInput != null && cached != null) (totalInput - cached).coerceAtLeast(0) else null
+        val snap = Snapshot(
+            uncachedInput = uncached,
+            cachedInput = cached,
+            output = completion.takeIf { it >= 0 },
+            reasoning = reasoning,
+            reasoningIncludedInOutput = true
+        )
+        return snap.takeIf { it.hasKnownFields() }
+    }
+
+    /** Anthropic Messages：input_tokens 不含缓存读取，需相加；output_tokens 已含 thinking。 */
+    fun fromAnthropic(usage: JSONObject?): Snapshot? {
+        usage ?: return null
+        val input = usage.optLong("input_tokens", -1).takeIf { it >= 0 }
+        val cached = usage.optLong("cache_read_input_tokens", -1).takeIf { it >= 0 }
+        val snap = Snapshot(
+            uncachedInput = input,
+            cachedInput = cached,
+            output = usage.optLong("output_tokens", -1).takeIf { it >= 0 },
+            reasoning = null,
+            reasoningIncludedInOutput = true
+        )
+        return snap.takeIf { it.hasKnownFields() }
+    }
+
+    fun recordOk(modelId: String, label: String, snap: Snapshot) {
         synchronized(lock) {
             val b = all.getOrPut(modelId) { Bucket() }
-            b.prompt += prompt.coerceAtLeast(0)
-            b.completion += completion.coerceAtLeast(0)
-            b.reasoning += reasoning.coerceAtLeast(0)
-            b.cached += cached.coerceAtLeast(0)
+            // 已知分量才累加（未知不等于 0）；推理已含在 output 内，单独记但不重复加总量
+            snap.uncachedInput?.let { b.input += it }
+            snap.cachedInput?.let { b.cachedInput += it; b.input += it }
+            snap.output?.let { b.output += it }
+            snap.reasoning?.let { b.reasoning += it }
             b.calls += 1
             if (label.isNotBlank()) labels[modelId] = label
             persistLocked()
@@ -93,10 +154,10 @@ object Usage {
             o.put(
                 k,
                 JSONObject()
-                    .put("prompt", b.prompt)
-                    .put("completion", b.completion)
+                    .put("input", b.input)
+                    .put("output", b.output)
                     .put("reasoning", b.reasoning)
-                    .put("cached", b.cached)
+                    .put("cachedInput", b.cachedInput)
                     .put("calls", b.calls)
                     .put("fails", b.fails)
                     .put("label", labels[k] ?: k)
@@ -112,10 +173,10 @@ object Usage {
     fun total(): Bucket = synchronized(lock) {
         val t = Bucket()
         all.values.forEach {
-            t.prompt += it.prompt
-            t.completion += it.completion
+            t.input += it.input
+            t.output += it.output
             t.reasoning += it.reasoning
-            t.cached += it.cached
+            t.cachedInput += it.cachedInput
             t.calls += it.calls
             t.fails += it.fails
         }

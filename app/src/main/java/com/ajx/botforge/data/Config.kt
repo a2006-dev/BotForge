@@ -470,8 +470,10 @@ object Config {
         val type: String = "openai",
         val timeout: Int = 120,
         val maxTokens: Int = 400,
+        val pool: List<PoolEntry> = emptyList(),
 
-        val pool: List<PoolEntry> = emptyList()
+        /** 思考模式："default" 不发送、"enabled" 开启、"disabled" 关闭。DeepSeek 侧默认开启，需显式关闭。 */
+        val thinking: String = "default"
     )
 
     fun loadModels(): MutableList<Model> = when (val r = loadModelsResult()) {
@@ -499,7 +501,8 @@ object Config {
                     o.optString("type", "openai"),
                     o.optInt("timeout", 120),
                     o.optInt("maxTokens", 400),
-                    readPool(o.optJSONArray("pool"), o.optString("id"))
+                    readPool(o.optJSONArray("pool"), o.optString("id")),
+                    o.optString("thinking", "default")
                 )
             )
         }
@@ -522,6 +525,7 @@ object Config {
             writeSecret(o, "apiKey", SecretStore.modelKey(m.id), m.apiKey)
             o.put("model", m.model); o.put("type", m.type)
             o.put("timeout", m.timeout); o.put("maxTokens", m.maxTokens)
+            o.put("thinking", m.thinking)
             o.put("pool", writePool(m.pool, m.id))
             arr.put(o)
         }

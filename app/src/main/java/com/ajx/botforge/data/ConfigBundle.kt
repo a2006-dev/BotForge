@@ -93,6 +93,7 @@ object ConfigBundle {
             .put("type", m.type)
             .put("timeout", m.timeout)
             .put("maxTokens", m.maxTokens)
+            .put("thinking", m.thinking)
             .put("pool", pool)
     }
 
@@ -238,7 +239,8 @@ object ConfigBundle {
                         type = o.optString("type", "openai"),
                         timeout = o.optInt("timeout", 120),
                         maxTokens = o.optInt("maxTokens", 400),
-                        pool = readPool(o.optJSONArray("pool"))
+                        pool = readPool(o.optJSONArray("pool")),
+                        thinking = o.optString("thinking", "default")
                     )
                 )
                 modelIds.add(freshId)

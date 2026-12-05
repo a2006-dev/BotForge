@@ -1,5 +1,6 @@
 package com.ajx.botforge.ai.tool
 
+import com.ajx.botforge.ai.EndpointCompleter
 import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
@@ -173,11 +174,14 @@ object AgentLoop {
         return if (clean.isEmpty()) text else clean
     }
 
-    private fun normalizeBase(base: String): String {
-        var b = base.trim().trimEnd('/')
-        if (b.endsWith("/chat/completions")) return b
-        if (!b.endsWith("/v1")) b = "$b/v1"
-        return "$b/chat/completions"
+    /** 与 Operit2 一致的端点补全：不再无条件插入 /v1，避免完整路径被二次拼接。 */
+    private fun normalizeBase(base: String): String = EndpointCompleter.chatCompletions(base)
+
+    /** DeepSeek 思考模式默认开启，必须在需要时显式发送 thinking.type。 */
+    private fun applyThinking(body: JSONObject, model: Config.Model) {
+        val t = model.thinking.trim().lowercase()
+        if (t != "enabled" && t != "disabled") return
+        body.put("thinking", JSONObject().put("type", t))
     }
 
     fun run(
@@ -457,6 +461,7 @@ object AgentLoop {
             .put("temperature", temperature.toDouble())
             .put("max_tokens", maxTokens)
             .put("stream", false)
+        applyThinking(body, model)
         if (tools != null && tools.length() > 0) {
             body.put("tools", tools)
             body.put("tool_choice", "auto")
@@ -483,32 +488,7 @@ object AgentLoop {
                 return null
             }
             val obj = JSONObject(text)
-            val u = obj.optJSONObject("usage")
-            if (u != null) {
-                Usage.recordOk(
-                    modelId = model.id,
-                    label = model.name,
-                    prompt = u.optInt("prompt_tokens", 0),
-                    completion = u.optInt("completion_tokens", 0),
-                    reasoning = u.optJSONObject("completion_tokens_details")
-                        ?.optInt("reasoning_tokens", 0) ?: 0,
-                    cached = u.optInt("prompt_cache_hit_tokens", 0)
-                )
-            }
-            val choices = obj.optJSONArray("choices")
-            if (choices == null) {
-                return anomaly(Txt.AGENT_ANOMALY_NO_CHOICES_FMT, text.take(200))
-            }
-            if (choices.length() == 0) {
-                return anomaly(Txt.AGENT_ANOMALY_EMPTY_CHOICES_FMT, text.take(200))
-            }
-            val message = choices.optJSONObject(0)?.optJSONObject("message")
-            if (message == null) {
-                return anomaly(Txt.AGENT_ANOMALY_NO_MESSAGE_FMT, text.take(200))
-            }
-            if (message.has("tool_calls") && message.optJSONArray("tool_calls") == null) {
-                return anomaly(Txt.AGENT_ANOMALY_TOOLCALLS_FMT, message.opt("tool_calls")?.toString() ?: "null")
-            }
+            Usage.fromOpenAi(obj.optJSONObject("usage"))?.let { Usage.recordOk(model.id, model.name, it) }
             message
         } catch (e: Exception) {
             Logger.w("Agent", "请求失败: ${e.javaClass.simpleName} ${e.message}")

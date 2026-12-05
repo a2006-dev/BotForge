@@ -89,6 +89,15 @@ object ModelProbe {
             }
         }
     }
+    /**
+     * 思考模式下 max_tokens 会被推理吃掉：DeepSeek 实测 8/32 均为 200 + 空正文，64 才出字。
+     * 因此思考开启时给足预算，否则沿用 8 的极简探针。
+     */
+    private fun pingMaxTokens(model: Config.Model): Int {
+        val t = model.thinking.trim().lowercase()
+        return if (t == "enabled") 256 else 8
+    }
+
     fun ping(model: Config.Model): PingResult {
         AiFail.clear()
         val t0 = System.currentTimeMillis()
@@ -99,7 +108,7 @@ object ModelProbe {
                 history = emptyList(),
                 user = "回一个字：好",
                 temperature = 0f,
-                maxTokens = 8
+                maxTokens = pingMaxTokens(model)
             )
             val ms = System.currentTimeMillis() - t0
             if (reply.isNullOrBlank()) {
