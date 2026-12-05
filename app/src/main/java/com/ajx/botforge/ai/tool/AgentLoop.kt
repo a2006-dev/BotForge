@@ -489,6 +489,20 @@ object AgentLoop {
             }
             val obj = JSONObject(text)
             Usage.fromOpenAi(obj.optJSONObject("usage"))?.let { Usage.recordOk(model.id, model.name, it) }
+            val choices = obj.optJSONArray("choices")
+            if (choices == null) {
+                return anomaly(Txt.AGENT_ANOMALY_NO_CHOICES_FMT, text.take(200))
+            }
+            if (choices.length() == 0) {
+                return anomaly(Txt.AGENT_ANOMALY_EMPTY_CHOICES_FMT, text.take(200))
+            }
+            val message = choices.optJSONObject(0)?.optJSONObject("message")
+            if (message == null) {
+                return anomaly(Txt.AGENT_ANOMALY_NO_MESSAGE_FMT, text.take(200))
+            }
+            if (message.has("tool_calls") && message.optJSONArray("tool_calls") == null) {
+                return anomaly(Txt.AGENT_ANOMALY_TOOLCALLS_FMT, message.opt("tool_calls")?.toString() ?: "null")
+            }
             message
         } catch (e: Exception) {
             Logger.w("Agent", "请求失败: ${e.javaClass.simpleName} ${e.message}")
