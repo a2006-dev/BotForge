@@ -12,8 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +38,6 @@ import com.ajx.botforge.ui.theme.NumericStyle
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatusHero(
     status: BotStatus,
@@ -82,33 +79,39 @@ fun StatusHero(
 
         if (metrics.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xl))
-            // wait（flow）多行：之前写死 take(3)，导致排在后面的令牌指标被静默丢弃
-            FlowRow(
+            // 之前写死 take(3)，排在后面的令牌指标被静默丢弃；改成分行全量展示
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                metrics.forEach { m ->
-                    Column {
-                        Text(
-                            text = m.label,
-                            color = c.textLow,
-                            fontSize = FontSize.caption,
-                            lineHeight = LineHeight.tight
-                        )
-                        Spacer(Modifier.height(Spacing.xxs))
-                        Text(
-                            text = m.value,
-                            color = c.textHigh,
-                            fontSize = FontSize.bodyLarge,
-                            lineHeight = LineHeight.normal,
-                            fontWeight = FontWeight.SemiBold,
-                            style = LocalTextStyle.current.copy(
-                                fontFeatureSettings = NumericStyle.tnum
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                metrics.chunked(3).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xxl)
+                    ) {
+                        row.forEach { m ->
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = m.label,
+                                    color = c.textLow,
+                                    fontSize = FontSize.caption,
+                                    lineHeight = LineHeight.tight
+                                )
+                                Spacer(Modifier.height(Spacing.xxs))
+                                Text(
+                                    text = m.value,
+                                    color = c.textHigh,
+                                    fontSize = FontSize.bodyLarge,
+                                    lineHeight = LineHeight.normal,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = LocalTextStyle.current.copy(
+                                        fontFeatureSettings = NumericStyle.tnum
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -91,12 +91,8 @@ fun DashboardScreen(
         onDispose {  }
     }
 
-    // 每次回到首页都重读静态数据，否则测试完连通性再回来，令牌统计还是旧的
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
-        }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
     }
 
     var tick by remember { mutableIntStateOf(0) }
@@ -108,8 +104,13 @@ fun DashboardScreen(
     }
 
     LaunchedEffect(tick) {
+        // 用量只读内存，每秒同步一次；静态数据（含用量全量）每 30 秒重读，
+        // 这样测完连通性回到首页也能看到新的令牌数
         if (tick > 0) DashboardStore.refreshUsage()
-        if (tick > 0 && tick % 30 == 0) DashboardStore.refreshBots()
+        if (tick > 0 && tick % 30 == 0) {
+            DashboardStore.refreshBots()
+            withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
+        }
     }
 
     val showOnboarding = remember { Onboarding.shouldShow(com.ajx.botforge.App.instance) }
