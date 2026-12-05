@@ -92,7 +92,7 @@ fun DashboardScreen(
     }
 
     // 每次回到首页都重读静态数据，否则测试完连通性再回来，令牌统计还是旧的
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
