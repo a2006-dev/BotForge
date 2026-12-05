@@ -46,6 +46,7 @@ object ApiPool {
         val total = list.size
         list.forEachIndexed { idx, target ->
             val entryId = target.id.substringAfter("::", "main")
+            Logger.i(TAG, "候选 #${idx + 1}/$total：model=${target.model} url=${target.baseUrl}")
             val r = AiEngine.chat(
                 model = target,
                 system = system,

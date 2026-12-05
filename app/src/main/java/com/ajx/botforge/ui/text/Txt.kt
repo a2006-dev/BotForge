@@ -966,13 +966,47 @@ object Txt {
 
     const val DASH_TIMES_FMT = "%d 次"
 
-    const val DASH_METRIC_TOKENS = "令牌"
+    const val TITLE_TOKEN_STATS = "Token 统计"
 
-    const val DASH_TOKENS_FMT = "%d 个"
+    const val TOKEN_STATS_ENTRY_DESC = "输入、输出、缓存与推理用量"
 
-    const val DASH_METRIC_TOKEN_DETAIL = "令牌明细"
+    const val TOKEN_STATS_SUBTITLE_FMT = "累计 %d 次调用"
 
-    const val DASH_TOKEN_DETAIL_FMT = "入 %d（缓存 %d）/ 出 %d（含推理 %d）"
+    const val TOKEN_STATS_TOTAL_LABEL = "总 Token"
+
+    const val TOKEN_STATS_CALLS_FMT = "%d 次调用 · %d 次失败"
+
+    const val TOKEN_STATS_METRIC_INPUT = "输入"
+
+    const val TOKEN_STATS_METRIC_OUTPUT = "输出"
+
+    const val TOKEN_STATS_METRIC_CACHED = "缓存命中"
+
+    const val TOKEN_STATS_METRIC_REASONING = "推理"
+
+    const val TOKEN_STATS_SECTION_COMPOSITION = "Token 构成"
+
+    const val TOKEN_STATS_COMP_UNCACHED = "未缓存输入"
+
+    const val TOKEN_STATS_COMP_CACHED = "缓存读取"
+
+    const val TOKEN_STATS_COMP_OUTPUT = "输出"
+
+    const val TOKEN_STATS_COMP_SHARE_FMT = "%d · %.1f%%"
+
+    const val TOKEN_STATS_SECTION_MODELS = "模型排行"
+
+    const val TOKEN_STATS_MODEL_LINE_FMT = "%d 次 · 失败 %d"
+
+    const val TOKEN_STATS_EMPTY_TITLE = "还没有 Token 记录"
+
+    const val TOKEN_STATS_EMPTY_DESC = "机器人调用模型后，这里会累计输入、输出与缓存用量。"
+
+    const val TOKEN_STATS_RESET = "清空统计"
+
+    const val TOKEN_STATS_RESET_TITLE = "清空 Token 统计"
+
+    const val TOKEN_STATS_RESET_CONFIRM = "确认清空全部累计用量？此操作不可撤销。"
 
     const val DASH_SUMMARY_STOPPED = "服务未运行，点下方按钮启动"
 
@@ -1045,6 +1079,14 @@ object Txt {
     const val MODELEDIT_TYPE_OPENAI = "OpenAI 兼容"
 
     const val MODELEDIT_NOT_FOUND = "模型不存在"
+
+    const val MODEL_NAME_UNKNOWN_FMT = "模型名「%s」不在服务端可选列表里，请从下方列表选择（当前可用：%s）"
+
+    const val MODEL_NAME_CHECKED = "模型名与服务端列表一致"
+
+    const val MODEL_NAME_SKIPPED = "尚未获取可选模型，无法校验模型名；保存前建议先点「获取可选模型」"
+
+    const val MP_PICK_HINT_ID = "左侧是真实模型 ID，右侧是展示名，只能填左侧"
 
     const val MODELEDIT_SECTION_API = "接口信息"
 

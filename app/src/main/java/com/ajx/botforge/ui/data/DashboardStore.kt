@@ -38,9 +38,7 @@ data class DashboardState(
     val logTotal: Int = 0,
     val serviceStartedAt: Long = 0L,
     val serviceAction: ServiceAction = ServiceAction.IDLE,
-    val serviceActionError: String? = null,
-    val usage: com.ajx.botforge.data.Usage.Bucket = com.ajx.botforge.data.Usage.Bucket(),
-    val usageModels: List<com.ajx.botforge.data.Usage.ModelStat> = emptyList()
+    val serviceActionError: String? = null
 ) {
     val abnormalBots: List<BotConnectionState>
         get() = bots.filter {
@@ -162,19 +160,9 @@ object DashboardStore {
             personaCount = repo.personas().size,
             modelCount = repo.models().size,
             logTotal = repo.logs().size,
-            events = repo.logs().takeLast(6).reversed(),
-            usage = com.ajx.botforge.data.Usage.total(),
-            usageModels = com.ajx.botforge.data.Usage.snapshot()
+            events = repo.logs().takeLast(6).reversed()
         )
         settleAction()
-    }
-
-    /** 只刷新用量统计：纯内存读取，不碰文件，可以高频调用。 */
-    fun refreshUsage() {
-        _state.value = _state.value.copy(
-            usage = com.ajx.botforge.data.Usage.total(),
-            usageModels = com.ajx.botforge.data.Usage.snapshot()
-        )
     }
 
     fun refreshBots() {

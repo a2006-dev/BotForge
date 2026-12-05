@@ -175,7 +175,7 @@ object AiEngine {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             if (code !in 200..299) {
-                Logger.w("AI", "HTTP $code: ${text.take(300)}")
+                Logger.w("AI", "HTTP $code（model=${body.optString("model")}）: ${text.take(300)}")
                 AiFail.record(code, url, model.model, text)
                 Usage.recordFail(model.id)
                 return null

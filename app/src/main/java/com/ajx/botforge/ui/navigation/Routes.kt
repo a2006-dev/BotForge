@@ -25,6 +25,7 @@ object Routes {
     const val MEMORY = "memory"
     const val CAPABILITIES = "capabilities"
     const val AUDIT_LOG = "audit/log"
+    const val TOKEN_STATS = "settings/token-stats"
 
     const val EXTENSIONS = "extensions"
 

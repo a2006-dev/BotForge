@@ -190,7 +190,14 @@ fun ModelEditScreen(
         initialSnapshot = snapshotOf()
     }
 
-    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() && !saving && !loadFailed
+    // 模型名校验：只信任服务端列表里的 id。未获取列表时放行（避免离线不可编辑），但会提示。
+    val modelNameKnown: Boolean? = remember(fetched) {
+        if (fetched.isEmpty()) null else fetched.any { it.id == model.trim() }
+    }
+    val modelNameBad = modelNameKnown == false && model.isNotBlank()
+
+    val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() &&
+        !saving && !loadFailed && !modelNameBad
 
     fun draftModel(): Config.Model = Config.Model(
         id = if (modelId.isNotEmpty()) modelId else "draft",
@@ -412,9 +419,38 @@ fun ModelEditScreen(
                 label = Txt.MODELEDIT_MODEL_LABEL,
                 value = model,
                 onValueChange = { model = it },
-                placeholder = "deepseek-v4.1-flash",
+                placeholder = "deepseek-flash",
                 helper = Txt.FIELD_MODEL_HELP
             )
+            if (modelNameBad) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        Txt.MODEL_NAME_UNKNOWN_FMT,
+                        model.trim(),
+                        fetched.joinToString("、") { it.id }
+                    ),
+                    color = c.danger,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+            } else if (modelNameKnown == true && model.isNotBlank()) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.MODEL_NAME_CHECKED,
+                    color = c.success,
+                    fontSize = FontSize.caption
+                )
+            } else if (modelNameKnown == null && model.any { it.isUpperCase() }) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = Txt.MODEL_NAME_SKIPPED,
+                    color = c.textLow,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+            }
             Spacer(Modifier.height(Spacing.sm))
             TextButton(
                 text = if (fetching) Txt.MP_FETCHING else Txt.MP_FETCH_BTN,
@@ -446,7 +482,7 @@ fun ModelEditScreen(
             if (showPicker && fetched.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.sm))
                 Text(
-                    text = Txt.MP_PICK_HINT,
+                    text = Txt.MP_PICK_HINT_ID,
                     color = c.textLow,
                     fontSize = FontSize.caption
                 )

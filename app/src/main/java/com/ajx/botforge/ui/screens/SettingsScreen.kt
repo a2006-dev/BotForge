@@ -83,6 +83,7 @@ fun SettingsScreen(
     onOpenModels: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
     onOpenTtsLogin: (String) -> Unit = {},
+    onOpenTokenStats: () -> Unit = {},
     onExportConfig: (() -> Unit)? = null,
     onImportConfig: (() -> Unit)? = null
 ) {
@@ -350,6 +351,13 @@ fun SettingsScreen(
                     desc = Txt.LINK_MODEL_DESC,
                     action = Txt.SET_ACTION_MANAGE,
                     onClick = onOpenModels
+                )
+                SettingDivider()
+                ActionRow(
+                    title = Txt.TITLE_TOKEN_STATS,
+                    desc = Txt.TOKEN_STATS_ENTRY_DESC,
+                    action = Txt.SET_ACTION_MANAGE,
+                    onClick = onOpenTokenStats
                 )
                 SettingDivider()
                 ActionRow(

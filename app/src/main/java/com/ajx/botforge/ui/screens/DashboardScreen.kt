@@ -104,9 +104,6 @@ fun DashboardScreen(
     }
 
     LaunchedEffect(tick) {
-        // 用量只读内存，每秒同步一次；静态数据（含用量全量）每 30 秒重读，
-        // 这样测完连通性回到首页也能看到新的令牌数
-        if (tick > 0) DashboardStore.refreshUsage()
         if (tick > 0 && tick % 30 == 0) {
             DashboardStore.refreshBots()
             withContext(Dispatchers.IO) { DashboardStore.refreshStatic() }
@@ -629,17 +626,6 @@ private fun heroMetrics(
         Txt.DASH_METRIC_DISCONNECT,
         String.format(Txt.DASH_TIMES_FMT, state.totalReconnects)
     )
-    val u = state.usage
-    list += HeroMetric(
-        Txt.DASH_METRIC_TOKENS,
-        if (u.calls == 0L) "—" else String.format(Txt.DASH_TOKENS_FMT, u.total)
-    )
-    if (u.calls > 0L) {
-        list += HeroMetric(
-            Txt.DASH_METRIC_TOKEN_DETAIL,
-            String.format(Txt.DASH_TOKEN_DETAIL_FMT, u.input, u.cachedInput, u.output, u.reasoning)
-        )
-    }
     return list
 }
 

@@ -38,6 +38,7 @@ import com.ajx.botforge.ui.screens.SettingsScreen
 import com.ajx.botforge.ui.screens.TerminalScreen
 import com.ajx.botforge.ui.screens.TestChatScreen
 import com.ajx.botforge.ui.screens.ToolPackageScreen
+import com.ajx.botforge.ui.screens.TokenStatsScreen
 import com.ajx.botforge.ui.screens.ToolScreen
 import com.ajx.botforge.ui.screens.TtsLoginScreen
 
@@ -238,6 +239,7 @@ fun AppNavHost(
                     onOpenModels = { navController.navigate(Routes.MODELS) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenTerminal = { navController.navigate(Routes.TERMINAL) },
+                    onOpenTokenStats = { navController.navigate(Routes.TOKEN_STATS) },
                     onOpenTtsLogin = { id -> navController.navigate(Routes.ttsLogin(id)) }
                 )
             }
@@ -257,6 +259,10 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onSaved = { navController.popBackStack() }
                 )
+            }
+
+            composable(Routes.TOKEN_STATS) {
+                TokenStatsScreen(onBack = { navController.popBackStack() })
             }
 
             composable(Routes.ABOUT) {
