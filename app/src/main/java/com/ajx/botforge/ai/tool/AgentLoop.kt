@@ -1,7 +1,9 @@
 package com.ajx.botforge.ai.tool
 
+import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.data.Usage
 import com.ajx.botforge.ui.text.Txt
 import org.json.JSONArray
 import org.json.JSONObject
@@ -476,9 +478,23 @@ object AgentLoop {
             val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             if (code !in 200..299) {
                 Logger.w("Agent", "HTTP $code: ${text.take(300)}")
+                AiFail.record(code, url, model.model, text)
+                Usage.recordFail(model.id)
                 return null
             }
             val obj = JSONObject(text)
+            val u = obj.optJSONObject("usage")
+            if (u != null) {
+                Usage.recordOk(
+                    modelId = model.id,
+                    label = model.name,
+                    prompt = u.optInt("prompt_tokens", 0),
+                    completion = u.optInt("completion_tokens", 0),
+                    reasoning = u.optJSONObject("completion_tokens_details")
+                        ?.optInt("reasoning_tokens", 0) ?: 0,
+                    cached = u.optInt("prompt_cache_hit_tokens", 0)
+                )
+            }
             val choices = obj.optJSONArray("choices")
             if (choices == null) {
                 return anomaly(Txt.AGENT_ANOMALY_NO_CHOICES_FMT, text.take(200))

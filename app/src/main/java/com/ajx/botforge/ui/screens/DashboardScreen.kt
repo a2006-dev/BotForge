@@ -478,6 +478,7 @@ private fun BotCard(
             MiniStat(Txt.BOT_LABEL_HEARTBEAT, heartbeatText)
             MiniStat(Txt.BOT_STATE_ONLINE, uptimeText)
             MiniStat(Txt.BOT_LABEL_RECONNECT, String.format(Txt.DASH_TIMES_FMT, reconnectCount))
+
         }
         if (!lastError.isNullOrBlank()) {
             Spacer(Modifier.height(Spacing.sm))
@@ -622,6 +623,17 @@ private fun heroMetrics(
         Txt.DASH_METRIC_DISCONNECT,
         String.format(Txt.DASH_TIMES_FMT, state.totalReconnects)
     )
+    val u = state.usage
+    list += HeroMetric(
+        Txt.DASH_METRIC_TOKENS,
+        if (u.calls == 0L) "—" else String.format(Txt.DASH_TOKENS_FMT, u.total)
+    )
+    if (u.calls > 0L) {
+        list += HeroMetric(
+            Txt.DASH_METRIC_TOKEN_DETAIL,
+            String.format(Txt.DASH_TOKEN_DETAIL_FMT, u.prompt, u.completion, u.reasoning)
+        )
+    }
     return list
 }
 

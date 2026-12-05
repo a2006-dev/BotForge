@@ -64,6 +64,7 @@ object Config {
         appCtx = ctx.applicationContext
         sp = ctx.getSharedPreferences("botforge", Context.MODE_PRIVATE)
         SecretStore.init(ctx)
+        Usage.init(ctx)
         runCatching { migrateTtsAccounts() }
         runCatching { seedDefaults() }
             .onFailure { Logger.w("Config", "初始配置写入失败：${it.message ?: it.javaClass.simpleName}") }

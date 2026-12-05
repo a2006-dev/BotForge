@@ -966,6 +966,14 @@ object Txt {
 
     const val DASH_TIMES_FMT = "%d 次"
 
+    const val DASH_METRIC_TOKENS = "令牌"
+
+    const val DASH_TOKENS_FMT = "%d 个"
+
+    const val DASH_METRIC_TOKEN_DETAIL = "令牌明细"
+
+    const val DASH_TOKEN_DETAIL_FMT = "入 %d / 出 %d（含推理 %d）"
+
     const val DASH_SUMMARY_STOPPED = "服务未运行，点下方按钮启动"
 
     const val DASH_SUMMARY_NO_BOT = "服务在跑，但还没添加机器人"

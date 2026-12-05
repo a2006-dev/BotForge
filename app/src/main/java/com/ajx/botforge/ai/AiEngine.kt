@@ -1,6 +1,7 @@
 package com.ajx.botforge.ai
 import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.ai.tool.toAnthropicSchema
+import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import org.json.JSONArray
@@ -170,9 +171,12 @@ object AiEngine {
             val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             if (code !in 200..299) {
                 Logger.w("AI", "HTTP $code: ${text.take(300)}")
+                AiFail.record(code, url, model.model, text)
+                Usage.recordFail(model.id)
                 return null
             }
             val obj = JSONObject(text)
+            recordUsage(model, obj)
             val choices = obj.optJSONArray("choices") ?: return null
             if (choices.length() == 0) return null
             val m = choices.getJSONObject(0).optJSONObject("message") ?: return null
@@ -245,9 +249,23 @@ object AiEngine {
             val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             if (code !in 200..299) {
                 Logger.w("AI", "anthropic HTTP $code: ${text.take(300)}")
+                AiFail.record(code, url, model.model, text)
+                Usage.recordFail(model.id)
                 return null
             }
-            val reply = AnthropicCodec.parseResponse(asStringMap(JSONObject(text))) ?: return null
+            val rawObj = JSONObject(text)
+            val anthropicUsage = rawObj.optJSONObject("usage")
+            if (anthropicUsage != null) {
+                Usage.recordOk(
+                    modelId = model.id,
+                    label = model.name,
+                    prompt = anthropicUsage.optInt("input_tokens", 0),
+                    completion = anthropicUsage.optInt("output_tokens", 0),
+                    reasoning = 0,
+                    cached = anthropicUsage.optInt("cache_read_input_tokens", 0)
+                )
+            }
+            val reply = AnthropicCodec.parseResponse(asStringMap(rawObj)) ?: return null
             if (reply.unknownTypes.isNotEmpty()) {
                 Logger.i("AI", "anthropic 返回了未处理的块类型: ${reply.unknownTypes.joinToString(",")}")
             }
@@ -268,8 +286,20 @@ object AiEngine {
             }
         }
     }
+    private fun recordUsage(model: Config.Model, obj: JSONObject) {
+        val u = obj.optJSONObject("usage") ?: return
+        val detail = u.optJSONObject("completion_tokens_details")
+        Usage.recordOk(
+            modelId = model.id,
+            label = model.name,
+            prompt = u.optInt("prompt_tokens", 0),
+            completion = u.optInt("completion_tokens", 0),
+            reasoning = detail?.optInt("reasoning_tokens", 0) ?: 0,
+            cached = u.optInt("prompt_cache_hit_tokens", 0)
+        )
+    }
     fun ping(model: Config.Model): String {
-        val r = chat(model, "你是测试助手，只回一个字。", emptyList(), "回一个字：好", 0f, 8)
+        val r = chat(model, "你是测试助手，只回一个字。", emptyList(), "回一个字：好", 0f, 64)
         return r ?: "失败（详见日志）"
     }
 }

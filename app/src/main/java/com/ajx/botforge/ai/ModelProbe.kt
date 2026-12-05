@@ -1,4 +1,5 @@
 package com.ajx.botforge.ai
+import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,6 +90,7 @@ object ModelProbe {
         }
     }
     fun ping(model: Config.Model): PingResult {
+        AiFail.clear()
         val t0 = System.currentTimeMillis()
         return try {
             val reply = AiEngine.chat(
@@ -101,7 +103,9 @@ object ModelProbe {
             )
             val ms = System.currentTimeMillis() - t0
             if (reply.isNullOrBlank()) {
-                PingResult(false, ms, "无响应（详见日志）")
+                val f = AiFail.last
+                val why = if (f != null) f.reason() else "返回空正文（finish_reason=length？）"
+                PingResult(false, ms, why)
             } else {
                 PingResult(true, ms, "正常 · ${ms}ms · 回复「${reply.trim().take(16)}」")
             }

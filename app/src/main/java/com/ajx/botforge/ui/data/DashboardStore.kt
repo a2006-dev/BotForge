@@ -38,7 +38,9 @@ data class DashboardState(
     val logTotal: Int = 0,
     val serviceStartedAt: Long = 0L,
     val serviceAction: ServiceAction = ServiceAction.IDLE,
-    val serviceActionError: String? = null
+    val serviceActionError: String? = null,
+    val usage: com.ajx.botforge.data.Usage.Bucket = com.ajx.botforge.data.Usage.Bucket(),
+    val usageModels: List<com.ajx.botforge.data.Usage.ModelStat> = emptyList()
 ) {
     val abnormalBots: List<BotConnectionState>
         get() = bots.filter {
@@ -160,7 +162,9 @@ object DashboardStore {
             personaCount = repo.personas().size,
             modelCount = repo.models().size,
             logTotal = repo.logs().size,
-            events = repo.logs().takeLast(6).reversed()
+            events = repo.logs().takeLast(6).reversed(),
+            usage = com.ajx.botforge.data.Usage.total(),
+            usageModels = com.ajx.botforge.data.Usage.snapshot()
         )
         settleAction()
     }
