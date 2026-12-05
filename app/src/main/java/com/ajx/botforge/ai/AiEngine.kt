@@ -2,6 +2,7 @@ package com.ajx.botforge.ai
 import com.ajx.botforge.ai.tool.Tool
 import com.ajx.botforge.ai.tool.toAnthropicSchema
 import com.ajx.botforge.data.AiFail
+import com.ajx.botforge.data.Usage
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import org.json.JSONArray
