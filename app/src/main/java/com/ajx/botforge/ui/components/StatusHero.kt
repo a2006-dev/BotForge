@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,12 +80,14 @@ fun StatusHero(
 
         if (metrics.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xl))
-            Row(
+            // wait（flow）多行：之前写死 take(3)，导致排在后面的令牌指标被静默丢弃
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxl)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                metrics.take(3).forEach { m ->
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                metrics.forEach { m ->
+                    Column {
                         Text(
                             text = m.label,
                             color = c.textLow,

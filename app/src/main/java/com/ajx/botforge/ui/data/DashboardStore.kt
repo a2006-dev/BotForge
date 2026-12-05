@@ -169,6 +169,14 @@ object DashboardStore {
         settleAction()
     }
 
+    /** 只刷新用量统计：纯内存读取，不碰文件，可以高频调用。 */
+    fun refreshUsage() {
+        _state.value = _state.value.copy(
+            usage = com.ajx.botforge.data.Usage.total(),
+            usageModels = com.ajx.botforge.data.Usage.snapshot()
+        )
+    }
+
     fun refreshBots() {
         _state.value = _state.value.copy(
             summary = BotManager.summary(),
