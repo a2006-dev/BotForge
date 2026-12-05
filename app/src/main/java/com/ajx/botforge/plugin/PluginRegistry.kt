@@ -17,6 +17,7 @@ object PluginRegistry {
     private val plugins = mutableListOf<PluginManifest>()
     private val commandIndex = mutableMapOf<String, PluginCommand>()
     private val cmdOwner = mutableMapOf<String, CommandHost>()
+    private val hookIndex = mutableMapOf<String, MutableList<HookEntry>>()
     private val v2Groups = mutableListOf<CommandGroup>()
     private val v2Specs = mutableMapOf<String, PackageSpec>()
     private val loadedIds = mutableSetOf<String>()
@@ -90,6 +91,7 @@ object PluginRegistry {
         plugins.clear()
         commandIndex.clear()
         cmdOwner.clear()
+        hookIndex.clear()
         v2Groups.clear()
         v2Specs.clear()
         loadedIds.clear()
@@ -148,6 +150,12 @@ object PluginRegistry {
             }
             plugins.add(manifest)
             loadedIds.add(manifest.id)
+            if (manifest.events.isNotEmpty()) {
+                val hookHost = CommandHost(manifest.id, manifest.dir, manifest.runtime, manifest)
+                for (e in manifest.events) {
+                    hookIndex.getOrPut(e.event) { mutableListOf() }.add(HookEntry(hookHost, e))
+                }
+            }
             for (c in manifest.commands) {
                 if (commandIndex.containsKey(c.command)) {
                     Logger.w("Plugin", "指令冲突 /${c.command}：${manifest.id} 被忽略")
@@ -224,6 +232,12 @@ object PluginRegistry {
 
     fun setEnabled(id: String, on: Boolean) {
         PackagePrefs.setPluginEnabled(id, on)
+    }
+
+    fun hooks(event: String): List<HookEntry> {
+        if (!loaded) reload()
+        val list = hookIndex[event.lowercase()] ?: return emptyList()
+        return list.filter { enabled(it.host.id) }
     }
 
     fun find(command: String): PluginCommand? {

@@ -29,6 +29,29 @@ object PluginRunner {
         return execute(host, cmd.command, cmd.entry, cmd.timeout, args, emptyList(), context, bridge)
     }
 
+    fun runHook(
+        entry: HookEntry,
+        event: String,
+        extra: Map<String, String>,
+        context: Context? = null,
+        bridge: PluginBridge.Ctx? = null
+    ): Result {
+        val pairs = extra.entries
+            .filter { isEnvKey(it.key) }
+            .map { "BF_" + it.key to it.value }
+        return execute(
+            host = entry.host,
+            tag = "event:$event",
+            entry = entry.event.entry,
+            timeoutSec = entry.event.timeout,
+            args = emptyList(),
+            paramValues = emptyList(),
+            context = context,
+            bridge = bridge,
+            extraEnvs = pairs
+        )
+    }
+
     fun runUiAction(
         host: CommandHost,
         action: PackageUiAction,
@@ -57,16 +80,19 @@ object PluginRunner {
         args: List<String>,
         paramValues: List<Pair<String, String>>,
         context: Context?,
-        bridge: PluginBridge.Ctx?
+        bridge: PluginBridge.Ctx?,
+        extraEnvs: List<Pair<String, String>> = emptyList()
     ): Result {
         val script = File(host.dir, entry)
         if (!script.exists()) return Result(false, "入口脚本不存在：$entry")
         if (!script.isFile) return Result(false, "入口不是文件：$entry")
 
         if (host.runtime == Runtime.PROOT) {
-            return runInProot(context, host, timeoutSec, script, args, paramValues, bridge)
+            return runInProot(context, host, timeoutSec, script, args, paramValues, bridge, extraEnvs)
         }
-        return runWithSystemSh(host, tag, timeoutSec, script, args, paramValues, context, bridge)
+        return runWithSystemSh(
+            host, tag, timeoutSec, script, args, paramValues, context, bridge, extraEnvs
+        )
     }
 
     private fun runWithSystemSh(
@@ -77,7 +103,8 @@ object PluginRunner {
         args: List<String>,
         paramValues: List<Pair<String, String>>,
         context: Context?,
-        bridge: PluginBridge.Ctx?
+        bridge: PluginBridge.Ctx?,
+        extraEnvs: List<Pair<String, String>> = emptyList()
     ): Result {
         val bridgeDir = if (bridge != null && context != null) {
             PluginBridge.prepare(context, host.dir)
@@ -94,7 +121,7 @@ object PluginRunner {
             val pb = ProcessBuilder(listOf("/system/bin/sh", script.absolutePath) + args)
             pb.directory(host.dir)
             pb.redirectErrorStream(true)
-            val base = envPairs(host, args, paramValues, host.dir.absolutePath)
+            val base = envPairs(host, args, paramValues, host.dir.absolutePath) + extraEnvs
             val pairs = if (bridgeDir != null) base + PluginBridge.env(host.dir) else base
             for ((k, v) in pairs) {
                 pb.environment()[k] = v
@@ -150,7 +177,8 @@ object PluginRunner {
         script: File,
         args: List<String>,
         paramValues: List<Pair<String, String>>,
-        bridge: PluginBridge.Ctx?
+        bridge: PluginBridge.Ctx?,
+        extraEnvs: List<Pair<String, String>> = emptyList()
     ): Result {
         if (context == null) {
             return Result(false, "该包声明 runtime=proot，但调用方没有传入上下文，无法启动容器。")
@@ -174,7 +202,7 @@ object PluginRunner {
         }
 
         val command = buildString {
-            for ((k, v) in envPairs(host, args, paramValues, guestDir) + guestBridge) {
+            for ((k, v) in envPairs(host, args, paramValues, guestDir) + guestBridge + extraEnvs) {
                 append("export ").append(k).append('=').append(shellQuote(v)).append('\n')
             }
             append("bash ").append(shellQuote(guestScript))

@@ -12,6 +12,11 @@ class CommandHost(
     val manifest: PluginManifest? = null
 )
 
+data class HookEntry(
+    val host: CommandHost,
+    val event: PluginEvent
+)
+
 object PackageCommandBridge {
 
     fun toPluginCommand(cmd: PackageCommand): PluginCommand {

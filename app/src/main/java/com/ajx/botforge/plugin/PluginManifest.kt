@@ -13,6 +13,7 @@ data class PluginManifest(
     val author: String,
     val description: String,
     val commands: List<PluginCommand>,
+    val events: List<PluginEvent> = emptyList(),
     val config: List<PluginConfigField> = emptyList(),
     val license: String = "",
     val homepage: String = "",
@@ -77,7 +78,8 @@ data class PluginManifest(
                         )
                     }
                 }
-                if (cmds.isEmpty()) return null
+                val events = parseEvents(json)
+                if (cmds.isEmpty() && events.isEmpty()) return null
                 val releaseDate = json.optString("releaseDate").trim()
                 val updatedDate = json.optString("updatedDate").trim()
                 PluginManifest(
@@ -88,6 +90,7 @@ data class PluginManifest(
                     author = json.optString("author", ""),
                     description = json.optString("description", ""),
                     commands = cmds,
+                    events = events,
                     config = cfg,
                     license = json.optString("license", "").trim(),
                     homepage = json.optString("homepage", "").trim(),
@@ -103,6 +106,24 @@ data class PluginManifest(
             } catch (e: Exception) {
                 null
             }
+        }
+
+        private fun parseEvents(json: JSONObject): List<PluginEvent> {
+            val arr = json.optJSONArray("events") ?: return emptyList()
+            val out = mutableListOf<PluginEvent>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("event").trim().lowercase()
+                if (name.isEmpty()) continue
+                out.add(
+                    PluginEvent(
+                        event = name,
+                        entry = o.optString("entry", "hook.sh"),
+                        timeout = o.optInt("timeout", 60).coerceIn(1, 120)
+                    )
+                )
+            }
+            return out
         }
 
         private fun parsePermissions(json: JSONObject): List<String> {
@@ -151,6 +172,12 @@ data class PluginCommand(
 ) {
     fun allows(scene: String): Boolean = scope.contains(scene)
 }
+
+data class PluginEvent(
+    val event: String,
+    val entry: String,
+    val timeout: Int
+)
 
 data class CommandGroup(
     val id: String,

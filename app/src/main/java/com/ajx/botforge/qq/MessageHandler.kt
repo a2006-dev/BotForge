@@ -21,6 +21,7 @@ import com.ajx.botforge.ai.tool.AskGate
 import com.ajx.botforge.ai.tool.AuditContext
 import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.plugin.PluginGuard
+import com.ajx.botforge.plugin.PluginHooks
 import com.ajx.botforge.ui.text.Txt
 
 object MessageHandler {
@@ -98,6 +99,10 @@ object MessageHandler {
                 return HandleOutcome.sent(emptyList())
             }
         }
+
+        // 插件群消息钩子：先于指令分发，避免 / 开头的消息也漏审。
+        runCatching { PluginHooks.onGroupMessage(ctx, bot, ev) }
+            .onFailure { Logger.w("Plugin", "投递群消息事件失败：${'$'}{it.message}") }
 
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED

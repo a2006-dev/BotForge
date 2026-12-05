@@ -55,7 +55,8 @@ object PluginBridge {
         val userOpenId: String = "",
         val messageId: String = "",
         val text: String = "",
-        val appContext: Context
+        val appContext: Context,
+        val images: List<String> = emptyList()
     )
 
     fun dirOf(hostDir: File): File = File(hostDir, DIR_NAME)
@@ -242,6 +243,7 @@ object PluginBridge {
         .put("userOpenId", ctx.userOpenId)
         .put("messageId", ctx.messageId)
         .put("text", ctx.text)
+        .put("images", JSONArray(ctx.images))
         .put("actions", JSONArray(ACTIONS))
         .put("bridgeVersion", VERSION)
 
@@ -259,10 +261,14 @@ object PluginBridge {
     private fun replyText(bot: Config.Bot, ctx: Ctx, args: JSONObject): String {
         val text = args.optString("text")
         if (text.isEmpty()) throw IllegalStateException("text 不能为空")
-        val mid = ctx.messageId.ifEmpty { null }
-        val ok = when (ctx.scene) {
-            "group" -> QqApi.sendGroup(bot, ctx.groupOpenId, text, mid, 1)
-            "c2c" -> QqApi.sendC2C(bot, ctx.userOpenId, text, mid, 1)
+        val private = args.optString("target") == "private"
+        val quoteOff = args.optString("quote") == "false"
+        val mid = if (private || quoteOff) null else ctx.messageId.ifEmpty { null }
+        val ok = when {
+            private && ctx.userOpenId.isNotEmpty() ->
+                QqApi.sendC2C(bot, ctx.userOpenId, text, null, 1)
+            ctx.scene == "group" -> QqApi.sendGroup(bot, ctx.groupOpenId, text, mid, 1)
+            ctx.scene == "c2c" -> QqApi.sendC2C(bot, ctx.userOpenId, text, mid, 1)
             else -> false
         }
         if (!ok) throw IllegalStateException("消息发送失败")
