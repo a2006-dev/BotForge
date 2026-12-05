@@ -360,13 +360,15 @@ class BotClient(
                         Logger.i("Bot", "会话已恢复")
                         publishState(BotConnState.CONNECTED, connectedAt = g.connectedAt)
                     }
-                    "GROUP_AT_MESSAGE_CREATE",
-                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj)
+                    "GROUP_AT_MESSAGE_CREATE" -> onGroupMessage(obj, isAt = true)
+                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj, isAt = false)
                     "C2C_MESSAGE_CREATE" -> onC2cMessage(obj)
                     "GROUP_MEMBER_ADD" -> onGroupMemberAdd(obj)
                     "GROUP_MEMBER_REMOVE" -> onGroupMemberRemove(obj)
                     "GROUP_ADD_ROBOT" -> onGroupAddRobot(obj)
                     "GROUP_DEL_ROBOT" -> onGroupDelRobot(obj)
+                    "GROUP_MSG_REJECT" -> onGroupMsgSwitch(obj, rejected = true)
+                    "GROUP_MSG_RECEIVE" -> onGroupMsgSwitch(obj, rejected = false)
                     "FRIEND_ADD" -> onFriendAdd(obj)
                     "FRIEND_DEL" -> onFriendDel(obj)
                     "INTERACTION_CREATE" -> onInteractionCreate(obj)
@@ -473,15 +475,25 @@ class BotClient(
         return out
     }
 
-    private fun onGroupMessage(obj: JSONObject) {
+    /**
+     * GROUP_AT_MESSAGE_CREATE 本身就是「@了机器人」，且官方已把 @ 前缀从 content 里剥掉，
+     * 因此不能再用 content 是否含 @ 判断；全量模式 GROUP_MESSAGE_CREATE 要看 mentions.is_you。
+     */
+    private fun onGroupMessage(obj: JSONObject, isAt: Boolean) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid")
         val msgId = d.optString("id")
         val content = d.optString("content").trim()
         val author = d.optJSONObject("author")?.optString("member_openid") ?: ""
         val images = parseImages(d)
+        val mentionedMe = isAt || mentionsMe(d)
 
-        if (!accept(groupOpenId, msgId, content, images.isNotEmpty())) return
+        Logger.i(
+            "Bot",
+            "收到群事件 at=$isAt group=${groupOpenId.takeLast(6)} 文本=${content.take(30)}"
+        )
+
+        if (!accept(groupOpenId, msgId, content, images.isNotEmpty(), mentionedMe)) return
 
         val ev = Event("group", groupOpenId, author, msgId, content, d, images)
         Logger.i(
@@ -515,6 +527,22 @@ class BotClient(
             "Bot",
             String.format(Txt.MEMBER_EVENT_REMOVED_FMT, groupOpenId.takeLast(6), memberOpenId.takeLast(6))
         )
+    }
+
+    /**
+     * 群管理员在机器人资料页关掉「接收消息」后，平台不再推送该群任何消息事件，
+     * 只在关闭瞬间推一条 GROUP_MSG_REJECT。很多「拉进群收不到消息」都是这个开关。
+     */
+    private fun onGroupMsgSwitch(obj: JSONObject, rejected: Boolean) {
+        val d = obj.optJSONObject("d") ?: return
+        val groupOpenId = d.optString("group_openid").trim()
+        val text = String.format(
+            Txt.GROUP_MSG_SWITCH_FMT,
+            groupOpenId.takeLast(6),
+            if (rejected) Txt.GROUP_MSG_OFF else Txt.GROUP_MSG_ON
+        )
+        Logger.w("Bot", "★ $text")
+        reportStatus(text)
     }
 
     private fun onGroupAddRobot(obj: JSONObject) {
@@ -688,7 +716,22 @@ class BotClient(
         }
     }
 
-    private fun accept(key: String, msgId: String, content: String, hasImage: Boolean = false): Boolean {
+    private fun mentionsMe(d: JSONObject): Boolean {
+        val arr = d.optJSONArray("mentions") ?: return false
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            if (m.optBoolean("is_you", false)) return true
+        }
+        return false
+    }
+
+    private fun accept(
+        key: String,
+        msgId: String,
+        content: String,
+        hasImage: Boolean = false,
+        mentionedMe: Boolean = false
+    ): Boolean {
         if (msgId.isEmpty()) return false
         synchronized(seen) {
             if (seen.containsKey(msgId)) {
@@ -697,7 +740,10 @@ class BotClient(
             }
             seen[msgId] = System.currentTimeMillis()
         }
-        if (content.isEmpty() && !hasImage) return false
+        if (content.isEmpty() && !hasImage) {
+            Logger.i("Bot", "空文本且无图片，跳过")
+            return false
+        }
 
         if (key.startsWith("c2c:")) return true
 
@@ -707,9 +753,9 @@ class BotClient(
                 Logger.i("Bot", "该群已禁用")
                 return false
             }
-            if (gc.requireAt) {
-                val atMe = content.contains("<@") || content.contains("@")
-                if (!atMe) return false
+            if (gc.requireAt && !mentionedMe) {
+                Logger.i("Bot", "该群设置为仅响应@机器人，本条未@，跳过")
+                return false
             }
         } else {
             Logger.i("Bot", "未配置的群 $key，忽略")

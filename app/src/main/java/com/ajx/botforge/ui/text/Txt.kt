@@ -356,6 +356,12 @@ object Txt {
     const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 openid: %s"
     const val GROUP_EVENT_OP_MEMBER_MISSING = "操作者 openid 缺失"
 
+    const val GROUP_MSG_SWITCH_FMT = "群 %s 的「接收消息」已%s"
+
+    const val GROUP_MSG_OFF = "被管理员关闭，机器人将收不到该群任何消息"
+
+    const val GROUP_MSG_ON = "重新开启"
+
     const val GROUP_ROBOT_ADDED = "机器人加入群"
     const val GROUP_ROBOT_REMOVED = "机器人离开群"
     const val GROUP_EVENT_REGISTERED = "已写入发现记录"
