@@ -26,6 +26,16 @@ class BotForgeRepository {
     suspend fun saveBot(bot: Config.Bot): Unit = withContext(Dispatchers.IO) {
         Config.withWriteLock {
             val list = Config.readBots()
+            // 防呆：启用中的机器人必须有 AppSecret
+            if (bot.enabled && bot.appSecret.isBlank()) {
+                throw IllegalStateException(
+                    String.format(
+                        java.util.Locale.US,
+                        Txt.BOT_SECRET_MISSING_FMT,
+                        bot.name.ifBlank { bot.id }
+                    )
+                )
+            }
             // 防呆：同一 AppID 不允许同时启用两个机器人
             if (bot.enabled) {
                 val clash = list.firstOrNull {
@@ -66,6 +76,16 @@ class BotForgeRepository {
                 val index = list.indexOfFirst { it.id == id }
                 if (index >= 0) {
                     val target = list[index]
+                    // 防呆：启用中的机器人必须有 AppSecret
+                    if (enabled && target.appSecret.isBlank()) {
+                        throw IllegalStateException(
+                            String.format(
+                                java.util.Locale.US,
+                                Txt.BOT_SECRET_MISSING_FMT,
+                                target.name.ifBlank { target.id }
+                            )
+                        )
+                    }
                     // 防呆：同一 AppID 不允许同时启用两个机器人
                     val clash = if (enabled) {
                         list.firstOrNull {

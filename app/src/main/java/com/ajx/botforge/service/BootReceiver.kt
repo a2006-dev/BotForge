@@ -27,6 +27,8 @@ class BootReceiver : BroadcastReceiver() {
         val ok = ShizukuKeepAlive.startService(ctx.applicationContext)
         Logger.i("Boot", "Shizuku 提权拉起: $ok")
 
+        val started = BotService.start(ctx.applicationContext)
+        Logger.i("Boot", "直接拉起主服务: $started")
         BotService.scheduleRestart(ctx.applicationContext, 5000L)
     }
 }

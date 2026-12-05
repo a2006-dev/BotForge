@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.ajx.botforge.App
 import com.ajx.botforge.R
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.CrashLog
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.qq.BotManager
 import com.ajx.botforge.qq.ProactiveScheduler
@@ -25,16 +26,23 @@ class BotService : Service() {
         running = true
         instance = this
         startedAt = System.currentTimeMillis()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTI_ID,
-                buildNotification("正在启动…"),
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTI_ID, buildNotification("正在启动…"))
+        // 部分 ROM（ColorOS 等）禁止后台启动前台服务，startForeground 会抛异常；
+        // 这里不能让它冒到主线程造成闪退，只能降级并记录原因。
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTI_ID,
+                    buildNotification("正在启动…"),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTI_ID, buildNotification("正在启动…"))
+            }
+            Logger.i("Service", "前台服务已创建")
+        }.onFailure {
+            Logger.e("Service", "前台服务提升失败（${it.javaClass.simpleName}）: ${it.message}")
+            CrashLog.note("startForeground", it)
         }
-        Logger.i("Service", "前台服务已创建")
         if (Config.keepAlive) KeepAliveOverlay.acquire(applicationContext)
         startGuard()
         BotManager.start(applicationContext)
@@ -106,7 +114,10 @@ class BotService : Service() {
             } else {
                 startService(i)
             }
-        }.onFailure { Logger.w("Service", "守护服务启动失败: ${it.message}") }
+        }.onFailure {
+            Logger.w("Service", "守护服务启动失败（${it.javaClass.simpleName}）: ${it.message}")
+            CrashLog.note("service.startGuard", it)
+        }
     }
 
     private fun stopSelfSafely() {
@@ -162,17 +173,26 @@ class BotService : Service() {
             startedAt = 0L
         }
 
-        fun start(ctx: Context) {
+        fun start(ctx: Context): Boolean {
             val i = Intent(ctx, BotService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ctx.startForegroundService(i)
-            } else {
-                ctx.startService(i)
+            return runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ctx.startForegroundService(i)
+                } else {
+                    ctx.startService(i)
+                }
+                true
+            }.getOrElse {
+                Logger.e("Service", "启动前台服务被拒绝（${it.javaClass.simpleName}）: ${it.message}")
+                CrashLog.note("startForegroundService", it)
+                false
             }
         }
 
         fun stop(ctx: Context) {
-            ctx.startService(Intent(ctx, BotService::class.java).apply { action = ACTION_STOP })
+            runCatching {
+                ctx.startService(Intent(ctx, BotService::class.java).apply { action = ACTION_STOP })
+            }.onFailure { Logger.w("Service", "停止指令发送失败: ${it.message}") }
         }
 
         fun cancelScheduledRestart(ctx: Context) {

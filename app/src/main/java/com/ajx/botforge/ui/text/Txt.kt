@@ -1047,6 +1047,10 @@ object Txt {
 
     const val BOTEDIT_APPID_PLACEHOLDER = "QQ 开放平台分配的 AppID"
 
+    const val BOT_SECRET_MISSING = "启用状态下必须填写 AppSecret，否则无法通过 QQ 开放平台鉴权"
+
+    const val BOT_SECRET_MISSING_FMT = "机器人「%s」没有填 AppSecret，无法启用；请先编辑补齐或先禁用"
+
     const val BOT_DUP_APPID_FMT = "AppID %s 已被机器人「%s」占用且处于启用状态，同一 AppID 只能启用一个；请先禁用另一个，或改填别的 AppID"
 
 
@@ -1818,6 +1822,10 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val LOG_CLEAR_VIEW = "清空当前视图"
     const val LOG_CLEAR_SCOPE_HINT = "「清空当前视图」仅移除内存中的当前记录，磁盘存档不受影响"
     const val LOG_CLEAR_DISK = "清空磁盘存档"
+
+    const val LOG_EXPORT = "导出日志"
+
+    const val LOG_EXPORT_DESC = "把运行日志与崩溃记录打包分享出去，用于反馈闪退"
     const val LOG_CLEAR_DISK_DESC = "磁盘日志存档文件将被全部删除，删除后无法恢复；内存中已加载的记录不受影响。"
     const val LOG_CLEAR_DISK_FACT_KEEP_MEMORY = "仅删除磁盘存档文件，内存中已加载的记录保留，可继续查看"
     const val LOG_CLEAR_DISK_FACT_KEEP_CONFIG = "机器人配置与聊天记忆不受影响"

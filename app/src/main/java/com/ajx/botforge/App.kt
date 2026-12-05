@@ -27,7 +27,9 @@ class App : Application() {
         )
         com.ajx.botforge.ui.data.UiPrefs.load()
         com.ajx.botforge.ai.WebSearch.install(this)
+        com.ajx.botforge.data.CrashLog.install(this)
         com.ajx.botforge.data.Logger.i("App", "BotForge 启动 v${BuildConfig.VERSION_NAME}")
+        com.ajx.botforge.data.CrashLog.reportLastAtStartup(this)
         val appCtx = this
         Thread {
             runCatching {

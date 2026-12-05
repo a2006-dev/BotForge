@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import com.ajx.botforge.App
 import com.ajx.botforge.R
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.data.CrashLog
 import com.ajx.botforge.data.Logger
 
 class GuardService : Service() {
@@ -31,14 +32,19 @@ class GuardService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                GUARD_NOTI_ID,
-                buildGuardNotification(),
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(GUARD_NOTI_ID, buildGuardNotification())
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    GUARD_NOTI_ID,
+                    buildGuardNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(GUARD_NOTI_ID, buildGuardNotification())
+            }
+        }.onFailure {
+            Logger.e("Guard", "守护服务前台化失败（${it.javaClass.simpleName}）: ${it.message}")
+            com.ajx.botforge.data.CrashLog.note("guard.startForeground", it)
         }
         checking = true
         handler.postDelayed(tick, INTERVAL)
@@ -74,7 +80,11 @@ class GuardService : Service() {
                     startService(i)
                 }
                 true
-            }.getOrDefault(false)
+            }.getOrElse {
+                CrashLog.note("guard.startBotService", it)
+                Logger.w("Guard", "拉起主服务被拒绝（${it.javaClass.simpleName}）: ${it.message}")
+                false
+            }
 
             if (!normal) {
                 val ok = ShizukuKeepAlive.startService(applicationContext)

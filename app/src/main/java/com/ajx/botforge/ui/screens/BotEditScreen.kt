@@ -155,8 +155,11 @@ fun BotEditScreen(
         it.enabled && it.appId.trim() == appId.trim()
     }
 
+    // 防呆：启用中的机器人必须有 AppSecret，否则连上了也过不了鉴权，只会反复重连刷日志。
+    val secretMissing = enabled && appSecret.isBlank()
+
     val canSave = name.isNotBlank() && appId.isNotBlank() && !saving && !loadFailed &&
-        appIdConflict == null
+        appIdConflict == null && !secretMissing
 
     val persisted = savedBot
     val runtimeState = remember(persisted, runtimeRevision) {
@@ -289,7 +292,8 @@ fun BotEditScreen(
                 value = appSecret,
                 onValueChange = { appSecret = it },
                 placeholder = Txt.BOTEDIT_APPSECRET_PLACEHOLDER,
-                helper = Txt.BOTEDIT_APPSECRET_HELP
+                helper = Txt.BOTEDIT_APPSECRET_HELP,
+                error = if (secretMissing) Txt.BOT_SECRET_MISSING else null
             )
 
             Spacer(Modifier.height(Spacing.lg))
