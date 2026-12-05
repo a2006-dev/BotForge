@@ -61,7 +61,7 @@ object CrashLog {
                 .append(" (").append(BuildConfig.VERSION_CODE).append(")\n")
             append("机型: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
             append("系统: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
-            append("位置: ").append(where).append('\n\n')
+            append("位置: ").append(where).append("\n\n")
             append(error.stackTraceToString())
         }
         runCatching {
