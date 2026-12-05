@@ -1047,6 +1047,9 @@ object Txt {
 
     const val BOTEDIT_APPID_PLACEHOLDER = "QQ 开放平台分配的 AppID"
 
+    const val BOT_DUP_APPID_FMT = "AppID %s 已被机器人「%s」占用且处于启用状态，同一 AppID 只能启用一个；请先禁用另一个，或改填别的 AppID"
+
+
     const val BOTEDIT_APPSECRET_PLACEHOLDER = "留空表示不修改"
 
     const val BOTEDIT_APPSECRET_HELP = "密钥保存在本地保险箱，不会明文写入配置文件"

@@ -26,6 +26,22 @@ class BotForgeRepository {
     suspend fun saveBot(bot: Config.Bot): Unit = withContext(Dispatchers.IO) {
         Config.withWriteLock {
             val list = Config.readBots()
+            // 防呆：同一 AppID 不允许同时启用两个机器人
+            if (bot.enabled) {
+                val clash = list.firstOrNull {
+                    it.id != bot.id && it.enabled && it.appId.trim() == bot.appId.trim()
+                }
+                if (clash != null) {
+                    throw IllegalStateException(
+                        String.format(
+                            java.util.Locale.US,
+                            Txt.BOT_DUP_APPID_FMT,
+                            bot.appId.trim(),
+                            clash.name.ifBlank { clash.id }
+                        )
+                    )
+                }
+            }
             val index = list.indexOfFirst { it.id == bot.id }
             if (index >= 0) list[index] = bot else list.add(bot)
             Config.saveBots(list)
@@ -49,7 +65,26 @@ class BotForgeRepository {
                 val list = Config.readBots()
                 val index = list.indexOfFirst { it.id == id }
                 if (index >= 0) {
-                    list[index] = list[index].copy(enabled = enabled)
+                    val target = list[index]
+                    // 防呆：同一 AppID 不允许同时启用两个机器人
+                    val clash = if (enabled) {
+                        list.firstOrNull {
+                            it.id != id && it.enabled && it.appId.trim() == target.appId.trim()
+                        }
+                    } else {
+                        null
+                    }
+                    if (clash != null) {
+                        throw IllegalStateException(
+                            String.format(
+                                java.util.Locale.US,
+                                Txt.BOT_DUP_APPID_FMT,
+                                target.appId.trim(),
+                                clash.name.ifBlank { clash.id }
+                            )
+                        )
+                    }
+                    list[index] = target.copy(enabled = enabled)
                     Config.saveBots(list)
                 }
             }

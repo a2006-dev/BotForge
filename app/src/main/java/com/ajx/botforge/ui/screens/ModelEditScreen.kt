@@ -191,7 +191,7 @@ fun ModelEditScreen(
     }
 
     // 模型名校验：只信任服务端列表里的 id。未获取列表时放行（避免离线不可编辑），但会提示。
-    val modelNameKnown: Boolean? = remember(fetched) {
+    val modelNameKnown: Boolean? = remember(fetched, model) {
         if (fetched.isEmpty()) null else fetched.any { it.id == model.trim() }
     }
     val modelNameBad = modelNameKnown == false && model.isNotBlank()

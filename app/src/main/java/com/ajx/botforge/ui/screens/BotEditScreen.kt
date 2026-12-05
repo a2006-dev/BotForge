@@ -45,6 +45,7 @@ import com.ajx.botforge.ui.components.ToggleRow
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.data.BotForgeRepository
 import com.ajx.botforge.ui.theme.FontSize
+import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Radius
 import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
@@ -52,6 +53,7 @@ import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun BotEditScreen(
@@ -78,6 +80,7 @@ fun BotEditScreen(
 
     var personas by remember { mutableStateOf<List<Config.Persona>>(emptyList()) }
     var models by remember { mutableStateOf<List<Config.Model>>(emptyList()) }
+    var otherBots by remember { mutableStateOf<List<Config.Bot>>(emptyList()) }
 
     var showPersonaPick by remember { mutableStateOf(false) }
     var showModelPick by remember { mutableStateOf(false) }
@@ -117,6 +120,7 @@ fun BotEditScreen(
         try {
             personas = repo.personas()
             models = repo.models()
+            otherBots = repo.bots().filter { it.id != botId }
             if (botId.isNotEmpty()) {
                 val b = repo.findBot(botId)
                 if (b == null) {
@@ -146,7 +150,13 @@ fun BotEditScreen(
     val personaName = personas.firstOrNull { it.id == personaId }?.name
     val modelName = models.firstOrNull { it.id == modelId }?.name
 
-    val canSave = name.isNotBlank() && appId.isNotBlank() && !saving && !loadFailed
+    // 防呆：同一个 AppID 只允许一个机器人处于启用状态，否则两条连接会互相顶线。
+    val appIdConflict = if (!enabled || appId.isBlank()) null else otherBots.firstOrNull {
+        it.enabled && it.appId.trim() == appId.trim()
+    }
+
+    val canSave = name.isNotBlank() && appId.isNotBlank() && !saving && !loadFailed &&
+        appIdConflict == null
 
     val persisted = savedBot
     val runtimeState = remember(persisted, runtimeRevision) {
@@ -259,6 +269,20 @@ fun BotEditScreen(
                 keyboardType = KeyboardType.Number,
                 helper = Txt.FIELD_APPID_HELP
             )
+            if (appIdConflict != null) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        Txt.BOT_DUP_APPID_FMT,
+                        appId.trim(),
+                        appIdConflict.name.ifBlank { appIdConflict.id }
+                    ),
+                    color = c.danger,
+                    fontSize = FontSize.caption,
+                    lineHeight = LineHeight.normal
+                )
+            }
             Spacer(Modifier.height(Spacing.md))
             PasswordField(
                 label = Txt.FIELD_APPSECRET_LABEL,
