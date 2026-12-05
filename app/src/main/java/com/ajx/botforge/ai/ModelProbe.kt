@@ -1,6 +1,7 @@
 package com.ajx.botforge.ai
 import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.ui.text.Txt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -90,12 +91,13 @@ object ModelProbe {
         }
     }
     /**
-     * 思考模式下 max_tokens 会被推理吃掉：DeepSeek 实测 8/32 均为 200 + 空正文，64 才出字。
-     * 因此思考开启时给足预算，否则沿用 8 的极简探针。
+     * 探针的 max_tokens 必须足够容纳推理。DeepSeek 默认就开思考（thinking 不传等于开启），
+     * 实测同一个模型：max_tokens=8 时 200 + 空正文（finish_reason=length，reasoning 吃满），
+     * max_tokens=400 时正常出字。所以只有在明确关闭思考时才敢用极小的 8。
      */
     private fun pingMaxTokens(model: Config.Model): Int {
         val t = model.thinking.trim().lowercase()
-        return if (t == "enabled") 256 else 8
+        return if (t == "disabled") 8 else 256
     }
 
     fun ping(model: Config.Model): PingResult {
@@ -113,7 +115,11 @@ object ModelProbe {
             val ms = System.currentTimeMillis() - t0
             if (reply.isNullOrBlank()) {
                 val f = AiFail.last
-                val why = if (f != null) f.reason() else "返回空正文（finish_reason=length？）"
+                val why = if (f != null) {
+                    f.reason()
+                } else {
+                    Txt.PROBE_EMPTY_BODY
+                }
                 PingResult(false, ms, why)
             } else {
                 PingResult(true, ms, "正常 · ${ms}ms · 回复「${reply.trim().take(16)}」")

@@ -1060,6 +1060,8 @@ object Txt {
 
     const val MODELEDIT_TIMEOUT_LABEL = "超时（秒）"
 
+    const val PROBE_EMPTY_BODY = "HTTP 200 但正文为空：多半是思考模式把 max_tokens 用完。把「思考模式」选为「关闭」再测。"
+
     const val MODELEDIT_THINKING_LABEL = "思考模式"
 
     const val MODELEDIT_THINKING_HINT = "DeepSeek 默认开启思考，小 maxTokens 会被推理吃光、正文为空；需要正文时选「关闭」。"
