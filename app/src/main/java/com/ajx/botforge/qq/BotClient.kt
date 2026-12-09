@@ -5,6 +5,7 @@ import com.ajx.botforge.data.FriendRegistry
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.MemberRegistry
+import com.ajx.botforge.plugin.PluginHooks
 import com.ajx.botforge.ui.text.Txt
 import org.json.JSONObject
 import java.net.URI

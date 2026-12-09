@@ -24,6 +24,7 @@ import com.ajx.botforge.ui.screens.ExtensionDetailScreen
 import com.ajx.botforge.ui.screens.ExtensionHubScreen
 import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.screens.ChatHistoryScreen
+import com.ajx.botforge.ui.screens.ModelAssignScreen
 import com.ajx.botforge.ui.screens.FriendListScreen
 import com.ajx.botforge.ui.screens.GroupListScreen
 import com.ajx.botforge.ui.screens.GroupMembersScreen
