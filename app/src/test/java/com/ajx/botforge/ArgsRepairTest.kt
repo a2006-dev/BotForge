@@ -3,8 +3,10 @@ package com.ajx.botforge
 import com.ajx.botforge.ai.tool.ArgsRepair
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArgsRepairTest {
@@ -85,11 +87,30 @@ class ArgsRepairTest {
         val broken = """{"cmd":"""
         val out = ArgsRepair.forUpstream(broken)
         assertNotNull(JSONObject(out))
+        assertEquals(broken, JSONObject(out).getString(ArgsRepair.RAW_KEY))
         assertEquals("{}", ArgsRepair.forUpstream(""))
     }
 
     @Test
-    fun `纯文本参数不会把整轮请求弄坏`() {
-        assertEquals("{}", ArgsRepair.forUpstream("帮我看看磁盘"))
+    fun `纯文本参数原样带着字段名传回去`() {
+        val out = ArgsRepair.forUpstream("帮我看看磁盘")
+        assertEquals("帮我看看磁盘", JSONObject(out).getString(ArgsRepair.RAW_KEY))
+        assertEquals(listOf("cmd"), ArgsRepair.textualKeys("""{"cmd": "curl "https://a.com""}"""))
+    }
+
+    @Test
+    fun `字符串里的裸双引号不会吃掉外层字段`() {
+        val fixed = ArgsRepair.repair("""{"cmd":"curl "https://example.com/a?b=1""}""")
+        assertNotNull(fixed)
+        assertEquals(
+            "curl \"https://example.com/a?b=1\"",
+            JSONObject(fixed!!).getString("cmd")
+        )
+    }
+
+    @Test
+    fun `修不好时 forUpstream 不再伪造空对象`() {
+        assertFalse(ArgsRepair.repairable("""{"cmd":"""))
+        assertTrue(ArgsRepair.repairable("""{"cmd":"ls"}"""))
     }
 }

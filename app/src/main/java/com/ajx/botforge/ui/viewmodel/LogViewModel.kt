@@ -17,10 +17,14 @@ data class LogState(
     val lines: List<Logger.Line> = emptyList(),
     val tailing: Boolean = true,
     val filterLevel: Int = -1,
+    val filterSource: String = "",
     val error: String? = null
 ) {
     val shown: List<Logger.Line>
-        get() = if (filterLevel < 0) lines else lines.filter { it.level == filterLevel }
+        get() = lines.filter { line ->
+            (filterLevel < 0 || line.level == filterLevel) &&
+                (filterSource.isEmpty() || Logger.sourceOf(line.text) == filterSource)
+        }
 }
 
 class LogViewModel(
@@ -69,6 +73,10 @@ class LogViewModel(
 
     fun setFilter(level: Int) {
         _state.update { it.copy(filterLevel = level) }
+    }
+
+    fun setSourceFilter(source: String) {
+        _state.update { it.copy(filterSource = source) }
     }
 
     private fun startPolling() {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -31,16 +32,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
+import com.ajx.botforge.data.QuietRange
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.OpenIdText
 import com.ajx.botforge.ui.components.PageTopBar
+import com.ajx.botforge.ui.components.PickDialog
 import com.ajx.botforge.ui.components.PrimaryButton
 import com.ajx.botforge.ui.components.RiskConfirmSheet
 import com.ajx.botforge.ui.components.RiskConfirmSpec
@@ -134,7 +138,7 @@ fun GroupListScreen(
                             groupOpenId = openId,
                             note = "",
                             enabled = true,
-                            requireAt = true
+                            requireAt = false
                         )
                     )
                 }
@@ -494,6 +498,45 @@ private fun ConfiguredGroupsBlock(
     }
 }
 
+/** 卡片一行摘要：把“会不会接话”讲清楚，而不是只写百分比。 */
+fun groupSpeechSummary(g: Config.GroupCfg): String {
+    if (!g.enabled) return Txt.GROUP_STATE_OFF
+    val parts = mutableListOf<String>()
+    parts.add(
+        if (g.requireAt) {
+            Txt.GROUP_STATE_LISTEN
+        } else {
+            String.format(
+                Txt.GROUP_REPLY_FMT,
+                replyLevelLabel(g.replyChanceSane)
+            )
+        }
+    )
+    val quiet = QuietRange.describe(g.quietRange)
+    if (quiet.isNotEmpty()) parts.add(quiet)
+    return if (parts.isEmpty()) Txt.GROUP_SUMMARY_PLAIN else parts.joinToString(" · ")
+}
+
+fun replyLevelLabel(chance: Int): String = when {
+    chance <= 10 -> Txt.GROUP_REPLY_RARE
+    chance <= 30 -> Txt.GROUP_REPLY_LOW
+    chance <= 50 -> Txt.GROUP_REPLY_HALF
+    chance < 100 -> Txt.GROUP_REPLY_MOST
+    else -> Txt.GROUP_REPLY_ALL
+}
+
+private fun groupStateOf(
+    g: Config.GroupCfg,
+    observed: GroupRegistry.SeenGroup?
+): Pair<String, StatusTone> = when {
+    !g.enabled -> Txt.GROUP_STATE_OFF to StatusTone.Neutral
+    observed != null && observed.hasLeft() -> Txt.GROUP_STATE_LEFT to StatusTone.Warning
+    observed == null -> Txt.GROUP_CONFIG_UNOBSERVED to StatusTone.Neutral
+    g.requireAt -> Txt.GROUP_STATE_LISTEN to StatusTone.Info
+    g.replyChanceSane <= 0 -> Txt.GROUP_STATE_LISTEN to StatusTone.Info
+    else -> Txt.GROUP_STATE_REPLY to StatusTone.Success
+}
+
 fun groupToolSummary(g: Config.GroupCfg): String {
         if (!g.toolsEnabled) return Txt.GROUP_TOOLS_OFF
         val tools = g.toolAllow.trim().ifEmpty { Txt.GROUP_TOOLS_ALL }
@@ -536,11 +579,8 @@ fun groupToolSummary(g: Config.GroupCfg): String {
                     fontSize = FontSize.caption
                 )
             }
-            if (observed == null) {
-                StatusBadge(text = Txt.GROUP_CONFIG_UNOBSERVED, tone = StatusTone.Neutral)
-            } else if (left) {
-                StatusBadge(text = Txt.GROUP_LEFT_TAG, tone = StatusTone.Warning)
-            }
+            val state = groupStateOf(group, observed)
+            StatusBadge(text = state.first, tone = state.second)
             if (busy) {
                 Spacer(Modifier.width(Spacing.xs))
                 StatusBadge(text = Txt.GROUP_ROW_BUSY, tone = StatusTone.Info)
@@ -550,6 +590,13 @@ fun groupToolSummary(g: Config.GroupCfg): String {
         Spacer(Modifier.height(Spacing.sm))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() }, !busy)
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() }, !busy)
+        Text(
+            text = groupSpeechSummary(group),
+            color = c.textMid,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+        Spacer(Modifier.height(Spacing.xs))
         Text(
             text = groupToolSummary(group),
             color = c.textLow,
@@ -842,6 +889,9 @@ private fun GroupEditorDialog(
     var toolsEnabled by remember { mutableStateOf(existing?.toolsEnabled ?: true) }
     var toolAllow by remember { mutableStateOf(existing?.toolAllow ?: "") }
     var pluginAllow by remember { mutableStateOf(existing?.pluginAllow ?: "") }
+    var replyChance by remember { mutableStateOf(existing?.replyChanceSane ?: 100) }
+    var quietRange by remember { mutableStateOf(existing?.quietRange ?: "") }
+    var showReplyPicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
@@ -854,7 +904,9 @@ private fun GroupEditorDialog(
             if (existing?.requireAt ?: false) "1" else "0",
             if (existing?.toolsEnabled ?: true) "1" else "0",
             existing?.toolAllow ?: "",
-            existing?.pluginAllow ?: ""
+            existing?.pluginAllow ?: "",
+            (existing?.replyChanceSane ?: 100).toString(),
+            existing?.quietRange ?: ""
         ).joinToString("|")
     }
 
@@ -865,7 +917,9 @@ private fun GroupEditorDialog(
         if (requireAt) "1" else "0",
         if (toolsEnabled) "1" else "0",
         toolAllow,
-        pluginAllow
+        pluginAllow,
+        replyChance.toString(),
+        quietRange.trim()
     ).joinToString("|")
 
     val dirty = initialSnapshot != snapshotOf()
@@ -883,6 +937,10 @@ private fun GroupEditorDialog(
             error = Txt.GROUP_OPENID_REQUIRED
             return
         }
+        QuietRange.problem(quietRange.trim())?.let {
+            error = it
+            return
+        }
         saving = true
         scope.launch {
             try {
@@ -895,7 +953,9 @@ private fun GroupEditorDialog(
                     requireAt = requireAt,
                     toolsEnabled = toolsEnabled,
                     toolAllow = toolAllow.trim(),
-                    pluginAllow = pluginAllow.trim()
+                    pluginAllow = pluginAllow.trim(),
+                    replyChance = replyChance,
+                    quietRange = quietRange.trim()
                 )
                 val oldIdx = originalGroupOpenId?.let { orig ->
                     gs.indexOfFirst { it.groupOpenId == orig }
@@ -932,6 +992,13 @@ private fun GroupEditorDialog(
         )
         Spacer(Modifier.height(Spacing.md))
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+
         FormField(
             label = Txt.GROUP_OPENID_LABEL,
             value = openId,
@@ -950,6 +1017,36 @@ private fun GroupEditorDialog(
         Spacer(Modifier.height(Spacing.md))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, enabled, { enabled = it })
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, requireAt, { requireAt = it })
+
+        Spacer(Modifier.height(Spacing.md))
+        PickRow(
+            label = Txt.GROUP_REPLY_TITLE,
+            value = replyLevelLabel(replyChance) + "（" + replySubLabel(replyChance) + "）",
+            onClick = { showReplyPicker = true }
+        )
+        Text(
+            text = Txt.GROUP_REPLY_DESC,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+
+        Spacer(Modifier.height(Spacing.md))
+        FormField(
+            label = Txt.GROUP_QUIET_TITLE,
+            value = quietRange,
+            onValueChange = { quietRange = it },
+            placeholder = Txt.GROUP_QUIET_PLACEHOLDER,
+            helper = QuietRange.problem(quietRange.trim())
+                ?: QuietRange.describe(quietRange.trim()).ifEmpty { Txt.GROUP_QUIET_HINT }
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        SpeechPreviewLine(
+            enabled = enabled,
+            requireAt = requireAt,
+            replyChance = replyChance,
+            quietRange = quietRange.trim()
+        )
 
         Spacer(Modifier.height(Spacing.md))
         ToggleLine(Txt.GROUP_TOOLS_ENABLED, toolsEnabled, { toolsEnabled = it })
@@ -985,6 +1082,8 @@ private fun GroupEditorDialog(
             )
         }
 
+        }
+
         if (error != null) {
             Spacer(Modifier.height(Spacing.sm))
             Text(text = error!!, color = c.textMid, fontSize = FontSize.caption)
@@ -1008,6 +1107,28 @@ private fun GroupEditorDialog(
         }
     }
 
+    if (showReplyPicker) {
+        val options = listOf(
+            Txt.GROUP_REPLY_RARE to Txt.GROUP_REPLY_SUB_RARE,
+            Txt.GROUP_REPLY_LOW to Txt.GROUP_REPLY_SUB_LOW,
+            Txt.GROUP_REPLY_HALF to Txt.GROUP_REPLY_SUB_HALF,
+            Txt.GROUP_REPLY_MOST to Txt.GROUP_REPLY_SUB_MOST,
+            Txt.GROUP_REPLY_ALL to Txt.GROUP_REPLY_SUB_ALL
+        )
+        val atlas = listOf(10, 30, 50, 80, 100)
+        val found = atlas.indexOfFirst { it == replyChance }
+        PickDialog(
+            title = Txt.GROUP_REPLY_TITLE,
+            options = options,
+            selectedIndex = if (found < 0) atlas.size - 1 else found,
+            onPick = {
+                replyChance = atlas[it]
+                showReplyPicker = false
+            },
+            onDismiss = { showReplyPicker = false }
+        )
+    }
+
     if (showLeaveConfirm) {
         ConfirmDialog(
             title = Txt.EDIT_LEAVE_TITLE,
@@ -1022,6 +1143,59 @@ private fun GroupEditorDialog(
             onDismiss = { showLeaveConfirm = false }
         )
     }
+}
+
+fun replySubLabel(chance: Int): String = when {
+    chance <= 10 -> Txt.GROUP_REPLY_SUB_RARE
+    chance <= 30 -> Txt.GROUP_REPLY_SUB_LOW
+    chance <= 50 -> Txt.GROUP_REPLY_SUB_HALF
+    chance < 100 -> Txt.GROUP_REPLY_SUB_MOST
+    else -> Txt.GROUP_REPLY_SUB_ALL
+}
+
+@Composable
+private fun PickRow(label: String, value: String, onClick: () -> Unit) {
+    val c = botColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, color = c.textHigh, fontSize = FontSize.body)
+        Spacer(Modifier.weight(1f))
+        Text(text = value, color = c.textMid, fontSize = FontSize.caption)
+    }
+}
+
+/** 只读预告：直接写出当前配置的结论，省得用户去猜。 */
+@Composable
+private fun SpeechPreviewLine(
+    enabled: Boolean,
+    requireAt: Boolean,
+    replyChance: Int,
+    quietRange: String
+) {
+    val c = botColors
+    val quietNote = if (QuietRange.minutesOf(quietRange) > 0) {
+        String.format(Txt.GROUP_SPEECH_PREVIEW_QUIET_SUFFIX, quietRange)
+    } else {
+        ""
+    }
+    val verdict = when {
+        !enabled -> Txt.GROUP_SPEECH_PREVIEW_OFF
+        requireAt -> Txt.GROUP_SPEECH_PREVIEW_AT_ONLY
+        replyChance <= 0 -> Txt.GROUP_SPEECH_PREVIEW_AT_ONLY
+        else -> Txt.GROUP_SPEECH_PREVIEW_AT +
+            "，其余消息按「" + replyLevelLabel(replyChance) + "」" + quietNote
+    }
+    Text(
+        text = String.format(Txt.GROUP_SPEECH_PREVIEW_FMT, "在吗", verdict),
+        color = c.textLow,
+        fontSize = FontSize.caption,
+        lineHeight = LineHeight.normal
+    )
 }
 
 @Composable

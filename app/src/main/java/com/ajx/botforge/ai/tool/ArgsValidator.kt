@@ -11,6 +11,8 @@ object ArgsValidator {
         listOf("string", "number", "integer", "boolean", "object", "array")
 
     private const val PREVIEW_MAX = 40
+
+    private const val SRC_PREVIEW_MAX = 200
     private const val ENUM_MAX = 6
     private const val DEPTH_MAX = 8
 
@@ -28,12 +30,19 @@ object ArgsValidator {
 
     fun inspect(schema: JSONObject, rawArgs: String): Gate {
         val args = ArgsRepair.parse(rawArgs)
-            ?: return Gate.BadJson("NotJSON")
+            ?: return Gate.BadJson(badJsonDetail(rawArgs))
         val violation = validate(schema, args)
         return if (violation == null) Gate.Pass(args) else Gate.Mismatch(violation)
     }
 
     fun parseArgs(rawArgs: String): JSONObject? = ArgsRepair.parse(rawArgs)
+
+    fun badJsonDetail(rawArgs: String): String {
+        if (rawArgs.isBlank()) return "NotJSON"
+        val keys = ArgsRepair.textualKeys(rawArgs)
+        val seen = if (keys.isEmpty()) "没识别出字段名" else "能认出的字段 " + keys.joinToString()
+        return seen + "；原文 " + rawArgs.take(SRC_PREVIEW_MAX)
+    }
 
     fun parseSchema(raw: String): JSONObject? = try {
         JSONObject(raw)

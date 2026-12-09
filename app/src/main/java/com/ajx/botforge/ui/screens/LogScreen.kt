@@ -4,6 +4,8 @@ import com.ajx.botforge.ui.text.Txt
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -147,6 +149,27 @@ fun LogScreen(onBack: () -> Unit) {
             FilterChip(Txt.LOG_LEVEL_INFO, selected = state.filterLevel == 0) { vm.setFilter(0) }
             FilterChip(Txt.LOG_LEVEL_WARN, selected = state.filterLevel == 1) { vm.setFilter(1) }
             FilterChip(Txt.LOG_LEVEL_ERROR, selected = state.filterLevel == 2) { vm.setFilter(2) }
+        }
+
+        val sources = Logger.sources(state.lines)
+        if (sources.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                FilterChip(
+                    Txt.LOG_SOURCE_ALL,
+                    selected = state.filterSource.isEmpty()
+                ) { vm.setSourceFilter("") }
+                sources.forEach { tag ->
+                    FilterChip(tag, selected = state.filterSource == tag) {
+                        vm.setSourceFilter(tag)
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(Spacing.sm))

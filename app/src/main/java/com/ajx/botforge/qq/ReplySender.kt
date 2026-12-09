@@ -12,7 +12,25 @@ object ReplySender {
 
     private const val GAP_MS = 450L
 
+    /** 腾讯接口对一条入站消息最多允许回 5 条，超过的第 6 条起会被静默丢弃。 */
+    const val QUOTA_MAX = 5
+
     private val seqs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    private val quota = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    fun quotaUsed(msgId: String): Int = if (msgId.isEmpty()) 0 else quota[msgId]?.get() ?: 0
+
+    fun quotaLeft(msgId: String): Int = (QUOTA_MAX - quotaUsed(msgId)).coerceAtLeast(0)
+
+    private fun consumeQuota(msgId: String): Boolean {
+        if (msgId.isEmpty()) return true
+        if (quota.size > 256) quota.clear()
+        val c = quota.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger() }
+        if (c.get() >= QUOTA_MAX) return false
+        c.incrementAndGet()
+        return true
+    }
 
     fun allocSeq(msgId: String?): Int = nextSeq(msgId)
 
@@ -65,6 +83,11 @@ object ReplySender {
                 else -> return@execute
             }
             if (target.isEmpty()) return@execute
+            // 语音在后台线程合成，轮到时配额可能已被正文和附件用完。
+            if (!consumeQuota(ev.messageId)) {
+                Logger.w("Voice", "本条消息已回满 $QUOTA_MAX 条，语音不再发")
+                return@execute
+            }
             val name = "reply-${bot.name}.wav"
             val ok = runCatching {
                 QqApi.sendVoice(bot, ev.scene, target, name, bytes, ev.messageId.ifEmpty { null }, allocSeq(ev.messageId))
@@ -107,7 +130,12 @@ object ReplySender {
     ): Int {
         var seq = if (seqStart > 0) seqStart else 0
         var sent = 0
-        chunks.forEachIndexed { index, c ->
+        val budget = if (ev.messageId.isEmpty()) chunks.size else quotaLeft(ev.messageId)
+        if (budget <= 0) {
+            Logger.w("Msg", "本条消息已回满 $QUOTA_MAX 条，剩下的不再发")
+            return 0
+        }
+        chunks.take(budget).forEachIndexed { index, c ->
             if (index > 0 && gapMs > 0) {
                 try {
                     Thread.sleep(gapMs)
@@ -116,6 +144,7 @@ object ReplySender {
                 }
             }
             try {
+                consumeQuota(ev.messageId)
                 val mid = ev.messageId.ifEmpty { null }
                 val use = if (seq > 0) seq else nextSeq(mid)
                 val ok = when (ev.scene) {
@@ -173,6 +202,10 @@ object ReplySender {
             append("回复 /确认 ").append(p.code).append(" 放行，/拒绝 ").append(p.code).append(" 取消。")
         }
         val msgId = ev.messageId.ifEmpty { null }
+        if (!consumeQuota(ev.messageId)) {
+            Logger.w("Msg", "本条消息已回满 $QUOTA_MAX 条，确认卡片不再发")
+            return false
+        }
         val ok = runCatching {
             QqApi.sendAskCard(bot, ev.scene, target, md, plain, p.code, msgId, seq + 1)
         }.getOrDefault(false)
@@ -215,6 +248,10 @@ object ReplySender {
         var failedReason = ""
         for (item in items) {
             index++
+            if (!consumeQuota(ev.messageId)) {
+                Logger.w("Media", "本条消息已回满 $QUOTA_MAX 条，附件留在队列里下轮再发")
+                break
+            }
             val failure = try {
                 val bytes = item.file.readBytes()
                 val ok = when (item.kind) {

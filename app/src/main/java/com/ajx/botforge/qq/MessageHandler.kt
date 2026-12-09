@@ -23,11 +23,16 @@ import com.ajx.botforge.ai.tool.BuiltinTools
 import com.ajx.botforge.plugin.PluginGuard
 import com.ajx.botforge.plugin.PluginHooks
 import com.ajx.botforge.ui.text.Txt
+import java.util.Calendar
+import kotlin.random.Random
 
 object MessageHandler {
 
     private val sessionLocks =
         java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
+
+    /** 正文里出现 @ 别人：QQ 已把 @ 换成 <@openid> 形式，机器人自己的 @ 由事件类型判定。 */
+    private val MENTION = Regex("<@[^>]*>|(^|\\s)@\\S{1,24}")
 
     private fun <T> withSessionLock(key: String, block: () -> T): T {
         val lock = sessionLocks.computeIfAbsent(key) { java.util.concurrent.locks.ReentrantLock() }
@@ -54,56 +59,33 @@ object MessageHandler {
         }
     }
 
-    fun handle(ctx: Context, bot: Config.Bot, ev: BotClient.Event): HandleOutcome {
-
-        if (CooldownGate.isDuplicate(ev.scene, ev.messageId)) return HandleOutcome.SKIPPED
-
+    private fun memKeyOf(bot: Config.Bot, ev: BotClient.Event): String =
         if (ev.scene == "group") {
-
-            runCatching {
-                GroupRegistry.noteGroupEvent(bot.id, ev.groupOpenId, ev.userOpenId)
-            }
-
-            runCatching {
-                MemberRegistry.noteMember(
-                    bot.id,
-                    ev.groupOpenId,
-                    ev.userOpenId
-                )
-            }
-            if (GroupRegistry.membershipOf(bot.id, ev.groupOpenId) ==
-                GroupRegistry.Membership.LEFT
-            ) {
-                Logger.w("Msg", Txt.GROUP_LEFT_IGNORE + " " + ev.groupOpenId)
-                return HandleOutcome.SKIPPED
-            }
-            val g = bot.groups.firstOrNull { it.groupOpenId == ev.groupOpenId }
-            if (g == null || !g.enabled) {
-                Logger.i("Msg", "群未启用，忽略 ${ev.groupOpenId}")
-                return HandleOutcome.SKIPPED
-            }
+            "${bot.id}_g_${ev.groupOpenId}"
+        } else {
+            "${bot.id}_c_${ev.userOpenId}"
         }
 
+    fun handle(ctx: Context, bot: Config.Bot, ev: BotClient.Event): HandleOutcome {
         val text = ev.content.trim()
+        return if (ev.scene == "group") {
+            handleGroup(ctx, bot, ev, text)
+        } else {
+            handleC2c(ctx, bot, ev, text)
+        }
+    }
 
+    private fun handleC2c(
+        ctx: Context,
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        text: String
+    ): HandleOutcome {
         val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
         if (claimed != null) {
             ReplySender.reply(bot, ev, claimed)
             return HandleOutcome.sent(emptyList())
         }
-
-        if (ev.scene == "group") {
-            val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-            if (told != null) {
-                ReplySender.reply(bot, ev, told)
-                return HandleOutcome.sent(emptyList())
-            }
-        }
-
-        // 插件群消息钩子：先于指令分发，避免 / 开头的消息也漏审。
-        runCatching { PluginHooks.onGroupMessage(ctx, bot, ev) }
-            .onFailure { Logger.w("Plugin", "投递群消息事件失败：${'$'}{it.message}") }
-
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
 
@@ -114,15 +96,124 @@ object MessageHandler {
         }
 
         return withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
-            handleLocked(ctx, bot, ev, text)
+            handleLocked(ctx, bot, ev, text, collected = false)
         }
+    }
+
+    private fun handleGroup(
+        ctx: Context,
+        bot: Config.Bot,
+        ev: BotClient.Event,
+        text: String
+    ): HandleOutcome {
+        runCatching { GroupRegistry.noteGroupEvent(bot.id, ev.groupOpenId, ev.userOpenId) }
+        runCatching { MemberRegistry.noteMember(bot.id, ev.groupOpenId, ev.userOpenId) }
+
+        if (GroupRegistry.membershipOf(bot.id, ev.groupOpenId) == GroupRegistry.Membership.LEFT) {
+            Logger.w("Msg", Txt.GROUP_LEFT_IGNORE + " " + ev.groupOpenId)
+            return HandleOutcome.SKIPPED
+        }
+
+        val g = bot.groups.firstOrNull { it.groupOpenId == ev.groupOpenId }
+        if (g == null) {
+            Logger.i("Msg", "未配置的群 ${ev.groupOpenId}，忽略")
+            return HandleOutcome.SKIPPED
+        }
+
+        if (g.enabled) {
+            // 快路径：认领与自我介绍不参与抽样。
+            val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+            if (claimed != null) {
+                ReplySender.reply(bot, ev, claimed)
+                return HandleOutcome.sent(emptyList())
+            }
+            val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+            if (told != null) {
+                ReplySender.reply(bot, ev, told)
+                return HandleOutcome.sent(emptyList())
+            }
+        }
+
+        runCatching { PluginHooks.onGroupMessage(ctx, bot, ev) }
+            .onFailure { Logger.w("Plugin", "投递群消息事件失败：${it.message}") }
+
+        if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
+        if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
+
+        if (ev.messageId.isNotEmpty()) {
+            runCatching { ProactiveScheduler.noteUserSpoke(ctx, bot.id, ev.scene, ev.userOpenId) }
+        }
+
+        // 收集先于判定：进不进上下文与回不回无关，这里之后全是“回不回”的决定。
+        val personaMem = runCatching {
+            (Config.loadPersonasResult() as? LoadResult.Success)?.data
+                ?.firstOrNull { it.id == bot.personaId }
+                ?.memoryEnabled ?: true
+        }.getOrDefault(true)
+        val collected = personaMem && (text.isNotEmpty() || ev.images.isNotEmpty())
+        if (collected) {
+            Memory.append(ctx, memKeyOf(bot, ev), "user", text, ContextBuilder.speakerName(bot, ev))
+        }
+
+        if (!g.enabled) {
+            Logger.i(
+                "GroupGate",
+                "不回 ${ev.groupOpenId} reason=group-disabled（只收进上下文）"
+            )
+            return HandleOutcome.SKIPPED
+        }
+
+        val atMe = ev.atMe
+        if (g.requireAt && !atMe) {
+            Logger.i("GroupGate", "不回 ${ev.groupOpenId} reason=require-at 只收进上下文")
+            return HandleOutcome.SKIPPED
+        }
+
+        val cal = Calendar.getInstance()
+        val decision = GroupGate.decide(
+            cfg = g,
+            atMe = atMe,
+            mentionsOther = !atMe && MENTION.containsMatchIn(text),
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            roll = Random.nextInt(1000)
+        )
+        if (!decision.reply) {
+            Logger.i(
+                "GroupGate",
+                "不回 ${ev.groupOpenId} reason=${decision.reason.code}" +
+                    "（${decision.reason.note}，概率 ${g.replyChanceSane}%）"
+            )
+            return HandleOutcome.SKIPPED
+        }
+
+        val spacingKey = bot.id + ":" + ev.groupOpenId
+        if (!atMe && g.batchWindowMs > 0 && GroupGate.repliedRecently(spacingKey, g.batchWindowMs)) {
+            Logger.i(
+                "GroupGate",
+                "不回 ${ev.groupOpenId} reason=spacing（刚回过一句，${g.batchWindowMs}ms 内不再接）"
+            )
+            return HandleOutcome.SKIPPED
+        }
+
+        Logger.i(
+            "GroupGate",
+            "回 ${ev.groupOpenId} reason=${decision.reason.code}（${decision.reason.note}）"
+        )
+
+        val outcome = withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
+            handleLocked(ctx, bot, ev, text, collected = collected)
+        }
+        if (outcome.replySent) GroupGate.markReplied(spacingKey)
+        return outcome
     }
 
     private fun handleLocked(
         ctx: Context,
         bot: Config.Bot,
         ev: BotClient.Event,
-        text: String
+        text: String,
+        collected: Boolean
     ): HandleOutcome {
         val personasResult = Config.loadPersonasResult()
         val modelsResult = Config.loadModelsResult()
@@ -151,18 +242,17 @@ object MessageHandler {
         val kind = Intent.classify(text)
         val hint = Intent.hint(kind)
 
-        val memKey = if (ev.scene == "group") {
-            "${bot.id}_g_${ev.groupOpenId}"
-        } else {
-            "${bot.id}_c_${ev.userOpenId}"
-        }
+        val memKey = memKeyOf(bot, ev)
         val depth = persona?.memoryDepth ?: 20
-        val history = if (persona?.memoryEnabled != false) {
+        var history = if (persona?.memoryEnabled != false) {
             Memory.recent(ctx, memKey, depth).map {
                 AiEngine.Msg(it.role, ContextBuilder.historyLine(it))
             }
         } else {
             emptyList()
+        }
+        if (collected && history.isNotEmpty()) {
+            history = history.dropLast(1)
         }
 
         var userContent = if (text.isBlank()) "（发了图片，没配文字）" else text
@@ -176,6 +266,8 @@ object MessageHandler {
                 if (block.isNotBlank()) {
                     userContent = "$text\n\n$block"
                     Logger.i("Search", "命中 ${items.size} 条")
+                } else {
+                    Logger.w("Search", "没有可用结果，本轮不注入搜索内容")
                 }
             } catch (e: Exception) {
                 Logger.w("Search", "检索失败: ${e.message}")
@@ -368,7 +460,9 @@ object MessageHandler {
         Logger.i("Msg", "[${ev.scene}] ${ev.content.take(40)} → ${answer.take(40)}")
 
         if (persona?.memoryEnabled != false) {
-            Memory.append(ctx, memKey, "user", text, speaker)
+            if (!collected) {
+                Memory.append(ctx, memKey, "user", text, speaker)
+            }
             Memory.append(ctx, memKey, "assistant", answer)
             if (persona != null) {
                 Learner.maybeRun(ctx, persona.id, model, memKey)

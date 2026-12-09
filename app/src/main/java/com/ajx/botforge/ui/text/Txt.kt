@@ -351,6 +351,42 @@ object Txt {
     const val GROUP_TOGGLE_ENABLED = "启用"
     const val GROUP_TOGGLE_REQUIRE_AT = "仅响应 @ 消息"
 
+    const val GROUP_STATE_UNOBSERVED = "未观察到"
+    const val GROUP_STATE_LEFT = "已退群"
+    const val GROUP_STATE_OFF = "只收不回"
+    const val GROUP_STATE_LISTEN = "只接 @"
+    const val GROUP_STATE_REPLY = "会接话"
+
+    const val GROUP_REPLY_TITLE = "接话频率"
+    const val GROUP_REPLY_DESC = "@ 机器人时一定回，这里管的是没 @ 的时候。"
+    const val GROUP_REPLY_RARE = "很少接"
+    const val GROUP_REPLY_LOW = "偶尔接"
+    const val GROUP_REPLY_HALF = "一半左右"
+    const val GROUP_REPLY_MOST = "大多数接"
+    const val GROUP_REPLY_ALL = "每条都接"
+    const val GROUP_REPLY_SUB_RARE = "每 10 条接 1 条"
+    const val GROUP_REPLY_SUB_LOW = "每 10 条接 3 条"
+    const val GROUP_REPLY_SUB_HALF = "每 10 条接 5 条"
+    const val GROUP_REPLY_SUB_MOST = "每 10 条接 8 条"
+    const val GROUP_REPLY_SUB_ALL = "除非静音，否则都接"
+    const val GROUP_REPLY_FMT = "接话：%s"
+
+    const val GROUP_QUIET_TITLE = "静音时段"
+    const val GROUP_QUIET_PLACEHOLDER = "22:00-07:00"
+    const val GROUP_QUIET_HINT = "留空不静音。这段时间只收消息不接话，被 @ 依旧回。"
+
+    const val GROUP_SUMMARY_FMT = "%s · %s"
+    const val GROUP_SUMMARY_PLAIN = "按默认节奏接话"
+    const val GROUP_SPEECH_PREVIEW_FMT = "收到「%s」时：%s"
+    const val GROUP_SPEECH_PREVIEW_AT = "会回"
+    const val GROUP_SPEECH_PREVIEW_QUIET = "不回（静音时段）"
+    const val GROUP_SPEECH_PREVIEW_OFF = "不回（未启用）"
+    const val GROUP_SPEECH_PREVIEW_AT_ONLY = "不回（本群只接 @）"
+
+    const val GROUP_SPEECH_PREVIEW_QUIET_SUFFIX = "，%s 静音"
+
+    const val LOG_SOURCE_ALL = "全部来源"
+
     const val GROUP_EVENT_OPENID_FMT = "%s，群 openid: %s"
     const val GROUP_EVENT_NO_OPENID_FMT = "%s，事件未带群 openid（群标识缺失）"
     const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 openid: %s"
@@ -1761,6 +1797,15 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val AGENT_TOOLCALL_NO_NAME = "工具调用项缺少工具名"
 
     const val AGENT_TOOLCALL_BAD_ARGS = "工具调用参数不是合法 JSON"
+
+    const val AGENT_ARGS_FIX_SYSTEM_FMT =
+        "\n\n---\n（上一轮调用 %s 的参数没通过校验，这是第 %d 次）\n" +
+            "收到的参数原文：%s\n" +
+            "别再用同样的写法重试。要么按工具声明的字段重新生成一份干净的 JSON，" +
+            "要么直接说这一步没做成。不要把 JSON 再包进字符串里，命令里的引号能用单引号就用单引号。"
+
+    const val AGENT_ARGS_ABORT_FMT =
+        "（工具 %s 的参数我改了几次都没拼对，这一步没做成。你把要执行的命令直接发我，我照着跑。）"
 
     const val AGENT_TOOLCALL_UNNAMED = "（未命名工具）"
 

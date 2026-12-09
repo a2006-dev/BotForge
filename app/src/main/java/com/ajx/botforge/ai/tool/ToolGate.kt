@@ -30,9 +30,12 @@ object ToolGate {
         }
         val detail = when (gate) {
             is ArgsValidator.Gate.BadJson -> {
+                val keys = ArgsRepair.textualKeys(rawArgs)
                 Logger.w(
                     "ToolGate",
-                    "工具 ${tool.name} 参数不是合法 JSON，本次未执行；原文摘要：$summary"
+                    "工具 ${tool.name} 参数不是合法 JSON，本次未执行；" +
+                        "看得见的字段：${if (keys.isEmpty()) "未识别" else keys.joinToString()}；" +
+                        "原文 ${rawArgs.length} 字；原文摘要：$summary"
                 )
                 String.format(Txt.ARGS_BAD_JSON_FMT, gate.error) + reason + Txt.ARGS_JSON_RETRY_HINT
             }
@@ -45,7 +48,13 @@ object ToolGate {
                 )
                 Txt.ARGS_FIELD_FMT(v.field, v.expected, v.actual) + reason + Txt.ARGS_SCHEMA_RETRY_HINT
             }
-            is ArgsValidator.Gate.Pass -> reason + Txt.ARGS_SCHEMA_RETRY_HINT
+            is ArgsValidator.Gate.Pass -> {
+                Logger.w(
+                    "ToolGate",
+                    "工具 ${tool.name} 参数声明不通过，已解析字段：${gate.args.keys().asSequence().joinToString()}"
+                )
+                reason + Txt.ARGS_SCHEMA_RETRY_HINT
+            }
         }
         AuditStore.record(
             AuditStore.AuditRecord(

@@ -278,8 +278,18 @@ object Config {
         val requireAt: Boolean,
         val toolsEnabled: Boolean = true,
         val toolAllow: String = "",
-        val pluginAllow: String = ""
+        val pluginAllow: String = "",
+
+        val replyChance: Int = 100,
+        val quietRange: String = "",
+        val batchWindowMs: Int = 1500
     ) {
+
+        val replyChanceSane: Int
+            get() = if (replyChance <= 0) 0 else if (replyChance >= 100) 100 else replyChance
+
+        fun inQuietRange(hour: Int, minute: Int): Boolean =
+            QuietRange.contains(quietRange, hour, minute)
 
         fun toolAllowed(name: String): Boolean {
             val raw = toolAllow.trim()
@@ -325,7 +335,10 @@ object Config {
                         g.optBoolean("requireAt", false),
                         g.optBoolean("toolsEnabled", true),
                         g.optString("toolAllow"),
-                        g.optString("pluginAllow")
+                        g.optString("pluginAllow"),
+                        g.optInt("replyChance", 100),
+                        g.optString("quietRange"),
+                        g.optInt("batchWindowMs", 1500)
                     )
                 )
             }
@@ -382,6 +395,9 @@ object Config {
                 go.put("toolsEnabled", g.toolsEnabled)
                 go.put("toolAllow", g.toolAllow)
                 go.put("pluginAllow", g.pluginAllow)
+                go.put("replyChance", g.replyChanceSane)
+                go.put("quietRange", g.quietRange)
+                go.put("batchWindowMs", g.batchWindowMs.coerceIn(0, 10_000))
                 ga.put(go)
             }
             o.put("groups", ga)

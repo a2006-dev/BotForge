@@ -95,6 +95,8 @@ object AgentLoop {
 按你平时的口气说，别写成汇报或清单，也别提「系统记录」「约束」这类词。
 """
 
+    private const val MAX_SAME_BAD_ARGS = 3
+
     private const val REVIEW_LIMIT = 3
 
     internal const val PRE_REVIEW_SYSTEM = """
@@ -249,6 +251,7 @@ object AgentLoop {
 
         val used = mutableListOf<String>()
         val toolCalls = mutableListOf<ToolCallResult>()
+        val badArgSeen = HashMap<String, Int>()
         val maxRounds = Config.toolMaxRounds
         var guardUsed = false
         var failedNotified = 0
@@ -334,10 +337,14 @@ object AgentLoop {
                 val argProblem = when {
                     fn == null -> Txt.AGENT_TOOLCALL_NO_FUNCTION
                     name.isEmpty() -> Txt.AGENT_TOOLCALL_NO_NAME
-                    ArgsValidator.parseArgs(rawArgs) == null -> Txt.AGENT_TOOLCALL_BAD_ARGS
+                    ArgsValidator.parseArgs(rawArgs) == null ->
+                        Txt.AGENT_TOOLCALL_BAD_ARGS + "（" + ArgsValidator.badJsonDetail(rawArgs) + "）"
                     else -> null
                 }
                 val tool = toolMap[name]
+                val declaredGate = tool?.let { ArgsValidator.inspect(it.parameters, rawArgs) }
+                val badArg = argProblem != null ||
+                    (declaredGate != null && declaredGate !is ArgsValidator.Gate.Pass)
                 val startedAt = System.currentTimeMillis()
                 val result: ToolResult = if (argProblem != null) {
                     Logger.w("Agent", "工具调用项结构异常：" + argProblem + "（" + name + "）")
@@ -350,7 +357,7 @@ object AgentLoop {
                         "没有名为 $name 的工具，可用工具：${toolMap.keys.joinToString("、")}"
                     )
                 } else {
-                    val gate = ArgsValidator.inspect(tool.parameters, rawArgs)
+                    val gate = declaredGate ?: ArgsValidator.Gate.BadJson("NotJSON")
                     if (gate is ArgsValidator.Gate.Pass) {
                         used.add(name)
                         onToolCall?.invoke(name, gate.args)
@@ -385,6 +392,23 @@ object AgentLoop {
                         .put("tool_call_id", id)
                         .put("content", result.forModel().take(4000))
                 )
+                if (!result.success && badArg) {
+                    val key = name + "#" + rawArgs.hashCode()
+                    val times = (badArgSeen[key] ?: 0) + 1
+                    badArgSeen[key] = times
+                    if (times >= MAX_SAME_BAD_ARGS) {
+                        Logger.w("Agent", "同一份参数连续被拒 $times 次，停止重试")
+                        return RunResult(
+                            text = String.format(Txt.AGENT_ARGS_ABORT_FMT, name),
+                            usedTools = used,
+                            toolCalls = toolCalls
+                        )
+                    }
+                    msgs.put(
+                        JSONObject().put("role", "system")
+                            .put("content", String.format(Txt.AGENT_ARGS_FIX_SYSTEM_FMT, name, times, rawArgs.take(300)))
+                    )
+                }
             }
         }
 
@@ -442,6 +466,14 @@ object AgentLoop {
             if (fixed != raw) {
                 fn.put("arguments", fixed)
                 Logger.w("Agent", "参数不是合法 JSON，已修补后回传（第 ${i + 1} 个调用）")
+            } else if (!ArgsRepair.repairable(raw)) {
+                val keys = ArgsRepair.textualKeys(raw)
+                Logger.w(
+                    "Agent",
+                    "参数修不好，原样回传（第 ${i + 1} 个调用），" +
+                        "看得见的字段：${if (keys.isEmpty()) "未识别" else keys.joinToString()}；" +
+                        "原文 ${raw.length} 字：${raw.take(160)}"
+                )
             }
         }
         return msg

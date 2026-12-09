@@ -3,6 +3,7 @@ package com.ajx.botforge.plugin
 import android.content.Context
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.pkg.PermissionTag
 import com.ajx.botforge.qq.QqApi
 import org.json.JSONArray
 import org.json.JSONObject
@@ -143,9 +144,50 @@ object PluginBridge {
             val action = req.optString("action").trim()
             if (action.isEmpty()) return error("缺少 action")
             val args = req.optJSONObject("args") ?: JSONObject()
+            val need = requiredPermission(action)
+            if (need != null) {
+                val hostDir = dir.parentFile
+                val declared = if (hostDir != null) declaredPermissions(hostDir) else emptySet()
+                if (!declared.contains(need)) {
+                    Logger.w("Plugin", "拒绝 $action：包未声明权限 ${need.tag}")
+                    return error(deniedReason(need))
+                }
+            }
             return call(ctx, action, args)
         }
     }
+
+    /** 桥接里真正会动别人/读设备状态的 action，都要先对得上清单里的权限声明。 */
+    private fun requiredPermission(action: String): PermissionTag? = when (action) {
+        "group.kick",
+        "group.mute",
+        "group.unmute",
+        "group.recall",
+        "group.join_review",
+        "device.info",
+        "device.time",
+        "device.location",
+        "device.permissions",
+        "device.settings" -> PermissionTag.SENSITIVE_DATA
+        else -> null
+    }
+
+    private fun declaredPermissions(hostDir: File): Set<PermissionTag> {
+        val spec = runCatching {
+            PluginRegistry.v2Packages().firstOrNull {
+                it.dir.absolutePath == hostDir.absolutePath
+            }
+        }.getOrNull()
+        if (spec != null) return spec.permissions.map { it.tag }.toSet()
+        val legacy = runCatching {
+            PluginRegistry.all().firstOrNull { it.dir.absolutePath == hostDir.absolutePath }
+        }.getOrNull() ?: return emptySet()
+        return legacy.permissions.mapNotNull { PermissionTag.parse(it) }.toSet()
+    }
+
+    private fun deniedReason(tag: PermissionTag): String =
+        "这个包没有声明「${tag.tag}」权限，本次调用被拒绝。" +
+            "把 permissions 里的 ${tag.tag} 补上并重新安装后再试。"
 
     private fun error(reason: String): String =
         JSONObject().put("ok", false).put("error", reason).toString()

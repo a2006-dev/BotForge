@@ -6,6 +6,12 @@ import org.json.JSONObject
 import java.io.File
 object Memory {
     private const val MAX_TURNS = 120
+
+    /** 同一份记忆文件的读改写串行化：多个群/多轮同时追加会互相覆盖。 */
+    private val fileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun lockOf(key: String): Any =
+        fileLocks.getOrPut(key) { Any() }
     private fun dir(ctx: Context): File {
         val d = File(ctx.filesDir, "mem")
         if (!d.exists()) d.mkdirs()
@@ -54,6 +60,16 @@ object Memory {
         }
     }
     fun append(ctx: Context, key: String, role: String, content: String, speaker: String = "") {
+        synchronized(lockOf(key)) { appendLocked(ctx, key, role, content, speaker) }
+    }
+
+    private fun appendLocked(
+        ctx: Context,
+        key: String,
+        role: String,
+        content: String,
+        speaker: String
+    ) {
         try {
             val list = load(ctx, key)
             list.add(Turn(role, content, System.currentTimeMillis(), speaker))

@@ -25,7 +25,10 @@ class BotClient(
         val content: String,
         val raw: JSONObject,
 
-        val images: List<String> = emptyList()
+        val images: List<String> = emptyList(),
+
+        /** 这条是不是 @ 了机器人（由事件类型判定，不靠正文猜）。 */
+        val atMe: Boolean = false
     )
 
     private class Gen(
@@ -360,8 +363,8 @@ class BotClient(
                         Logger.i("Bot", "会话已恢复")
                         publishState(BotConnState.CONNECTED, connectedAt = g.connectedAt)
                     }
-                    "GROUP_AT_MESSAGE_CREATE",
-                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj)
+                    "GROUP_AT_MESSAGE_CREATE" -> onGroupMessage(obj, atMe = true)
+                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj, atMe = false)
                     "C2C_MESSAGE_CREATE" -> onC2cMessage(obj)
                     "GROUP_MEMBER_ADD" -> onGroupMemberAdd(obj)
                     "GROUP_MEMBER_REMOVE" -> onGroupMemberRemove(obj)
@@ -473,7 +476,7 @@ class BotClient(
         return out
     }
 
-    private fun onGroupMessage(obj: JSONObject) {
+    private fun onGroupMessage(obj: JSONObject, atMe: Boolean) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid")
         val msgId = d.optString("id")
@@ -483,7 +486,7 @@ class BotClient(
 
         if (!accept(groupOpenId, msgId, content, images.isNotEmpty())) return
 
-        val ev = Event("group", groupOpenId, author, msgId, content, d, images)
+        val ev = Event("group", groupOpenId, author, msgId, content, d, images, atMe)
         Logger.i(
             "Bot",
             "→ 群消息 ${content.take(40)}${if (images.isNotEmpty()) " [图${images.size}]" else ""}"
@@ -690,30 +693,25 @@ class BotClient(
 
     private fun accept(key: String, msgId: String, content: String, hasImage: Boolean = false): Boolean {
         if (msgId.isEmpty()) return false
+        if (content.isEmpty() && !hasImage) return false
+
+        if (key.startsWith("c2c:")) return isFresh(msgId)
+
+        // 群消息的开关、@ 判定都交给 MessageHandler 的判定层；这里只做去重与未配置群的过滤。
+        if (cfg.groups.none { it.groupOpenId == key }) {
+            Logger.i("Bot", "未配置的群 $key，忽略")
+            return false
+        }
+        return isFresh(msgId)
+    }
+
+    private fun isFresh(msgId: String): Boolean {
         synchronized(seen) {
             if (seen.containsKey(msgId)) {
                 Logger.i("Bot", "重复消息，跳过")
                 return false
             }
             seen[msgId] = System.currentTimeMillis()
-        }
-        if (content.isEmpty() && !hasImage) return false
-
-        if (key.startsWith("c2c:")) return true
-
-        val gc = cfg.groups.firstOrNull { it.groupOpenId == key }
-        if (gc != null) {
-            if (!gc.enabled) {
-                Logger.i("Bot", "该群已禁用")
-                return false
-            }
-            if (gc.requireAt) {
-                val atMe = content.contains("<@") || content.contains("@")
-                if (!atMe) return false
-            }
-        } else {
-            Logger.i("Bot", "未配置的群 $key，忽略")
-            return false
         }
         return true
     }

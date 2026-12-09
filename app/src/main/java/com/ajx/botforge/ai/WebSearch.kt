@@ -13,6 +13,14 @@ object WebSearch {
         "bing.com", "microsoft.com", "msn.com", "go.microsoft.com", "support.microsoft"
     )
     fun search(query: String, limit: Int = 5): List<Item> {
+        // RSS 端点返回结构化结果，不依赖 WebView 渲染和移动 UA，先试它。
+        val rss = runCatching { searchBingRss(query, limit) }.getOrElse {
+            Logger.w("Search", "Bing RSS 异常: ${it.message}")
+            emptyList()
+        }
+        if (rss.isNotEmpty()) return rss
+        Logger.w("Search", "Bing RSS 无结果，改试 WebView")
+
         val ctx = ctxProvider()
         if (ctx != null) {
             val viaView = runCatching { WebSearchView.search(ctx, query, limit) }.getOrElse {
@@ -34,7 +42,11 @@ object WebSearch {
     fun install(ctx: android.content.Context) {
         ctxProvider = { ctx.applicationContext }
     }
-    private fun http(url: String, referer: String? = null): String? {
+    private fun http(
+        url: String,
+        referer: String? = null,
+        accept: String = "text/html,application/xhtml+xml"
+    ): String? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -44,7 +56,7 @@ object WebSearch {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", UA)
                 setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
-                setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                setRequestProperty("Accept", accept)
                 if (referer != null) setRequestProperty("Referer", referer)
             }
             val code = conn.responseCode
@@ -127,6 +139,29 @@ object WebSearch {
         }
         return rank(out).take(limit)
     }
+    private val ITEM_RE = Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
+    private val TITLE_RE = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
+    private val LINK_RE = Regex("<link>(.*?)</link>", RegexOption.DOT_MATCHES_ALL)
+    private val DESC_RE = Regex("<description>(.*?)</description>", RegexOption.DOT_MATCHES_ALL)
+
+    private fun searchBingRss(query: String, limit: Int): List<Item> {
+        val url = "https://cn.bing.com/search?q=" + enc(query) + "&format=rss&setlang=zh-CN"
+        val xml = http(url, accept = "application/rss+xml,application/xml") ?: return emptyList()
+        if (!xml.contains("<item")) return emptyList()
+        val out = mutableListOf<Item>()
+        for (m in ITEM_RE.findAll(xml)) {
+            val block = m.groupValues[1]
+            val title = scrub(TITLE_RE.find(block)?.groupValues?.get(1).orEmpty())
+            val link = LINK_RE.find(block)?.groupValues?.get(1).orEmpty().trim()
+            val desc = scrub(DESC_RE.find(block)?.groupValues?.get(1).orEmpty())
+            if (title.length < 4 || link.isEmpty()) continue
+            if (JUNK_HOST.any { hostOf(link).contains(it) }) continue
+            out.add(Item(title, link, desc.take(300)))
+            if (out.size >= limit * 2) break
+        }
+        return rank(out).take(limit)
+    }
+
     private fun searchSogou(query: String, limit: Int): List<Item> {
         val url = "https://www.sogou.com/web?query=${enc(query)}"
         val html = http(url, "https://www.sogou.com/") ?: return emptyList()

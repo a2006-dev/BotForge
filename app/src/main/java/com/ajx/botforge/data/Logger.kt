@@ -8,6 +8,27 @@ object Logger {
 
     data class Line(val time: String, val level: Int, val text: String)
 
+    /** 日志正文以 "[Tag] 消息" 开头，来源筛选直接取这个 Tag，不用改存储格式。 */
+    fun sourceOf(text: String): String {
+        if (!text.startsWith("[")) return ""
+        val end = text.indexOf(']')
+        if (end <= 1) return ""
+        return text.substring(1, end)
+    }
+
+    private val SOURCE_CACHE = java.util.Collections.synchronizedMap(HashMap<String, List<String>>())
+
+    fun sources(lines: List<Line>): List<String> {
+        val key = lines.size.toString() + ":" + (lines.lastOrNull()?.text?.hashCode() ?: 0)
+        SOURCE_CACHE[key]?.let { return it }
+        val out = LinkedHashSet<String>()
+        lines.forEach { out.add(sourceOf(it.text)) }
+        val list = out.filter { it.isNotEmpty() }.sorted()
+        if (SOURCE_CACHE.size > 8) SOURCE_CACHE.clear()
+        SOURCE_CACHE[key] = list
+        return list
+    }
+
     private const val MAX = 600
 
     const val LEVEL_INFO = 0
