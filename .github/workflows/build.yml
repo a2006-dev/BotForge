@@ -105,19 +105,6 @@ jobs:
           fi
           exit $rc
 
-      - name: Dump test failure messages
-        if: failure()
-        run: |
-          python3 - <<'PYEOF'
-          import glob, xml.etree.ElementTree as ET
-          for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
-              root = ET.parse(f).getroot()
-              for tc in root.iter('testcase'):
-                  for fail in tc.iter('failure'):
-                      msg = (tc.get('name','') + ' :: ' + (fail.get('message') or fail.get('type') or ''))
-                      print('::error title=diag::' + msg[:900].replace('\n',' '))
-          PYEOF
-
       - name: Build debug
         run: |
           gradle :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
