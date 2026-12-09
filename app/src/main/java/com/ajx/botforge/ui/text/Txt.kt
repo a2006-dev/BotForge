@@ -1804,6 +1804,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val AGENT_ARGS_FIX_SYSTEM_FMT =
         "\n\n---\n（上一轮调用 %s 的参数没通过校验，这是第 %d 次）\n" +
+            "这个工具只接受这些字段：%s\n" +
             "收到的参数原文：%s\n" +
             "别再用同样的写法重试。要么按工具声明的字段重新生成一份干净的 JSON，" +
             "要么直接说这一步没做成。不要把 JSON 再包进字符串里，命令里的引号能用单引号就用单引号。"
@@ -2272,7 +2273,9 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_TOOL_OPEN = "<tools>"
     const val PROMPT_TOOL_CLOSE = "</tools>"
     const val PROMPT_TOOL_HEAD_FMT = "本轮可用的 %d 个工具："
-    const val PROMPT_TOOL_ITEM_FMT = "- %s：%s"
+    const val PROMPT_TOOL_ITEM_FMT = "- %s（%s）：%s"
+
+    const val PROMPT_TOOL_ARGS_FMT = "    参数：%s"
     const val PROMPT_TOOL_RULE_HOW =
         "调用方式：需要真实查询、计算、修改时直接调用，参数一次给全；工具结果回来后再决定下一步。" +
             "用户说的话能对到哪个插件指令，就直接调 run_plugin，不要让他背斜杠命令。" +
@@ -2281,6 +2284,8 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
         "工具报错：先读错误信息，换一种写法重试一次；仍失败就如实说明原因，不要编造成功。"
     const val PROMPT_TOOL_RULE_ARGS =
         "参数只能用上面声明过的字段，不要自造参数名；无参数工具传空对象 {}。" +
+            "每个字段的类型与是否必填都要照样来：必填不能缺，可选不能瞎填，" +
+            "整数就传整数不要传字符串，枚举字段只能取列出的值。" +
             "需要的标识用已给的真实值，不要自己编或猜。"
     const val PROMPT_TOOL_RULE_REPLY =
         "拿到结果后用结论回答，不要整段贴原始输出；不要在同一条回复里假装已经执行。"

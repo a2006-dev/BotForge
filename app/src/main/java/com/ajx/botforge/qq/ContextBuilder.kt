@@ -6,6 +6,7 @@ import com.ajx.botforge.ai.LearnedProfile
 import com.ajx.botforge.ai.Mood
 import com.ajx.botforge.ai.Memory
 import com.ajx.botforge.ai.tool.Tool
+import com.ajx.botforge.ai.tool.ToolSignature
 import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
@@ -238,9 +239,19 @@ object ContextBuilder {
         sb.append(Txt.PROMPT_TOOL_OPEN).append('\n')
         sb.append(String.format(Txt.PROMPT_TOOL_HEAD_FMT, tools.size)).append('\n')
         for (t in tools.distinctBy { it.name }) {
+            val sig = ToolSignature.parse(t.parameters)
             sb.append(
-                String.format(Txt.PROMPT_TOOL_ITEM_FMT, safe(t.name, 40), safe(t.description, TOOL_DESC_MAX))
+                String.format(
+                    Txt.PROMPT_TOOL_ITEM_FMT,
+                    safe(t.name, 40),
+                    safe(sig.fields, 200),
+                    safe(t.description, TOOL_DESC_MAX)
+                )
             ).append('\n')
+            // 参数说明必须要给，否则模型只看到字段名，会自己编参数名和取值范围。
+            if (sig.notes.isNotBlank()) {
+                sb.append(String.format(Txt.PROMPT_TOOL_ARGS_FMT, safe(sig.notes, 400))).append('\n')
+            }
         }
         sb.append(Txt.PROMPT_TOOL_RULE_HOW).append('\n')
         sb.append(Txt.PROMPT_TOOL_RULE_ARGS).append('\n')

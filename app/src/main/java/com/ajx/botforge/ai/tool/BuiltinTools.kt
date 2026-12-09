@@ -126,6 +126,42 @@ object BuiltinTools {
             }
         }
     }
+    object WebSearchTool : Tool {
+        override val name = "web_search"
+        override val description =
+            "用手机上的浏览器真实联网搜一下，返回搜索结果页的正文与链接。" +
+                "问最新消息、价格、版本、赛事、新闻这类需要现查的东西时用它，不要凭记忆回答。" +
+                "搜不到会照实说，不会编造。"
+        override val parameters: JSONObject = JSONObject()
+            .put("type", "object")
+            .put(
+                "properties",
+                JSONObject()
+                    .put(
+                        "query",
+                        JSONObject()
+                            .put("type", "string")
+                            .put("description", "搜索关键词，像人在搜索框里打的那样，别太长")
+                    )
+            )
+            .put("required", JSONArray().put("query"))
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
+            val q = args.optString("query").trim()
+            if (q.isEmpty()) return ToolResult.fail("query 不能为空")
+            Logger.i("Search", "工具检索：$q")
+            val page = com.ajx.botforge.ai.WebSearch.search(q)
+                ?: return ToolResult.fail("没搜到可用结果（页面没打开或被拦了），换个关键词或稍后再试")
+            val body = page.content.take(MAX_OUT * 3)
+            val links = page.links.take(12).joinToString("\n") { "- " + it.first.take(40) + "\n  " + it.second }
+            val out = buildString {
+                append("关键词：").append(q).append('\n')
+                if (page.title.isNotBlank()) append("页面标题：").append(page.title).append('\n')
+                append("----\n").append(body)
+                if (links.isNotBlank()) append("\n----\n链接：\n").append(links)
+            }
+            return ToolResult.ok(out.ifBlank { "（页面是空的）" })
+        }
+    }
     object ReadFileTool : Tool {
         override val name = "read_file"
         override val description =

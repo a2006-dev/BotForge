@@ -325,6 +325,7 @@ object MessageHandler {
         }
 
         var userContent = if (text.isBlank()) "（发了图片，没配文字）" else text
+        var searchBlock = ""
         val hasImage = ev.images.isNotEmpty()
         if (!hasImage && Config.searchEnabled && ContextBuilder.shouldSearch(text)) {
             try {
@@ -334,6 +335,7 @@ object MessageHandler {
                 val block = WebSearch.toPrompt(q, page)
                 if (block.isNotBlank()) {
                     userContent = "$text\n\n$block"
+                    searchBlock = block
                     Logger.i("Search", "注入 ${block.length} 字")
                 } else {
                     Logger.w("Search", "没有可用结果，本轮不注入搜索内容")
@@ -415,6 +417,7 @@ object MessageHandler {
                     maxTokens = persona?.maxTokens ?: model.maxTokens,
                     tools = tools,
                     images = imagePayload,
+                    presearch = searchBlock,
                     onToolCall = { name, args ->
                         PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, "tool:$name", true, args.toString())
                     },

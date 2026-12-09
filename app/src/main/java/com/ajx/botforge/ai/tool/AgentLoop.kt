@@ -210,12 +210,13 @@ object AgentLoop {
         maxTokens: Int,
         tools: List<Tool>,
         images: List<String> = emptyList(),
+        presearch: String? = null,
         onToolCall: ((String, JSONObject) -> Unit)? = null,
         auditCtx: AuditContext = AuditContext(),
         onAskPending: ((AskGate.Pending) -> Unit)? = null
     ): RunResult? = runInner(
         model, system, history, user, temperature, maxTokens, tools,
-        images, onToolCall, auditCtx, onAskPending
+        images, presearch, onToolCall, auditCtx, onAskPending
     )
 
     private fun runInner(
@@ -227,6 +228,7 @@ object AgentLoop {
         maxTokens: Int,
         tools: List<Tool>,
         images: List<String>,
+        presearch: String?,
         onToolCall: ((String, JSONObject) -> Unit)?,
         auditCtx: AuditContext,
         onAskPending: ((AskGate.Pending) -> Unit)?
@@ -248,6 +250,16 @@ object AgentLoop {
         if (preHint != null) Logger.i("Agent", "预审：本轮需要真实执行")
 
         val evidence = mutableListOf<AnswerReview.Evidence>()
+        // 进消息前预抓的搜索结果也是真实数据，必须算证据，否则复审会当成编造。
+        if (!presearch.isNullOrBlank()) {
+            evidence.add(
+                AnswerReview.Evidence(
+                    toolName = "web_search",
+                    success = true,
+                    detail = presearch.take(AnswerReview.DETAIL_LIMIT)
+                )
+            )
+        }
         var reviewCount = 0
 
         val toolMap = tools.associateBy { it.name }
@@ -294,8 +306,12 @@ object AgentLoop {
                     )
                     return@repeat
                 }
-                if (toolCalls.isEmpty() && (claimsExecution(text) || claimsFacts(text))) {
-                    if (claimsExecution(text)) {
+                // 声称执行了操作：必须有真实工具调用。
+                // 断言环境事实：搜索也算真实数据，所以看有没有任何证据。
+                val fakeExec = toolCalls.isEmpty() && claimsExecution(text)
+                val fakeFact = evidence.isEmpty() && claimsFacts(text)
+                if (fakeExec || fakeFact) {
+                    if (fakeExec) {
                         Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却声称已执行")
                     } else {
                         Logger.w("Agent", "第 ${round + 1} 轮检测到编造：未调用工具却断言环境事实")
@@ -429,7 +445,13 @@ object AgentLoop {
                     }
                     msgs.put(
                         JSONObject().put("role", "system")
-                            .put("content", String.format(Txt.AGENT_ARGS_FIX_SYSTEM_FMT, name, times, rawArgs.take(300)))
+                            .put("content", String.format(
+                                Txt.AGENT_ARGS_FIX_SYSTEM_FMT,
+                                name,
+                                times,
+                                tool?.let { ToolSignature.of(it.parameters) } ?: "未知",
+                                rawArgs.take(300)
+                            ))
                     )
                 }
             }
@@ -455,7 +477,9 @@ object AgentLoop {
         )
         val finalMsg = callOnce(model, msgs, toolSchemas, temperature, maxTokens) ?: return null
         var text = com.ajx.botforge.ai.ProtocolLeak.strip(finalMsg.optString("content").trim())
-        if (lastFailed.isEmpty() && used.isEmpty() && (claimsExecution(text) || claimsFacts(text))) {
+        val tailFake = (toolCalls.isEmpty() && claimsExecution(text)) ||
+            (evidence.isEmpty() && claimsFacts(text))
+        if (lastFailed.isEmpty() && tailFake) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
         } else if (reviewCount < REVIEW_LIMIT) {

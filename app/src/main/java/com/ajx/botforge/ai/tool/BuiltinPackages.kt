@@ -33,6 +33,11 @@ object BuiltinPackages {
                 ToolPermission.ALLOW,
                 "把手机上的图片/文件发回当前 QQ 会话（send_to_user）"
             ),
+            ToolDef(
+                BuiltinTools.WebSearchTool,
+                ToolPermission.ALLOW,
+                "只读：用浏览器联网搜索并读回页面正文，不修改任何本地内容"
+            ),
         )
     )
     fun systemPackage() = ToolPackage(
