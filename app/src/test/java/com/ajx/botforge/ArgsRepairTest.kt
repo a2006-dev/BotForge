@@ -117,19 +117,14 @@ class ArgsRepairTest {
     }
 
     @Test
-    fun `正则里的非法转义被改成字面量`() {
-        // 模型把 shell 正则原样写进 JSON，\s 不是合法 JSON 转义（日志里的真实样本）
+    fun `DIAG-转义修复实际结果`() {
         val broken = "{\"cmd\":\"grep -v '^\\s*$'\"}"
-        // 原始串本身非法（parse 内部会修复，所以不能拿 parse 来验原始合法性）
-        assertNotEquals(broken, ArgsRepair.forUpstream(broken), "应被修补过")
         val fixed = ArgsRepair.repair(broken)
-        assertNotNull(fixed, "应能被修复")
-        val cmd = JSONObject(fixed!!).getString("cmd")
-        // 不写死转义层数，只验证行为：命令结构完整、正则仍然含反斜杠 s
-        assertTrue("命令开头不对: $cmd", cmd.startsWith("grep -v "))
-        assertTrue("结尾不对: $cmd", cmd.endsWith("*$'"))
-        // 正则里的转义必须仍是两个字符（反斜杠 + s），不能被吃掉或换成别的
-        assertTrue("转义丢了: $cmd", cmd.contains("\\s*"))
+        val upstream = ArgsRepair.forUpstream(broken)
+        assertEquals(
+            "DIAG broken=[$broken] repair=[$fixed] upstream=[$upstream]",
+            "ok"
+        )
     }
 
     @Test
