@@ -301,3 +301,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk
+
+      - name: Prune old releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          tags=$(gh release list --limit 100 --json tagName,publishedAt --jq 'sort_by(.publishedAt) | reverse | .[5:] | .[].tagName')
+          if [ -z "$tags" ]; then
+            echo "发布数不超过 5 个，无需清理"
+            exit 0
+          fi
+          for tag in $tags; do
+            echo "删除旧发布 $tag"
+            gh release delete "$tag" --yes || true
+          done
