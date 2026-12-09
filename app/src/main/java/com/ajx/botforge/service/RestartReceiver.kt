@@ -38,7 +38,7 @@ class RestartReceiver : BroadcastReceiver() {
                 app.startService(i)
             }
         }.onFailure {
-            Logger.e("Restart", "拉起失败（${it.javaClass.simpleName}）: ${it.message}")
+            Logger.e("Restart", "拉起失败（${it.javaClass.simpleName}）：${it.message}")
             com.ajx.botforge.data.CrashLog.note("restart.startService", it)
 
             BotService.scheduleRestart(app, 15_000L)

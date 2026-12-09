@@ -1,7 +1,6 @@
 package com.ajx.botforge.qq
 
 object MessageSplitter {
-
     const val DEFAULT_LIMIT = 1200
 
     const val NATURAL_LIMIT = 60

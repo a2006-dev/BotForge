@@ -1,11 +1,6 @@
 package com.ajx.botforge.data
 
-/**
- * 静音时段。写法固定为 "HH:mm-HH:mm"，允许跨零点（22:00-07:00）。
- * 空串表示不静音。写坏了按“不静音”处理，UI 上用 [problem] 提示。
- */
 object QuietRange {
-
     private fun clock(text: String): Int? {
         val parts = text.trim().split(':')
         if (parts.size != 2) return null

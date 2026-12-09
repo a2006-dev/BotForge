@@ -39,10 +39,6 @@ private const val LOGIN_UA =
 
 private const val LOGIN_URL = "https://breezeblue.ai/auth/login?next=%2Fapp%2Fhome"
 
-/**
- * 内置浏览器登录。UA 去掉 WebView 的 wv 标记，谷歌才会放行 OAuth；
- * window.open 不新开窗口，弹窗式登录才能在同一个页面里走完。
- */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun TtsLoginScreen(

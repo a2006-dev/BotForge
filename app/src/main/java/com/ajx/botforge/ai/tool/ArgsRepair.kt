@@ -4,11 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ArgsRepair {
-
     private val FENCE = Regex("```(?:json)?", RegexOption.IGNORE_CASE)
     private val FULLWIDTH_QUOTE = Regex("[“”]")
 
-    /** 修不好的参数放这个字段原样带回去，免得模型看到空对象又重试一遍。 */
     const val RAW_KEY = "__unparsed_args"
 
     fun repair(raw: String): String? {
@@ -35,7 +33,6 @@ object ArgsRepair {
 
     fun repairable(raw: String): Boolean = raw.isBlank() || ok(raw) || repair(raw) != null
 
-    /** 坏 JSON 里还能认出来的字段名，用来告诉用户和日志到底丢在哪。 */
     fun textualKeys(raw: String): List<String> {
         val out = LinkedHashSet<String>()
         var i = 0
@@ -51,7 +48,7 @@ object ArgsRepair {
                 if (!(d.isLetterOrDigit() || d == '_' || d == '-')) break
                 j++
             }
-            // 键名可能自带收尾引号（"cmd": / 'cmd':），冒号后的值可能不是字符串。
+
             var k = j
             if (k < raw.length && (raw[k] == '"' || raw[k] == '\'')) k++
             while (k < raw.length && raw[k].isWhitespace()) k++
@@ -92,7 +89,7 @@ object ArgsRepair {
             cur = dropTrailingCommas(dropComments(cur))
             out.add(cur)
         }
-        // 字符串内部的裸双引号先补转义，再做其余修补；顺序反了会把字段名一起吃掉。
+
         val quoted = escapeInnerQuotes(s)
         out.add(dropTrailingCommas(quoteBareKeys(quoted)))
         out.add(dropTrailingCommas(quoteBareKeys(dropComments(quoted))))
@@ -232,10 +229,6 @@ object ArgsRepair {
         return -1
     }
 
-    /**
-     * 字符串内部的裸双引号补转义。判据：如果这个引号后面（跳空白）不是 , : } ] 或 EOF，
-     * 那它就不是字符串结尾，而是内容的一部分。
-     */
     private fun escapeInnerQuotes(s: String): String {
         val sb = StringBuilder(s.length + 16)
         var inStr = false

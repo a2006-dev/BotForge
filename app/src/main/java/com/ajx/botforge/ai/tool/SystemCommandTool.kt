@@ -56,11 +56,11 @@ object SystemCommandTool : Tool {
                 "请告诉用户在 BotForge 设置页点「请求 Shizuku 授权」并允许。"
             )
         }
-        Logger.i("SysCmd", "执行系统命令: ${cmd.take(120)}")
+        Logger.i("SysCmd", "执行系统命令：${cmd.take(120)}")
         val out = try {
             ShizukuKeepAlive.exec(cmd)
         } catch (e: Throwable) {
-            Logger.w("SysCmd", "系统命令抛异常: ${e.message}")
+            Logger.w("SysCmd", "系统命令抛异常：${e.message}")
             return ToolResult.fail(
                 "执行出错：${e.message ?: e.javaClass.simpleName}"
             )

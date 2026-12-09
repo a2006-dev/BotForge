@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProtocolLeakTest {
-
     private val leak = """
         <| | DSML | | calls>
         <| | DSML | | invoke name="run_command">

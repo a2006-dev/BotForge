@@ -9,8 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnthropicCodecTest {
-
-
     private fun readSource(rel: String): String {
         val candidates = listOf(
             File("src/main/java/com/ajx/botforge/$rel"),
@@ -30,7 +28,6 @@ class AnthropicCodecTest {
             "required" to listOf("city")
         )
     )
-
 
     @Test
     fun `工具 schema 使用 input_schema 而不是 parameters`() {
@@ -74,7 +71,6 @@ class AnthropicCodecTest {
             src.contains("\"parameters\"")
         )
     }
-
 
     @Test
     fun `tools 为空时不发送 tools 与 tool_choice 键`() {
@@ -252,7 +248,6 @@ class AnthropicCodecTest {
         assertNull(AnthropicCodec.imageFromDataUrl("data:image/png;base64,"))
     }
 
-
     private fun textBlock(t: String): Map<String, Any?> =
         mapOf("type" to "text", "text" to t)
 
@@ -370,7 +365,6 @@ class AnthropicCodecTest {
         assertNull(AnthropicCodec.parseResponse(null))
     }
 
-
     @Test
     fun `tool_result 回填成 user 消息里的块 不是 role tool`() {
         val turn = AnthropicCodec.toolResultTurn(
@@ -444,7 +438,6 @@ class AnthropicCodecTest {
         val only = blocks[0] as Map<String, Any?>
         assertEquals("tool_use", only["type"])
     }
-
 
     @Test
     fun `AnthropicCodec 不得依赖 android 或 org json`() {

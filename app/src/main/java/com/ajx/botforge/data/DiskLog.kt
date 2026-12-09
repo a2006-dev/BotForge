@@ -7,7 +7,6 @@ import java.util.Date
 import java.util.Locale
 
 object DiskLog {
-
     private val dir: File by lazy { File(App.instance.filesDir, "logs").apply { mkdirs() } }
     private val nameFmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
     private val timeFmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA)
@@ -16,7 +15,6 @@ object DiskLog {
 
     @Synchronized
     fun write(line: Logger.Line) {
-
         if (!runCatching { App.instance }.isSuccess) return
         runCatching {
             val f = File(dir, nameFmt.format(Date()) + ".log")

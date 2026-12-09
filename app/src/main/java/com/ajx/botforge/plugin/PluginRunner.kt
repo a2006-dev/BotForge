@@ -11,7 +11,6 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object PluginRunner {
-
     private const val MAX_OUTPUT = 1800
 
     private const val CONTAINER_DOWN_HINT =
@@ -291,7 +290,7 @@ object PluginRunner {
         }
         val r = probe(script) ?: return false
         if (check(r)) return true
-        Logger.w("Plugin", "补装 python3 未成功: ${r.output.take(200)}")
+        Logger.w("Plugin", "补装 python3 未成功：${r.output.take(200)}")
         return false
     }
 

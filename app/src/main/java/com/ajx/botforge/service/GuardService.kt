@@ -16,7 +16,6 @@ import com.ajx.botforge.data.CrashLog
 import com.ajx.botforge.data.Logger
 
 class GuardService : Service() {
-
     private val handler = Handler(Looper.getMainLooper())
     private var checking = false
 
@@ -43,7 +42,7 @@ class GuardService : Service() {
                 startForeground(GUARD_NOTI_ID, buildGuardNotification())
             }
         }.onFailure {
-            Logger.e("Guard", "守护服务前台化失败（${it.javaClass.simpleName}）: ${it.message}")
+            Logger.e("Guard", "守护服务前台化失败（${it.javaClass.simpleName}）：${it.message}")
             com.ajx.botforge.data.CrashLog.note("guard.startForeground", it)
         }
         checking = true
@@ -67,7 +66,6 @@ class GuardService : Service() {
     }
 
     private fun checkMain() {
-
         val alive = isBotServiceRunning()
         if (!alive) {
             Logger.w("Guard", "主服务不在，尝试拉起")
@@ -82,13 +80,13 @@ class GuardService : Service() {
                 true
             }.getOrElse {
                 CrashLog.note("guard.startBotService", it)
-                Logger.w("Guard", "拉起主服务被拒绝（${it.javaClass.simpleName}）: ${it.message}")
+                Logger.w("Guard", "拉起主服务被拒绝（${it.javaClass.simpleName}）：${it.message}")
                 false
             }
 
             if (!normal) {
                 val ok = ShizukuKeepAlive.startService(applicationContext)
-                Logger.i("Guard", "提权拉起结果: $ok")
+                Logger.i("Guard", "提权拉起结果：$ok")
             }
         }
     }
@@ -100,8 +98,7 @@ class GuardService : Service() {
             val services = am.getRunningServices(Int.MAX_VALUE)
             services.any { it.service.className == BotService::class.java.name }
         } catch (e: Exception) {
-
-            Logger.w("Guard", "查询服务状态失败: ${e.message}")
+            Logger.w("Guard", "查询服务状态失败：${e.message}")
             true
         }
     }

@@ -6,9 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EnvelopeTest {
-
     private val token = "abc123"
-
 
     @Test
     fun `build 包含完整的信封四段`() {
@@ -72,7 +70,6 @@ class EnvelopeTest {
         assertTrue("缺 wait", e.contains("wait \"\$__bf_pid\""))
         assertTrue("缺 \$?", e.contains("__bf_rc=\$?"))
     }
-
 
     @Test
     fun `parse 正常成功`() {
@@ -171,7 +168,6 @@ class EnvelopeTest {
         val p = Envelope.parse(raw, token)
         assertEquals("hi", p.output)
     }
-
 
     @Test
     fun `withWorkdir 为空时不加前缀`() {

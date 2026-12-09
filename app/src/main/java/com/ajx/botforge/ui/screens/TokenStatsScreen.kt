@@ -42,10 +42,6 @@ import com.ajx.botforge.ui.theme.botColors
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-/**
- * Token 统计页，结构参照 Operit 的 Token 用量页：
- * 总览卡 → 2×2 核心指标 → Token 构成 → 模型排行。
- */
 @Composable
 fun TokenStatsScreen(onBack: () -> Unit) {
     val c = botColors
@@ -53,7 +49,6 @@ fun TokenStatsScreen(onBack: () -> Unit) {
     var models by remember { mutableStateOf(Usage.snapshot()) }
     var showReset by remember { mutableStateOf(false) }
 
-    // 统计是纯内存读取，高频刷新不会碰磁盘
     LaunchedEffect(Unit) {
         while (true) {
             total = Usage.total()

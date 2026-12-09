@@ -90,11 +90,7 @@ object ModelProbe {
             }
         }
     }
-    /**
-     * 探针的 max_tokens 必须足够容纳推理。DeepSeek 默认就开思考（thinking 不传等于开启），
-     * 实测同一个模型：max_tokens=8 时 200 + 空正文（finish_reason=length，reasoning 吃满），
-     * max_tokens=400 时正常出字。所以只有在明确关闭思考时才敢用极小的 8。
-     */
+
     private fun pingMaxTokens(model: Config.Model): Int {
         val t = model.thinking.trim().lowercase()
         return if (t == "disabled") 8 else 256

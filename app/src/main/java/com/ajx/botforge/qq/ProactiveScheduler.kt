@@ -22,7 +22,6 @@ import java.util.Date
 import java.util.Locale
 
 object ProactiveScheduler {
-
     private const val STATE_DIR = "proactive"
     private const val STATE_FILE = "state.json"
     private const val TICK_MS = 60_000L
@@ -70,7 +69,7 @@ object ProactiveScheduler {
                 try {
                     tick(appCtx)
                 } catch (e: Exception) {
-                    Logger.w("Proactive", "调度异常: ${e.message}")
+                    Logger.w("Proactive", "调度异常：${e.message}")
                 }
                 try {
                     Thread.sleep(TICK_MS)
@@ -140,7 +139,7 @@ object ProactiveScheduler {
             }
             stateFile(ctx).writeText(o.toString())
         } catch (e: Exception) {
-            Logger.w("Proactive", "状态写入失败: ${e.message}")
+            Logger.w("Proactive", "状态写入失败：${e.message}")
         }
     }
 
@@ -310,7 +309,7 @@ object ProactiveScheduler {
                     auditCtx = AuditContext(botId = bot.id, scene = t.scene, groupOpenId = if (t.scene == "group") t.openId else "", userOpenId = if (t.scene == "c2c") t.openId else null)
                 )?.text
             } catch (e: Exception) {
-                Logger.w("Proactive", "生成失败: ${e.message}")
+                Logger.w("Proactive", "生成失败：${e.message}")
                 null
             }
             if (text.isNullOrBlank()) continue

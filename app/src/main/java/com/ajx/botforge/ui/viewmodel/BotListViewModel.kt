@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 class BotListViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(BotListState())
     val state: StateFlow<BotListState> = _state.asStateFlow()
 

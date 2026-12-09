@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupEventWiringTest {
-
     private fun source(rel: String): String {
         val candidates = listOf(
             File("src/main/java/com/ajx/botforge/$rel"),

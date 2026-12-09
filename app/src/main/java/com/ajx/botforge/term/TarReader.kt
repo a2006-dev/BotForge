@@ -5,7 +5,6 @@ import java.io.InputStream
 import java.io.OutputStream
 
 internal class TarReader(private val input: InputStream) {
-
     private companion object {
         const val BLOCK = 512
         const val TYPE_FILE = '0'.code.toByte()

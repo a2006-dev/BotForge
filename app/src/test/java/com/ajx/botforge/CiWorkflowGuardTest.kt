@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CiWorkflowGuardTest {
-
     private fun readWorkflow(): String {
         val candidates = listOf(
             File("../.github/workflows/build.yml"),

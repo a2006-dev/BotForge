@@ -5,7 +5,6 @@ import com.ajx.botforge.data.MemberRegistry
 import com.ajx.botforge.ui.text.Txt
 
 object SelfIntro {
-
     private const val SCAN_MAX = 40
 
     private val AT_ANGLE = Regex("<@[!&]?[^>]{0,64}>")

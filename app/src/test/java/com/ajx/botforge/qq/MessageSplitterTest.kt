@@ -5,8 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageSplitterTest {
-
-
     @Test
     fun shortText_isNotSplit() {
         val text = "  你好，世界  "
@@ -40,7 +38,6 @@ class MessageSplitterTest {
         assertEquals("", out[0])
     }
 
-
     @Test
     fun longText_breaksAtPunctuation() {
         val text = "你好世界。你好世界。你好世界。"
@@ -71,7 +68,6 @@ class MessageSplitterTest {
         out.forEach { assertTrue("不应出现空白分片", it.isNotEmpty()) }
     }
 
-
     @Test
     fun noPunctuation_hardCutsAtLimit() {
         val text = "0123456789".repeat(4)
@@ -80,7 +76,6 @@ class MessageSplitterTest {
         out.forEach { assertEquals("0123456789", it) }
         assertEquals(text, out.joinToString(""))
     }
-
 
     @Test
     fun chunks_concatenateBackToOriginal() {

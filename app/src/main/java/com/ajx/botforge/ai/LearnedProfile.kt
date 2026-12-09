@@ -7,7 +7,6 @@ import org.json.JSONObject
 import java.io.File
 
 object LearnedProfile {
-
     const val STATUS_PENDING = "pending"
     const val STATUS_ACTIVE = "active"
     const val STATUS_SUPERSEDED = "superseded"
@@ -128,7 +127,7 @@ object LearnedProfile {
             }
             fileOf(ctx, personaId).writeText(arr.toString())
         } catch (e: Exception) {
-            Logger.w("Learned", "写入失败: ${e.message}")
+            Logger.w("Learned", "写入失败：${e.message}")
         }
     }
 
@@ -243,7 +242,7 @@ object LearnedProfile {
                 if (f.isFile) f.delete()
             }
         } catch (e: Exception) {
-            Logger.w("Learned", "清空失败: ${e.message}")
+            Logger.w("Learned", "清空失败：${e.message}")
         }
     }
 

@@ -10,7 +10,6 @@ import org.junit.Before
 import org.junit.Test
 
 class AskGateTest {
-
     private var fakeNow: Long = 1000000L
 
     private val pkg = "demo.pkg"
@@ -27,7 +26,6 @@ class AskGateTest {
         AskGate.useClock { fakeNow }
     }
 
-
     private fun <T> asBob(block: () -> T): T = AskGate.withSession("group", "bob", "group-B", block)
 
     private fun <T> asAlice(block: () -> T): T = AskGate.withSession("c2c", "alice", "", block)
@@ -42,7 +40,6 @@ class AskGateTest {
 
     private fun denied(p: String = pkg, t: String = tool): Boolean =
         asAlice { AskGate.wasDenied(p, t) }
-
 
     @Test
     fun requestReturnsNonEmptyCode() {
@@ -208,7 +205,6 @@ class AskGateTest {
         assertFalse(AskGate.deny("", session) == AskGate.Outcome.OK)
         assertFalse(granted())
     }
-
 
     @Test
     fun confirmFromOtherSessionIsRejectedAndCodeStaysUsable() {

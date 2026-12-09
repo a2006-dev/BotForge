@@ -8,7 +8,6 @@ class TerminalSession(
     private val onOutput: (String) -> Unit,
     private val onExit: (Int) -> Unit
 ) {
-
     @Volatile
     private var pty: Pty? = null
 
@@ -34,7 +33,7 @@ class TerminalSession(
             true
         } catch (e: Throwable) {
             android.util.Log.e("BotForge/Term", "start() 失败", e)
-            onOutput("\r\n启动失败: ${e.message ?: e.javaClass.simpleName}\r\n")
+            onOutput("\r\n启动失败：${e.message ?: e.javaClass.simpleName}\r\n")
             close()
             false
         }

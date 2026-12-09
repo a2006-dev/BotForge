@@ -289,15 +289,14 @@ private fun FilterChip(
 private fun Modifier.androidxClickable(onClick: () -> Unit): Modifier =
     this.then(Modifier.clickable(onClick = onClick))
 
-/** 导出运行日志 + 崩溃记录，用系统分享发出。用户反馈闪退时只需发这一个文件。 */
 private suspend fun exportLogs(ctx: android.content.Context) {
     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     val header = buildString {
-        append("版本: ").append(com.ajx.botforge.BuildConfig.VERSION_NAME)
+        append("版本：").append(com.ajx.botforge.BuildConfig.VERSION_NAME)
         append(" (").append(com.ajx.botforge.BuildConfig.VERSION_CODE).append(")\n")
-        append("机型: ").append(android.os.Build.MANUFACTURER).append(' ')
+        append("机型：").append(android.os.Build.MANUFACTURER).append(' ')
         append(android.os.Build.MODEL).append('\n')
-        append("系统: ").append(android.os.Build.VERSION.RELEASE)
+        append("系统：").append(android.os.Build.VERSION.RELEASE)
         append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n")
         append("ROM: ").append(android.os.Build.DISPLAY ?: "").append('\n')
         append('\n')

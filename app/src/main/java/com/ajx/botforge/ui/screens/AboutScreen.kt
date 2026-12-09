@@ -202,7 +202,6 @@ fun AboutScreen(onBack: () -> Unit) {
                         }
                     }
                 )
-
             }
 
             Spacer(Modifier.height(Spacing.xl))
@@ -264,7 +263,6 @@ fun AboutScreen(onBack: () -> Unit) {
         }
     }
 }
-
 
 @Composable
 private fun InfoGroup(content: @Composable () -> Unit) {

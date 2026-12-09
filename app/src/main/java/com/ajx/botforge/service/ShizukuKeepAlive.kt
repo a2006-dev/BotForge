@@ -6,7 +6,6 @@ import com.ajx.botforge.data.Logger
 import rikka.shizuku.Shizuku
 
 object ShizukuKeepAlive {
-
     private const val TAG = "Shizuku"
     private const val REQUEST_CODE = 4213
 
@@ -54,7 +53,7 @@ object ShizukuKeepAlive {
             ensureListener()
             Shizuku.requestPermission(REQUEST_CODE)
             Logger.i(TAG, "已发起授权请求，请在 Shizuku 弹窗中允许")
-        }.onFailure { Logger.e(TAG, "请求授权失败: ${it.message}") }
+        }.onFailure { Logger.e(TAG, "请求授权失败：${it.message}") }
     }
 
     @Volatile
@@ -77,7 +76,7 @@ object ShizukuKeepAlive {
 
                 appContext?.let { c ->
                     runCatching { startService(c) }
-                        .onFailure { Logger.w(TAG, "授权后拉起服务失败: ${it.message}") }
+                        .onFailure { Logger.w(TAG, "授权后拉起服务失败：${it.message}") }
                 }
             } else {
                 Logger.w(TAG, "用户拒绝授权 Shizuku（grantResult=$grantResult）")
@@ -92,7 +91,7 @@ object ShizukuKeepAlive {
                 Shizuku.addRequestPermissionResultListener(permissionListener)
                 listenerRegistered = true
                 Logger.i(TAG, "已注册授权结果监听")
-            }.onFailure { Logger.e(TAG, "注册授权监听失败: ${it.message}") }
+            }.onFailure { Logger.e(TAG, "注册授权监听失败：${it.message}") }
         }
     }
 
@@ -117,14 +116,14 @@ object ShizukuKeepAlive {
         return try {
             for (cmd in cmds) {
                 val result = exec(cmd)
-                Logger.i(TAG, "提权执行: $cmd → ${result.take(120)}")
+                Logger.i(TAG, "提权执行：$cmd → ${result.take(120)}")
                 if (result.contains("Starting service") || result.contains("Starting foreground")) {
                     return true
                 }
             }
             false
         } catch (e: Exception) {
-            Logger.e(TAG, "提权拉起异常: ${e.message}")
+            Logger.e(TAG, "提权拉起异常：${e.message}")
             false
         }
     }
@@ -155,7 +154,6 @@ object ShizukuKeepAlive {
             proc.waitFor()
             (out + err).trim()
         } catch (e: Throwable) {
-
             try {
                 val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
                 val out = p.inputStream.bufferedReader().use { it.readText() }
@@ -173,7 +171,7 @@ object ShizukuKeepAlive {
 
         val r = exec("cmd deviceidle whitelist +$pkg 2>&1")
         val ok = !r.contains("Error") && !r.contains("Exception") && !r.contains("Unknown")
-        Logger.i(TAG, "电池白名单: ${if (ok) "已加入" else r.take(100)}")
+        Logger.i(TAG, "电池白名单：${if (ok) "已加入" else r.take(100)}")
         return ok
     }
 
@@ -182,7 +180,7 @@ object ShizukuKeepAlive {
         val r = exec("cmd appops set $pkg RUN_IN_BACKGROUND allow; " +
                 "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow; " +
                 "cmd appops set $pkg START_FOREGROUND allow")
-        Logger.i(TAG, "后台权限: ${r.take(120).ifEmpty { "ok" }}")
+        Logger.i(TAG, "后台权限：${r.take(120).ifEmpty { "ok" }}")
         return true
     }
 }

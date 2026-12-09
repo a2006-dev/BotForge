@@ -3,7 +3,6 @@ package com.ajx.botforge.data
 import org.json.JSONObject
 
 object AiFail {
-
     data class Fail(
         val at: Long,
         val code: Int,

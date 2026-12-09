@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NaturalToneTest {
-
     @Test
     fun `对举句改成直接陈述`() {
         val out = NaturalTone.clean("这个不错，不是功能多，而是用得顺手。")

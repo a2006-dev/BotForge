@@ -8,14 +8,12 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 object MediaOutbox {
-
     enum class Kind { IMAGE, FILE }
 
     enum class State { PENDING, SENDING, SENT, FAILED }
 
     data class Recipient(val scene: String, val openId: String) {
         companion object {
-
             fun of(scene: String, userOpenId: String, groupOpenId: String): Recipient? {
                 val openId = when (scene) {
                     "group" -> groupOpenId
@@ -97,18 +95,18 @@ object MediaOutbox {
         val f = try {
             val d = dir()
             if (!d.exists() && !d.mkdirs()) {
-                Logger.w("Media", "暂存目录创建失败: ${d.absolutePath}")
+                Logger.w("Media", "暂存目录创建失败：${d.absolutePath}")
                 return null
             }
             createUnique(d, sanitize(fileName))
         } catch (e: Exception) {
-            Logger.w("Media", "创建暂存文件失败: ${e.message}")
+            Logger.w("Media", "创建暂存文件失败：${e.message}")
             return null
         }
         try {
             f.writeBytes(bytes)
         } catch (e: Exception) {
-            Logger.w("Media", "写入暂存文件失败: ${e.message}")
+            Logger.w("Media", "写入暂存文件失败：${e.message}")
             runCatching { f.delete() }
             return null
         }

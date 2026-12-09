@@ -9,7 +9,7 @@ import com.ajx.botforge.data.Logger
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val action = intent.action ?: return
-        Logger.i("Boot", "收到广播: $action")
+        Logger.i("Boot", "收到广播：$action")
 
         if (!Config.autoStart) {
             Logger.i("Boot", "开机自启已关闭，忽略")
@@ -25,10 +25,10 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val ok = ShizukuKeepAlive.startService(ctx.applicationContext)
-        Logger.i("Boot", "Shizuku 提权拉起: $ok")
+        Logger.i("Boot", "Shizuku 提权拉起：$ok")
 
         val started = BotService.start(ctx.applicationContext)
-        Logger.i("Boot", "直接拉起主服务: $started")
+        Logger.i("Boot", "直接拉起主服务：$started")
         BotService.scheduleRestart(ctx.applicationContext, 5000L)
     }
 }

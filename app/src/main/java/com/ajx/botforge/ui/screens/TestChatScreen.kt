@@ -102,7 +102,6 @@ private data class SendOutcome(
 )
 
 private class ToolSink {
-
     private val items = ArrayList<ToolTrace>()
     private var next = 1
 
@@ -135,7 +134,6 @@ private class RecordingTool(
     private val delegate: Tool,
     private val sink: ToolSink
 ) : Tool {
-
     override val name: String get() = delegate.name
     override val description: String get() = delegate.description
     override val parameters: JSONObject get() = delegate.parameters

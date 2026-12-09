@@ -6,7 +6,6 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object HiddenExec {
-
     private const val READY_MARKER = Envelope.READY_MARKER
 
     private const val READY_TIMEOUT_MS = 180_000L
@@ -78,7 +77,7 @@ object HiddenExec {
         val s = try {
             ensureShell(context)
         } catch (e: Throwable) {
-            return Result(false, "", -1, error = "启动 shell 失败: " + (e.message ?: e.javaClass.simpleName))
+            return Result(false, "", -1, error = "启动 shell 失败：" + (e.message ?: e.javaClass.simpleName))
         }
 
         val token = UUID.randomUUID().toString().replace("-", "")
@@ -89,7 +88,7 @@ object HiddenExec {
             s.writer.flush()
         } catch (e: Throwable) {
             close()
-            return Result(false, "", -1, error = "写入命令失败: " + (e.message ?: e.javaClass.simpleName))
+            return Result(false, "", -1, error = "写入命令失败：" + (e.message ?: e.javaClass.simpleName))
         }.let {
             collect(s, token, timeoutSec)
         }

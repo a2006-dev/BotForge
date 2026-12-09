@@ -2,12 +2,7 @@ package com.ajx.botforge.qq
 
 import com.ajx.botforge.data.Config
 
-/**
- * 群消息判定层：只回答“这条要不要回、为什么”，不发消息也不写记忆。
- * 收集（进上下文）由 MessageHandler 在调用本类之前完成，两条路互不影响。
- */
 object GroupGate {
-
     enum class Reason(val code: String, val note: String) {
         AT_ME("at-me", "被 @ 了"),
         QUIET_HOURS("quiet-hours", "在静音时段"),
@@ -21,11 +16,6 @@ object GroupGate {
 
     private const val SAMPLE_BASE = 1000
 
-    /**
-     * @param atMe 这条消息是否 @ 了机器人（由事件类型判定，不看正文）
-     * @param mentionsOther 正文里 @ 了别的成员
-     * @param roll 0..999 的掷骰结果，调用方提供以便测试
-     */
     fun decide(
         cfg: Config.GroupCfg?,
         atMe: Boolean,
@@ -47,8 +37,6 @@ object GroupGate {
             Decision(false, Reason.SAMPLED_OUT)
         }
     }
-
-    // ---- 回完一句之后的冷却，避免连着刷 ----
 
     private val lastReply = java.util.concurrent.ConcurrentHashMap<String, Long>()
 

@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BfpackImporterTest {
-
     private fun tmpRoot(): File =
         File(System.getProperty("java.io.tmpdir"), "bfpack_test_${System.nanoTime()}").apply { mkdirs() }
 
@@ -25,7 +24,6 @@ class BfpackImporterTest {
         }
         return target
     }
-
 
     @Test
     fun `拒绝上层目录穿越`() {
@@ -74,7 +72,6 @@ class BfpackImporterTest {
         assertTrue("以 / 开头的条目必须拒绝", threw)
     }
 
-
     @Test
     fun `preview 不留下临时目录`() {
         val root = tmpRoot()
@@ -87,7 +84,6 @@ class BfpackImporterTest {
         val leftovers = root.listFiles { f -> f.name.startsWith(".staging_") } ?: emptyArray()
         assertEquals("preview 必须清理临时目录", 0, leftovers.size)
     }
-
 
     @Test
     fun `卸载会删掉包目录`() {

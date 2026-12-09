@@ -5,7 +5,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SpliceShellScriptTest {
-
     private val bash = "/data/data/com.termux/files/usr/bin/bash"
 
     @Test

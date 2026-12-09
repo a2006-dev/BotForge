@@ -320,7 +320,7 @@ object BuiltinTools {
                 sb.append("\n- ${p.name} v${p.version} (${p.id})\n")
                 sb.append("  ${p.description}\n")
                 for (c in p.commands) {
-                    sb.append("  指令：${c.usage} — ${c.description}\n")
+                    sb.append(" 指令：${c.usage} — ${c.description}\n")
                 }
             }
             return ToolResult.ok(sb.toString().trim())

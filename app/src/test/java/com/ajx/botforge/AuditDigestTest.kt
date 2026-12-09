@@ -6,8 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuditDigestTest {
-
-
     @Test
     fun `键值形式的 apiKey 被替换`() {
         val out = AuditStore.digestArgs("""{"apiKey":"abcdef123456","q":"hi"}""")
@@ -53,7 +51,6 @@ class AuditDigestTest {
         assertFalse(out.contains("dXNlcjpwYXNz"))
     }
 
-
     @Test
     fun `普通参数原样保留`() {
         val src = """{"path":"/sdcard/Download","limit":20}"""
@@ -83,7 +80,6 @@ class AuditDigestTest {
         assertTrue("应被截断", out.length < 400)
         assertTrue("应提示被截断", out.endsWith("…"))
     }
-
 
     @Test
     fun `Decision 六档语义齐全`() {

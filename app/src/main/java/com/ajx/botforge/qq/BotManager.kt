@@ -7,7 +7,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.service.BotService
 
 object BotManager {
-
     private val clients = java.util.LinkedHashMap<String, BotClient>()
     private val snapshots = java.util.LinkedHashMap<String, Config.Bot>()
     private val lock = Any()
@@ -193,7 +192,7 @@ object BotManager {
         } else {
             worker.execute {
                 runCatching { MessageHandler.handle(ctx0, cfg, ev) }
-                    .onFailure { Logger.e("Manager", "处理异常: ${it.message}") }
+                    .onFailure { Logger.e("Manager", "处理异常：${it.message}") }
             }
         }
     }

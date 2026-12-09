@@ -8,9 +8,7 @@ import java.util.Locale
 import org.json.JSONObject
 
 object AuditStore {
-
     enum class Decision {
-
         ALLOW,
 
         ALLOW_FAILED,
@@ -25,7 +23,6 @@ object AuditStore {
     }
 
     enum class ExecutionState {
-
         MODEL_REQUESTED,
 
         AWAITING_OWNER,

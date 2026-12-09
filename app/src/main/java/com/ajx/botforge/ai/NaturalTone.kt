@@ -1,7 +1,6 @@
 package com.ajx.botforge.ai
 
 object NaturalTone {
-
     private val SENT_END = charArrayOf('。', '！', '？', '；', '!', '?', ';')
 
     private val CONTRAST = Regex(

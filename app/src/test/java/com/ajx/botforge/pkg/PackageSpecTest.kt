@@ -9,8 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PackageSpecTest {
-
-
     @Test
     fun `runtime 解析 proot`() {
         assertEquals(Runtime.PROOT, Runtime.parse("proot"))
@@ -35,7 +33,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `权限标签字符串往返一致`() {
         PermissionTag.values().forEach { tag ->
@@ -59,7 +56,6 @@ class PackageSpecTest {
         assertNull(PermissionTag.parse("   "))
         assertNull(PermissionTag.parse(null))
     }
-
 
     @Test
     fun `权限风险值都在 0 到 3 之间`() {
@@ -93,7 +89,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `反向域名风格的包 id 合法`() {
         assertTrue(isSafePackageId("com.example.hello"))
@@ -120,7 +115,6 @@ class PackageSpecTest {
         assertFalse("首尾空白", isSafePackageId(" hello"))
     }
 
-
     @Test
     fun `非法包 id 给出非空中文原因`() {
         val bads = listOf("", "   ", "a/b", "a\\b", "../evil", ".hidden", " hello", "evil..x")
@@ -135,7 +129,6 @@ class PackageSpecTest {
             )
         }
     }
-
 
     @Test
     fun `指令超时被钳到 1 到 120 秒`() {
@@ -154,7 +147,6 @@ class PackageSpecTest {
             PackageCommand(command = "a").timeoutSec
         )
     }
-
 
     @Test
     fun `指令只允许群聊时不响应私聊`() {
@@ -175,7 +167,6 @@ class PackageSpecTest {
         assertFalse("默认不响应群聊", defaultScope.allows("group"))
     }
 
-
     @Test
     fun `api 版本比对分出三种结局`() {
         assertEquals(ApiCheck.OK, checkApi(2, 2))
@@ -192,7 +183,6 @@ class PackageSpecTest {
             checkApi(PackageSpec.CURRENT_API + 1)
         )
     }
-
 
     @Test
     fun `能力标签随三类能力的有无变化`() {
@@ -242,7 +232,6 @@ class PackageSpecTest {
         assertTrue("三类全空时不应有任何能力标签", empty.capabilities.isEmpty())
     }
 
-
     @Test
     fun `commands 为空的纯 ai 工具包可以构造`() {
         val spec = PackageSpec(
@@ -270,7 +259,6 @@ class PackageSpecTest {
         assertEquals("默认原产地是 v2", Origin.V2, spec.origin)
     }
 
-
     @Test
     fun `包 id 通过校验后才可拼进目录`() {
         val root = File("/tmp/bf_pkg_root")
@@ -282,7 +270,6 @@ class PackageSpecTest {
 
         assertTrue("拒绝理由不能是空白", (bad ?: "").isNotBlank())
     }
-
 
     @Test
     fun `权限按风险降序排列可行`() {
@@ -297,7 +284,6 @@ class PackageSpecTest {
         assertEquals(PermissionTag.NETWORK, sorted[2].tag)
         assertEquals("最低风险项应等于 network 的档位", 1, sorted[2].tag.risk)
     }
-
 
     @Test
     fun `未知权限值回落为 ask 而不是 allow`() {
@@ -333,7 +319,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `权限解析前做大小写与首尾空白归一化`() {
         val expectations = listOf(
@@ -350,7 +335,6 @@ class PackageSpecTest {
             assertEquals("raw=[$raw] 应归一为 $want", want, PackageAiTool.normalizePermission(raw))
         }
     }
-
 
     @Test
     fun `权限为空时才使用包声明的默认值`() {
@@ -386,7 +370,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `v1 的 timeoutSec 迁移后不丢值`() {
         assertEquals(
@@ -416,7 +399,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `声明 proot 但没有 commands 会产出未生效警告`() {
         val warnings = runtimeWarnings(Runtime.PROOT, hasCommands = false)
@@ -442,7 +424,6 @@ class PackageSpecTest {
         )
     }
 
-
     @Test
     fun `proot 包有 commands 时不再产出警告`() {
         assertTrue(
@@ -454,7 +435,6 @@ class PackageSpecTest {
             runtimeWarnings(Runtime.PROOT, hasCommands = false, hasUiActions = true).isEmpty()
         )
     }
-
 
     @Test
     fun `runtime 为 android_sh 时不产出警告`() {
@@ -471,7 +451,6 @@ class PackageSpecTest {
             runtimeWarnings(PackageSpec(id = "com.example.x").runtime).isEmpty()
         )
     }
-
 
     @Test
     fun `config 不是能力标签`() {
@@ -493,7 +472,6 @@ class PackageSpecTest {
         assertEquals("boolean", PackageConfigField.TYPE_BOOLEAN)
         assertEquals("select", PackageConfigField.TYPE_SELECT)
     }
-
 
     @Test
     fun `配置项名字必须是环境变量安全的`() {

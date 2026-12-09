@@ -8,7 +8,6 @@ import android.os.Build
 import com.ajx.botforge.data.Config
 
 class App : Application() {
-
     override fun onCreate() {
         super.onCreate()
         instance = this

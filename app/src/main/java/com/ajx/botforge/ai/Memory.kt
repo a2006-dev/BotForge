@@ -7,7 +7,6 @@ import java.io.File
 object Memory {
     private const val MAX_TURNS = 120
 
-    /** 同一份记忆文件的读改写串行化：多个群/多轮同时追加会互相覆盖。 */
     private val fileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     private fun lockOf(key: String): Any =
@@ -90,7 +89,7 @@ object Memory {
             }
             fileOf(ctx, key).writeText(arr.toString())
         } catch (e: Exception) {
-            Logger.w("Memory", "写入失败: ${e.message}")
+            Logger.w("Memory", "写入失败：${e.message}")
         }
     }
     fun clear(ctx: Context, key: String) {
@@ -153,7 +152,7 @@ object Memory {
                 if (sessionKeyOf(f) != null) f.delete()
             }
         } catch (e: Exception) {
-            Logger.w("Memory", "清空全部失败: ${e.message}")
+            Logger.w("Memory", "清空全部失败：${e.message}")
         }
     }
     fun recent(ctx: Context, key: String, n: Int): List<Turn> {

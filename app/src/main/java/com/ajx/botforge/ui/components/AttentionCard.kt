@@ -50,7 +50,6 @@ fun AttentionCard(
             )
             .padding(Spacing.lg)
     ) {
-
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Filled.Warning,
@@ -115,7 +114,6 @@ data class AttentionIssue(
     val severe: Boolean = false,
     val route: String? = null
 )
-
 
 @Preview(showBackground = true, backgroundColor = 0xFF151A22)
 @Composable

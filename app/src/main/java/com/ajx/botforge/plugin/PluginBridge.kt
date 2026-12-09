@@ -10,7 +10,6 @@ import org.json.JSONObject
 import java.io.File
 
 object PluginBridge {
-
     const val DIR_NAME = ".bridge"
 
     const val HELPER_NAME = "bf_api.sh"
@@ -157,7 +156,6 @@ object PluginBridge {
         }
     }
 
-    /** 桥接里真正会动别人/读设备状态的 action，都要先对得上清单里的权限声明。 */
     private fun requiredPermission(action: String): PermissionTag? = when (action) {
         "group.kick",
         "group.mute",

@@ -1,7 +1,6 @@
 package com.ajx.botforge.ai
 
 object ProtocolLeak {
-
     private val MARKER = Regex("""</?\s*[|｜][^>\n]{0,80}>""")
 
     fun hit(text: String): Boolean = text.isNotEmpty() && MARKER.containsMatchIn(text)

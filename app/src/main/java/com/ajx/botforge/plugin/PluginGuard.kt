@@ -3,7 +3,6 @@ package com.ajx.botforge.plugin
 import android.content.SharedPreferences
 
 object PluginGuard {
-
     private var sp: SharedPreferences? = null
 
     private const val KEY_USERS = "plugin_allow_users"

@@ -7,7 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ConfigBundle {
-
     const val FORMAT = "botforge.preset"
 
     const val VERSION = 1
@@ -31,7 +30,6 @@ object ConfigBundle {
                 pArr.put(personaJson(p))
             }
             if (personaIds != null) {
-
                 val existing = mutableSetOf<String>()
                 for (p in personas) existing.add(p.id)
                 for (id in personaIds) {
@@ -56,7 +54,6 @@ object ConfigBundle {
 
             Result(true, root.toString(2), warnings = warnings)
         } catch (e: Exception) {
-
             Result(false, error = "导出失败：${e.javaClass.simpleName} ${e.message ?: ""}")
         }
     }
@@ -110,7 +107,6 @@ object ConfigBundle {
                 val raw = PackagePrefs.toolPermission(pkg.id, def.tool.name) ?: continue
                 val perm = parsePerm(raw)
                 if (perm == null) {
-
                     warnings.add("权限值无效，未导出：${pkg.id}/${def.tool.name} = $raw")
                     continue
                 }
@@ -151,13 +147,11 @@ object ConfigBundle {
             Config.withWriteLock { writeInto(root, warnings) }
             Result(true, warnings = warnings)
         } catch (e: Exception) {
-
             Result(false, error = "导入失败：${e.javaClass.simpleName} ${e.message ?: ""}", warnings = warnings)
         }
     }
 
     private fun writeInto(root: JSONObject, warnings: MutableList<String>) {
-
         var seq = 0
 
         val personas = Config.readPersonas()
@@ -265,7 +259,6 @@ object ConfigBundle {
                 }
                 val pkg = PackageRegistry.find(pid)
                 if (pkg == null) {
-
                     warnings.add("本机未安装该工具包，已跳过：$pid")
                     continue
                 }

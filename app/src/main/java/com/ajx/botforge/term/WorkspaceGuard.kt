@@ -1,7 +1,6 @@
 package com.ajx.botforge.term
 
 object WorkspaceGuard {
-
     private val SAFE_DEV = setOf("/dev/null", "/dev/zero", "/dev/stdin", "/dev/stdout", "/dev/stderr")
 
     fun normalize(cmd: String, root: String): String? {

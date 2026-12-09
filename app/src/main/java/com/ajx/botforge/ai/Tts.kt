@@ -9,7 +9,6 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsZipVoiceModelConfig
 
 object Tts {
-
     private const val ASSET_DIR = "tts"
     private const val TOKENS = "tokens.txt"
     private const val LEXICON = "lexicon.txt"

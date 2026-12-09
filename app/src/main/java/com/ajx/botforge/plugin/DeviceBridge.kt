@@ -17,7 +17,6 @@ import java.util.Locale
 import java.util.TimeZone
 
 object DeviceBridge {
-
     fun timeInfo(): JSONObject {
         val now = System.currentTimeMillis()
         val tz = TimeZone.getDefault()

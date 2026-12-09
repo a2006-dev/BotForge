@@ -11,7 +11,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 object WebSearchView {
-
     private const val UA =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/122.0.0.0 Mobile Safari/537.36"
@@ -64,7 +63,7 @@ object WebSearchView {
                                     latch.countDown()
                                 }
                             } catch (e: Exception) {
-                                Logger.w("SearchView", "取结果失败: " + e.message)
+                                Logger.w("SearchView", "取结果失败：" + e.message)
                                 latch.countDown()
                             }
                         }, 900)
@@ -79,7 +78,7 @@ object WebSearchView {
                 }
                 view.loadUrl(url)
             } catch (e: Exception) {
-                Logger.w("SearchView", "WebView 不可用: " + e.message)
+                Logger.w("SearchView", "WebView 不可用：" + e.message)
                 try {
                     view?.destroy()
                 } catch (_: Exception) {

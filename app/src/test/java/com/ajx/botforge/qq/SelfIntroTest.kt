@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SelfIntroTest {
-
     @Test
     fun `我叫后面的名字被识别`() {
         assertEquals("张三", SelfIntro.extract("我叫张三"))

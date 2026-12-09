@@ -6,7 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AuditDecisionTest {
-
     private fun decide(
         permission: ToolPermission,
         granted: Boolean = false,

@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OwnerClaimTest {
-
     @Test
     fun `认主人且带名字`() {
         assertEquals("老张", OwnerClaim.detect("认我做主人，叫我老张"))

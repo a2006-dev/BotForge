@@ -19,7 +19,6 @@ class WsClient(
     private val path: String = "/websocket",
     private val onLog: (String) -> Unit = {}
 ) {
-
     private var socket: Socket? = null
     private var input: BufferedInputStream? = null
     private var output: OutputStream? = null
@@ -40,7 +39,6 @@ class WsClient(
 
         val raw = Socket()
         try {
-
             raw.tcpNoDelay = true
             raw.connect(InetSocketAddress(host, port), connectTimeoutMs)
 
@@ -58,7 +56,6 @@ class WsClient(
             closed = false
             onLog("握手成功")
         } catch (e: Exception) {
-
             runCatching { raw.close() }
             runCatching { socket?.close() }
             socket = null
@@ -99,7 +96,7 @@ class WsClient(
         val lines = sb.toString().split("\r\n")
         val status = lines.firstOrNull() ?: ""
         if (!status.contains(" 101")) {
-            throw IllegalStateException("握手失败: $status")
+            throw IllegalStateException("握手失败：$status")
         }
 
         val expected = Base64.getEncoder().encodeToString(
@@ -157,7 +154,6 @@ class WsClient(
     }
 
     sealed class ReadResult {
-
         data class Message(val text: String) : ReadResult()
 
         object Idle : ReadResult()
@@ -172,12 +168,10 @@ class WsClient(
         var fragOpcode = -1
 
         while (!closed) {
-
             so.soTimeout = idleTimeoutMs
             val b0 = try {
                 ins.read()
             } catch (e: SocketTimeoutException) {
-
                 return ReadResult.Idle
             } catch (e: java.io.IOException) {
                 return ReadResult.Closed
@@ -208,7 +202,7 @@ class WsClient(
                     }
                 }
                 if (len < 0 || len > 16L * 1024 * 1024) {
-                    throw IllegalStateException("帧过大: $len")
+                    throw IllegalStateException("帧过大：$len")
                 }
 
                 val maskKey = if (masked) ByteArray(4).also { readExact(ins, it) } else null
@@ -227,7 +221,6 @@ class WsClient(
                         return ReadResult.Closed
                     }
                     0x9 -> {
-
                         val body = if (data.size > 125) data.copyOf(125) else data
                         runCatching { writeFrame(0xA, body) }
                         continue
@@ -256,7 +249,6 @@ class WsClient(
                     else -> {  }
                 }
             } catch (e: SocketTimeoutException) {
-
                 onLog("帧读取中途超时，连接判定失效")
                 return ReadResult.Closed
             } catch (e: java.io.IOException) {

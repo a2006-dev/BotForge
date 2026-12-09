@@ -9,10 +9,8 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
 
 object ReplySender {
-
     private const val GAP_MS = 450L
 
-    /** 腾讯接口对一条入站消息最多允许回 5 条，超过的第 6 条起会被静默丢弃。 */
     const val QUOTA_MAX = 5
 
     private val seqs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
@@ -83,7 +81,7 @@ object ReplySender {
                 else -> return@execute
             }
             if (target.isEmpty()) return@execute
-            // 语音在后台线程合成，轮到时配额可能已被正文和附件用完。
+
             if (!consumeQuota(ev.messageId)) {
                 Logger.w("Voice", "本条消息已回满 $QUOTA_MAX 条，语音不再发")
                 return@execute
@@ -155,7 +153,7 @@ object ReplySender {
                 if (ok) sent++
                 seq++
             } catch (e: Exception) {
-                Logger.w("Msg", "发送失败: ${e.message}")
+                Logger.w("Msg", "发送失败：${e.message}")
             }
         }
         return sent
@@ -210,7 +208,7 @@ object ReplySender {
             QqApi.sendAskCard(bot, ev.scene, target, md, plain, p.code, msgId, seq + 1)
         }.getOrDefault(false)
         if (ok) {
-            Logger.i("Msg", "已发送确认卡片: ${p.toolName} code=${p.code}")
+            Logger.i("Msg", "已发送确认卡片：${p.toolName} code=${p.code}")
         } else {
             Logger.w("Msg", "确认卡片发送失败，已由文字回复兜底")
         }
@@ -233,7 +231,7 @@ object ReplySender {
         val items = runCatching {
             MediaOutbox.claimAllFor(to, bot.id, roundStart, ev.messageId)
         }.getOrElse {
-            Logger.w("Media", "认领待发队列失败: ${it.message}")
+            Logger.w("Media", "认领待发队列失败：${it.message}")
             return 0
         }
         if (items.isEmpty()) return 0

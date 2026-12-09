@@ -498,7 +498,6 @@ private fun ConfiguredGroupsBlock(
     }
 }
 
-/** 卡片一行摘要：把“会不会接话”讲清楚，而不是只写百分比。 */
 fun groupSpeechSummary(g: Config.GroupCfg): String {
     if (!g.enabled) return Txt.GROUP_STATE_OFF
     val parts = mutableListOf<String>()
@@ -998,7 +997,6 @@ private fun GroupEditorDialog(
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-
         FormField(
             label = Txt.GROUP_OPENID_LABEL,
             value = openId,
@@ -1081,7 +1079,6 @@ private fun GroupEditorDialog(
                 lineHeight = LineHeight.normal
             )
         }
-
         }
 
         if (error != null) {
@@ -1169,7 +1166,6 @@ private fun PickRow(label: String, value: String, onClick: () -> Unit) {
     }
 }
 
-/** 只读预告：直接写出当前配置的结论，省得用户去猜。 */
 @Composable
 private fun SpeechPreviewLine(
     enabled: Boolean,

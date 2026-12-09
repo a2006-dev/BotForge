@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupRegistryTest {
-
     private val bot = "bot-1"
     private val group = "G_OPENID_A"
     private val operator = "M_OPERATOR_B"

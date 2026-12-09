@@ -6,7 +6,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
 
 object ConfigApplyCoordinator {
-
     data class ApplyResult(
         val applied: Boolean,
         val running: Boolean,

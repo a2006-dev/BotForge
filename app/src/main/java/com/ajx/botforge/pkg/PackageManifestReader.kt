@@ -14,7 +14,6 @@ sealed class ReadResult {
 }
 
 object PackageManifestReader {
-
     const val MANIFEST_JSON = "manifest.json"
 
     const val PLUGIN_JSON = "plugin.json"

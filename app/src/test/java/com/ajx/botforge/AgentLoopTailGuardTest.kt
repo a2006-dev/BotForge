@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentLoopTailGuardTest {
-
     private fun readAgentLoop(): String {
         val candidates = listOf(
             File("src/main/java/com/ajx/botforge/ai/tool/AgentLoop.kt"),
@@ -111,7 +110,6 @@ class AgentLoopTailGuardTest {
             seg.contains("if (tools != null && tools.length() > 0)")
         )
     }
-
 
     @Test
     fun `主题必须经由 botColors 取色`() {

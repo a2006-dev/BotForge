@@ -7,9 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaUploadTest {
-
     private val MB = 1024L * 1024L
-
 
     @Test
     fun inferType_png_isImage() {
@@ -63,7 +61,6 @@ class MediaUploadTest {
         assertEquals(4, FileType.FILE.code)
     }
 
-
     @Test
     fun inferMime_coversCommonExtensions() {
         assertEquals("image/png", MediaUpload.inferMime("a.png"))
@@ -82,7 +79,6 @@ class MediaUploadTest {
         assertEquals("application/octet-stream", MediaUpload.inferMime("a.unknownext"))
         assertEquals("application/octet-stream", MediaUpload.inferMime("noext"))
     }
-
 
     @Test
     fun checkSize_imageBoundary() {
@@ -124,7 +120,6 @@ class MediaUploadTest {
         assertEquals(2L * MB, MediaUpload.limitOf(FileType.VOICE))
         assertEquals(100L * MB, MediaUpload.limitOf(FileType.FILE))
     }
-
 
     @Test
     fun sanitize_traversal_isNeutralized() {

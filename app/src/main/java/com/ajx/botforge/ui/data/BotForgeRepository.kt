@@ -13,8 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class BotForgeRepository {
-
-
     suspend fun bots(): List<Config.Bot> = withContext(Dispatchers.IO) {
         Config.readBots()
     }
@@ -26,7 +24,7 @@ class BotForgeRepository {
     suspend fun saveBot(bot: Config.Bot): Unit = withContext(Dispatchers.IO) {
         Config.withWriteLock {
             val list = Config.readBots()
-            // 防呆：启用中的机器人必须有 AppSecret
+
             if (bot.enabled && bot.appSecret.isBlank()) {
                 throw IllegalStateException(
                     String.format(
@@ -36,7 +34,7 @@ class BotForgeRepository {
                     )
                 )
             }
-            // 防呆：同一 AppID 不允许同时启用两个机器人
+
             if (bot.enabled) {
                 val clash = list.firstOrNull {
                     it.id != bot.id && it.enabled && it.appId.trim() == bot.appId.trim()
@@ -66,7 +64,7 @@ class BotForgeRepository {
         }
         val key = SecretStore.botKey(id)
         SecretStore.remove(key)
-        Logger.i("Secret", "已清理密钥槽位: " + key)
+        Logger.i("Secret", "已清理密钥槽位：" + key)
     }
 
     suspend fun setBotEnabled(id: String, enabled: Boolean): Unit =
@@ -76,7 +74,7 @@ class BotForgeRepository {
                 val index = list.indexOfFirst { it.id == id }
                 if (index >= 0) {
                     val target = list[index]
-                    // 防呆：启用中的机器人必须有 AppSecret
+
                     if (enabled && target.appSecret.isBlank()) {
                         throw IllegalStateException(
                             String.format(
@@ -86,7 +84,7 @@ class BotForgeRepository {
                             )
                         )
                     }
-                    // 防呆：同一 AppID 不允许同时启用两个机器人
+
                     val clash = if (enabled) {
                         list.firstOrNull {
                             it.id != id && it.enabled && it.appId.trim() == target.appId.trim()
@@ -122,7 +120,6 @@ class BotForgeRepository {
             }
         }
 
-
     suspend fun personas(): List<Config.Persona> = withContext(Dispatchers.IO) {
         Config.readPersonas()
     }
@@ -147,7 +144,6 @@ class BotForgeRepository {
             Config.savePersonas(list)
         }
     }
-
 
     suspend fun models(): List<Config.Model> = withContext(Dispatchers.IO) {
         Config.readModels()
@@ -177,7 +173,7 @@ class BotForgeRepository {
         val key = SecretStore.modelKey(id)
         SecretStore.remove(key)
         poolEntryIds.forEach { eid -> SecretStore.remove(SecretStore.poolKey(id, eid)) }
-        Logger.i("Secret", "已清理模型密钥槽位: " + key + " 及 " + poolEntryIds.size + " 个池条目")
+        Logger.i("Secret", "已清理模型密钥槽位：" + key + " 及 " + poolEntryIds.size + " 个池条目")
     }
 
     suspend fun modelRefCount(modelId: String): Int = withContext(Dispatchers.IO) {
@@ -187,7 +183,6 @@ class BotForgeRepository {
     suspend fun newId(prefix: String): String = withContext(Dispatchers.IO) {
         Config.newId(prefix)
     }
-
 
     suspend fun logs(): List<Logger.Line> = withContext(Dispatchers.IO) {
         Logger.snapshot()
@@ -200,7 +195,6 @@ class BotForgeRepository {
     suspend fun clearDiskLogs(): Unit = withContext(Dispatchers.IO) {
         DiskLog.clearAll()
     }
-
 
     fun serviceStatus(): String = BotManager.status()
 
@@ -220,7 +214,6 @@ class BotForgeRepository {
     suspend fun reloadBots(context: Context): Unit = withContext(Dispatchers.IO) {
         BotManager.reload(context.applicationContext)
     }
-
 
     fun isServiceRunning(): Boolean = BotService.instance != null
 

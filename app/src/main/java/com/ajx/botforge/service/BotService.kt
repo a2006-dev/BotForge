@@ -18,7 +18,6 @@ import com.ajx.botforge.qq.ProactiveScheduler
 import com.ajx.botforge.ui.MainActivity
 
 class BotService : Service() {
-
     private var running = false
 
     override fun onCreate() {
@@ -26,8 +25,7 @@ class BotService : Service() {
         running = true
         instance = this
         startedAt = System.currentTimeMillis()
-        // 部分 ROM（ColorOS 等）禁止后台启动前台服务，startForeground 会抛异常；
-        // 这里不能让它冒到主线程造成闪退，只能降级并记录原因。
+
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -40,7 +38,7 @@ class BotService : Service() {
             }
             Logger.i("Service", "前台服务已创建")
         }.onFailure {
-            Logger.e("Service", "前台服务提升失败（${it.javaClass.simpleName}）: ${it.message}")
+            Logger.e("Service", "前台服务提升失败（${it.javaClass.simpleName}）：${it.message}")
             CrashLog.note("startForeground", it)
         }
         if (Config.keepAlive) KeepAliveOverlay.acquire(applicationContext)
@@ -66,7 +64,6 @@ class BotService : Service() {
                 BotManager.reload(applicationContext)
             }
             else -> {
-
                 if (Config.userStopped) {
                     Logger.i("Service", "启动服务，清除主动停止标记")
                     Config.userStopped = false
@@ -115,7 +112,7 @@ class BotService : Service() {
                 startService(i)
             }
         }.onFailure {
-            Logger.w("Service", "守护服务启动失败（${it.javaClass.simpleName}）: ${it.message}")
+            Logger.w("Service", "守护服务启动失败（${it.javaClass.simpleName}）：${it.message}")
             CrashLog.note("service.startGuard", it)
         }
     }
@@ -183,7 +180,7 @@ class BotService : Service() {
                 }
                 true
             }.getOrElse {
-                Logger.e("Service", "启动前台服务被拒绝（${it.javaClass.simpleName}）: ${it.message}")
+                Logger.e("Service", "启动前台服务被拒绝（${it.javaClass.simpleName}）：${it.message}")
                 CrashLog.note("startForegroundService", it)
                 false
             }
@@ -192,7 +189,7 @@ class BotService : Service() {
         fun stop(ctx: Context) {
             runCatching {
                 ctx.startService(Intent(ctx, BotService::class.java).apply { action = ACTION_STOP })
-            }.onFailure { Logger.w("Service", "停止指令发送失败: ${it.message}") }
+            }.onFailure { Logger.w("Service", "停止指令发送失败：${it.message}") }
         }
 
         fun cancelScheduledRestart(ctx: Context) {
@@ -206,11 +203,10 @@ class BotService : Service() {
                 am.cancel(pi)
                 pi.cancel()
                 Logger.i("Service", "已取消排程的重启")
-            }.onFailure { Logger.w("Service", "取消排程失败: ${it.message}") }
+            }.onFailure { Logger.w("Service", "取消排程失败：${it.message}") }
         }
 
         fun scheduleRestart(ctx: Context, delayMs: Long) {
-
             if (!Config.canAutoRestart()) {
                 Logger.i("Service", "自动拉起已关闭，跳过排程")
                 return
@@ -230,7 +226,7 @@ class BotService : Service() {
                         System.currentTimeMillis() + delayMs, pi)
                 }
                 Logger.i("Service", "已调度 ${delayMs}ms 后重启")
-            }.onFailure { Logger.w("Service", "调度重启失败: ${it.message}") }
+            }.onFailure { Logger.w("Service", "调度重启失败：${it.message}") }
         }
     }
 }

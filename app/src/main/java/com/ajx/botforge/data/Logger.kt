@@ -5,10 +5,8 @@ import java.util.Date
 import java.util.Locale
 
 object Logger {
-
     data class Line(val time: String, val level: Int, val text: String)
 
-    /** 日志正文以 "[Tag] 消息" 开头，来源筛选直接取这个 Tag，不用改存储格式。 */
     fun sourceOf(text: String): String {
         if (!text.startsWith("[")) return ""
         val end = text.indexOf(']')

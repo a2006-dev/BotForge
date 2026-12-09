@@ -204,7 +204,7 @@ data class PackageSpec(
         const val CURRENT_API = 2
 
         const val CAP_COMMANDS = "指令"
-        const val CAP_AI_TOOLS = "AI工具"
+        const val CAP_AI_TOOLS = "AI 工具"
         const val CAP_UI_ACTIONS = "面板"
     }
 }

@@ -10,7 +10,6 @@ import java.io.File
 import org.json.JSONObject
 
 object PluginRegistry {
-
     private var ctxRef: Context? = null
     private var pluginDir: File? = null
 
@@ -31,14 +30,14 @@ object PluginRegistry {
         pluginDir?.mkdirs()
         ensureExamples()
         runCatching { migrateLegacyLayout(pluginDir) }
-            .onFailure { Logger.w("Plugin", "目录迁移失败（不影响加载）: ${it.message}") }
+            .onFailure { Logger.w("Plugin", "目录迁移失败（不影响加载）：${it.message}") }
     }
 
     private fun resolvePluginDir(ctx: Context): File {
         val dir = File(ctx.filesDir, "plugins")
         dir.mkdirs()
         runCatching { migrateFromExternal(ctx, dir) }
-            .onFailure { Logger.w("Plugin", "迁移旧插件目录失败: ${it.message}") }
+            .onFailure { Logger.w("Plugin", "迁移旧插件目录失败：${it.message}") }
         return dir
     }
 
@@ -333,7 +332,7 @@ object PluginRegistry {
             flag.writeText("ok")
             Logger.i("Plugin", "示例插件已释放到 ${root.absolutePath}")
         } catch (e: Exception) {
-            Logger.w("Plugin", "释放示例插件失败: ${e.message}")
+            Logger.w("Plugin", "释放示例插件失败：${e.message}")
         }
     }
 

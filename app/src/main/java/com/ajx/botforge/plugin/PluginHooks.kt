@@ -7,14 +7,7 @@ import com.ajx.botforge.qq.BotClient
 import com.ajx.botforge.qq.ContextBuilder
 import java.util.concurrent.ArrayBlockingQueue
 
-/**
- * 把群消息投递给声明了 events 的插件。
- *
- * 独立后台线程串行执行，不占用收消息的线程：插件里可能有网络请求或大模型判定，
- * 同步执行会把整个群的消息处理堵住。
- */
 object PluginHooks {
-
     const val EVENT_GROUP_MESSAGE = "group.message"
 
     private const val QUEUE_SIZE = 32
@@ -48,7 +41,6 @@ object PluginHooks {
         }
     }
 
-    /** 群消息入口。没有插件声明钩子时几乎零开销。 */
     fun onGroupMessage(ctx: Context, bot: Config.Bot, ev: BotClient.Event) {
         if (ev.scene != "group") return
         if (ev.userOpenId.isEmpty()) return

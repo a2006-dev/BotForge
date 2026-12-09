@@ -61,7 +61,6 @@ fun AppNavHost(
             startDestination = Routes.DASHBOARD,
             modifier = Modifier.weight(1f)
         ) {
-
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onOpenBots = { navController.navigate(Routes.BOTS) },

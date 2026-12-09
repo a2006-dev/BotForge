@@ -24,7 +24,6 @@ import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.BotForgeTheme
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         seedIfEmpty()
@@ -94,7 +93,6 @@ class MainActivity : ComponentActivity() {
     }
 
     inner class NativeActions {
-
         fun toggleService() {
             if (BotService.instance != null) {
                 startService(

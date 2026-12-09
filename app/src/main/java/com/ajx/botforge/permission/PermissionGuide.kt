@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import com.ajx.botforge.data.Logger
 
 object PermissionGuide {
-
     private const val REQ_RUNTIME = 1001
 
     data class Status(
@@ -24,7 +23,6 @@ object PermissionGuide {
         val battery: Boolean,
         val location: Boolean
     ) {
-
         val needsRuntimeRequest: Boolean
             get() = notificationSupported && !notification
 
@@ -96,7 +94,7 @@ object PermissionGuide {
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }.onFailure {
-            Logger.w("Permission", "打开悬浮窗设置失败: " + it.message)
+            Logger.w("Permission", "打开悬浮窗设置失败：" + it.message)
             toastFallback(ctx, "无法打开悬浮窗设置，请手动到 系统设置→应用→特殊权限 中开启")
         }
     }

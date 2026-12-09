@@ -50,10 +50,10 @@ class Pty private constructor(
             val pid = info[0]
             val fd = info[1]
             if (pid <= 0 || fd < 0) {
-                throw IOException("forkpty 返回异常值: pid=$pid fd=$fd")
+                throw IOException("forkpty 返回异常值：pid=$pid fd=$fd")
             }
 
-            Log.d(TAG, "PTY 已建立: pid=$pid fd=$fd cmd=${command.firstOrNull()}")
+            Log.d(TAG, "PTY 已建立：pid=$pid fd=$fd cmd=${command.firstOrNull()}")
             return Pty(pid, fd, reflectFileDescriptor(fd))
         }
 

@@ -10,8 +10,6 @@ import com.ajx.botforge.qq.BotConnState
 import com.ajx.botforge.qq.BotConnectionState
 
 class ConnectionLayerTest {
-
-
     @Test
     fun `only CONNECTED counts as online`() {
         assertEquals(1, BotConnState.values().count { it.isOnline })
@@ -49,7 +47,6 @@ class ConnectionLayerTest {
         assertEquals(0L, s.connectedAt)
         assertEquals(0L, s.lastDisconnectAt)
     }
-
 
     @Test
     fun `network exceptions are classified distinctly`() {
@@ -104,7 +101,6 @@ class ConnectionLayerTest {
         )
     }
 
-
     @Test
     fun `bot token is masked`() {
         val raw = "Authorization: QQBot 1122334455667788990abcdefghijklmnopqrstuvwxyz"
@@ -145,7 +141,6 @@ class ConnectionLayerTest {
         assertNotNull(brief)
         assertTrue("日志未截断: ${brief.length}", brief.length <= 160)
     }
-
 
     @Test
     fun `resume state survives reconnect`() {

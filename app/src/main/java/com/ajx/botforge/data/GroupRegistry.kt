@@ -3,7 +3,6 @@ package com.ajx.botforge.data
 import android.content.SharedPreferences
 
 object GroupRegistry {
-
     private const val KEY_PREFIX = "grp_reg_"
 
     enum class Membership {
@@ -46,7 +45,6 @@ object GroupRegistry {
 
         val alias: String = ""
     ) {
-
         fun shortId(): String = groupOpenId.takeLast(6)
 
         fun displayName(): String = alias.ifBlank { "群 " + shortId() }

@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgePermissionTest {
-
     private fun bridge(): String {
         val candidates = listOf(
             File("src/main/java/com/ajx/botforge/plugin/PluginBridge.kt"),

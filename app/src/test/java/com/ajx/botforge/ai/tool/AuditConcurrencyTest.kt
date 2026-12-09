@@ -13,7 +13,6 @@ import org.junit.Before
 import org.junit.Test
 
 class AuditConcurrencyTest {
-
     private val collected: MutableList<AuditStore.AuditRecord> =
         Collections.synchronizedList(ArrayList())
 

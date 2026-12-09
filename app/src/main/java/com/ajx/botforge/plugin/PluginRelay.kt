@@ -3,7 +3,6 @@ package com.ajx.botforge.plugin
 import com.ajx.botforge.data.Logger
 
 object PluginRelay {
-
     private const val MAX_CHAIN = 3
 
     private val depth = ThreadLocal.withInitial { 0 }
@@ -53,7 +52,6 @@ object PluginRelay {
 }
 
 private object CommandIndex {
-
     fun find(packageId: String, command: String): PluginCommand? {
         val groups = runCatching { PluginRegistry.groups() }.getOrDefault(emptyList())
         val group = groups.firstOrNull { it.id.equals(packageId, ignoreCase = true) }

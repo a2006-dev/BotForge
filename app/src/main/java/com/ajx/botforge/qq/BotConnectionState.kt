@@ -38,7 +38,6 @@ data class BotConnectionState(
 
     val ackLatency: Long = -1L
 ) {
-
     fun ackLatencyText(): String = when {
         ackLatency < 0 -> "—"
         ackLatency < 1000 -> "${ackLatency}ms"
@@ -47,7 +46,6 @@ data class BotConnectionState(
 }
 
 object BotStatusRegistry {
-
     private val states = java.util.concurrent.ConcurrentHashMap<String, BotConnectionState>()
 
     @Volatile

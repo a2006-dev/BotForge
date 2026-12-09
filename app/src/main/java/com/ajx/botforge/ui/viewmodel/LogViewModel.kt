@@ -30,7 +30,6 @@ data class LogState(
 class LogViewModel(
     private val repo: BotForgeRepository = BotForgeRepository()
 ) : ViewModel() {
-
     private val _state = MutableStateFlow(LogState())
     val state: StateFlow<LogState> = _state.asStateFlow()
 

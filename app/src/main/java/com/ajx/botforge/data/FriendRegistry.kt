@@ -3,7 +3,6 @@ package com.ajx.botforge.data
 import android.content.SharedPreferences
 
 object FriendRegistry {
-
     private const val KEY_PREFIX = "frn_reg_"
 
     private val lock = Any()
@@ -48,7 +47,6 @@ object FriendRegistry {
 
         val alias: String = ""
     ) {
-
         fun shortId(): String = userOpenId.takeLast(6)
 
         fun displayName(): String = alias.ifBlank {

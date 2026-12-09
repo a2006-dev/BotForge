@@ -121,7 +121,6 @@ data class DashboardState(
 }
 
 object DashboardStore {
-
     private val _state = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = _state.asStateFlow()
 

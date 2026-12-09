@@ -48,7 +48,6 @@ fun StatusHero(
 ) {
     val c = botColors
     Column(modifier = modifier.fillMaxWidth()) {
-
         Row(verticalAlignment = Alignment.CenterVertically) {
             val breathing = status == BotStatus.ONLINE ||
                 status == BotStatus.CONNECTING ||
@@ -79,7 +78,7 @@ fun StatusHero(
 
         if (metrics.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xl))
-            // 之前写死 take(3)，排在后面的令牌指标被静默丢弃；改成分行全量展示
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -162,7 +161,6 @@ private fun BreathingDot(
             .background(color.copy(alpha = alpha), CircleShape)
     )
 }
-
 
 @Preview(name = Txt.BOT_STATE_ONLINE, showBackground = true, backgroundColor = 0xFF151A22)
 @Composable

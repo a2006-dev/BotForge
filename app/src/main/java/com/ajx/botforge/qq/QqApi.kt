@@ -7,7 +7,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object QqApi {
-
     private const val TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken"
     private const val BASE = "https://api.sgroup.qq.com"
 
@@ -43,7 +42,6 @@ object QqApi {
     }
 
     fun gateway(s: Session): String {
-
         val resp = httpGet("$BASE/gateway", s, readTimeout = 10_000, retry = 1)
         val url = resp?.let { runCatching { JSONObject(it).optString("url") }.getOrDefault("") } ?: ""
         return url.ifEmpty { "wss://api.sgroup.qq.com/websocket" }
@@ -70,7 +68,7 @@ object QqApi {
             readTimeout = 20_000, retry = 0
         ) ?: return false
         val ok = resp.contains("\"id\"")
-        if (!ok) Logger.w("Api", "群消息发送失败: ${resp.take(240)}")
+        if (!ok) Logger.w("Api", "群消息发送失败：${resp.take(240)}")
         return ok
     }
 
@@ -94,7 +92,7 @@ object QqApi {
             readTimeout = 20_000, retry = 0
         ) ?: return false
         val ok = resp.contains("\"id\"")
-        if (!ok) Logger.w("Api", "私聊发送失败: ${resp.take(240)}")
+        if (!ok) Logger.w("Api", "私聊发送失败：${resp.take(240)}")
         return ok
     }
 
@@ -301,7 +299,6 @@ object QqApi {
         if (fileInfo.isNotEmpty()) return fileInfo
         val fileUuid = j.optString("file_uuid")
         if (fileUuid.isNotEmpty()) {
-
             Logger.w("Api", "uploadMedia 只拿到 file_uuid，发消息大概率失败")
             return fileUuid
         }
@@ -363,7 +360,7 @@ object QqApi {
     ): Boolean {
         val url = messagesUrl(scene, targetOpenId)
         if (url == null) {
-            Logger.w("Api", "富媒体消息: 未知场景 $scene")
+            Logger.w("Api", "富媒体消息：未知场景 $scene")
             return false
         }
         val body = JSONObject().apply {
@@ -377,7 +374,7 @@ object QqApi {
 
         val resp = httpJson(url, "POST", s, body, readTimeout = 20_000, retry = 0) ?: return false
         val ok = resp.contains("\"id\"")
-        if (!ok) Logger.w("Api", "富媒体消息发送失败: ${resp.take(240)}")
+        if (!ok) Logger.w("Api", "富媒体消息发送失败：${resp.take(240)}")
         return ok
     }
 
@@ -414,7 +411,7 @@ object QqApi {
                 }
                 return false
             } catch (e: Exception) {
-                Logger.e("Api", "PUT upload_url 异常: ${e.message}")
+                Logger.e("Api", "PUT upload_url 异常：${e.message}")
                 if (attempt < retry) {
                     attempt++
                     sleepBackoff(attempt)
@@ -507,7 +504,7 @@ object QqApi {
     ): Boolean {
         val url = messagesUrl(scene, targetOpenId)
         if (url == null) {
-            Logger.w("Api", "卡片消息: 未知场景 $scene")
+            Logger.w("Api", "卡片消息：未知场景 $scene")
             return false
         }
         val body = JSONObject().apply {
@@ -526,7 +523,7 @@ object QqApi {
         }.toString()
         val resp = httpJson(url, "POST", s, body, readTimeout = 20_000, retry = 0) ?: return false
         val ok = resp.contains("\"id\"")
-        if (!ok) Logger.w("Api", "卡片消息发送失败: ${resp.take(240)}")
+        if (!ok) Logger.w("Api", "卡片消息发送失败：${resp.take(240)}")
         return ok
     }
 
@@ -568,7 +565,7 @@ object QqApi {
         rawMembers: String
     ): CallResult {
         val ids = memberIds(rawMembers)
-        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 OpenID 为空")
         if (ids.size > 20) return CallResult(false, 0, "单次最多移出 20 人")
         val body = JSONObject().put("member_openids", JSONArray(ids)).toString()
         return apiCall(bot, "POST", "/v2/groups/$groupOpenId/batch_remove_members", body)
@@ -581,7 +578,7 @@ object QqApi {
         seconds: Long
     ): CallResult {
         val ids = memberIds(rawMembers)
-        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 OpenID 为空")
         if (ids.size > 10) return CallResult(false, 0, "单次最多禁言 10 人")
         val expire = rfc3339(System.currentTimeMillis() + seconds.coerceIn(1L, MAX_MUTE_SECONDS) * 1000L)
         val members = JSONArray()
@@ -603,7 +600,7 @@ object QqApi {
         rawMembers: String
     ): CallResult {
         val ids = memberIds(rawMembers)
-        if (ids.isEmpty()) return CallResult(false, 0, "成员 openid 为空")
+        if (ids.isEmpty()) return CallResult(false, 0, "成员 OpenID 为空")
         if (ids.size > 10) return CallResult(false, 0, "单次最多解除 10 人")
         val members = JSONArray()
         ids.forEach {
@@ -633,7 +630,7 @@ object QqApi {
         approve: Boolean,
         rejectReason: String
     ): CallResult {
-        if (memberOpenId.isEmpty()) return CallResult(false, 0, "申请人 openid 为空")
+        if (memberOpenId.isEmpty()) return CallResult(false, 0, "申请人 OpenID 为空")
         if (joinRequestId.isEmpty()) return CallResult(false, 0, "审批单号为空")
         val body = JSONObject()
             .put("op", if (approve) "approve" else "decline")

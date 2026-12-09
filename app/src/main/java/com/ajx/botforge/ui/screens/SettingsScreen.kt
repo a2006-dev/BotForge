@@ -697,7 +697,7 @@ fun SettingsScreen(
                                                     if (r != null) {
                                                         ttsClaimMsg = r.first
                                                         usageRows = r.second.map { u ->
-                                                            u.whenText + "  " + u.chars + " 字  " +
+                                                            u.whenText + "  " + u.chars + " 字 " +
                                                                 u.cost + " 积分"
                                                         }
                                                     } else {

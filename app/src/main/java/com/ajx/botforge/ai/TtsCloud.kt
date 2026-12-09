@@ -9,18 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-/**
- * BreezeBlue 云端语音。每个账号各自持有 API Key 与网页 Cookie，
- * 合成走 Key，签到与余额走 Cookie。
- */
 object TtsCloud {
-
     private const val BASE = "https://api.breeze.blue"
 
-    /**
-     * 签到与余额是网页端会话接口，且会话 Cookie 写在 breezeblue.ai 域下。
-     * 必须请求同域才会带上 Cookie，发到 api.breeze.blue 拿不到会话。
-     */
     private const val SESSION_BASE = "https://breezeblue.ai"
 
     private const val WEB_UA =
@@ -283,10 +274,6 @@ object TtsCloud {
         }
     }
 
-    /**
-     * 云端返回的 wav 在最后一帧仍是满音量就被切断，听着像末尾半句被吃掉。
-     * 统一给尾部补 30ms 淡出与 300ms 静音，同时重算 RIFF 与 data 长度。
-     */
     private fun tailPadded(wav: ByteArray): ByteArray {
         if (wav.size < 64) return wav
         if (String(wav, 0, 4, Charsets.US_ASCII) != "RIFF") return wav
@@ -328,7 +315,7 @@ object TtsCloud {
             } else 1f
             for (c in 0 until channels) {
                 val raw = le16(wav, src + c * 2)
-                // le16 读出来是无符号的，PCM16 必须转回有符号，否则负半波会变满幅正向
+
                 val v = if (raw >= 32768) raw - 65536 else raw
                 var s = (v * gain).toInt()
                 if (s > 32767) s = 32767

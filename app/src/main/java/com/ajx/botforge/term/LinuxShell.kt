@@ -6,7 +6,6 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object LinuxShell {
-
     private const val DEFAULT_TIMEOUT_SEC = 120L
 
     private const val MAX_OUTPUT = 6000
@@ -52,7 +51,7 @@ object LinuxShell {
         val argv = try {
             TerminalEnvironment.buildCommand(context, full)
         } catch (e: Throwable) {
-            Logger.w("LinuxShell", "buildCommand 失败: " + e.message)
+            Logger.w("LinuxShell", "buildCommand 失败：" + e.message)
             return Result(-1, "", e.message ?: e.javaClass.simpleName, false)
         }
 
@@ -104,7 +103,7 @@ object LinuxShell {
             val out = synchronized(sb) { sb.toString() }.trim()
             Result(proc.exitValue(), clip(out), null, false)
         } catch (e: Throwable) {
-            Logger.w("LinuxShell", "执行异常: " + e.javaClass.simpleName + " " + e.message)
+            Logger.w("LinuxShell", "执行异常：" + e.javaClass.simpleName + " " + e.message)
             Result(-1, "", e.message ?: e.javaClass.simpleName, false)
         }
     }
@@ -132,7 +131,7 @@ object LinuxShell {
         }
 
         sb.append("\n=== rootfs ===\n").append(root.absolutePath).append("\n")
-        sb.append("  存在: ").append(root.exists()).append("\n")
+        sb.append(" 存在：").append(root.exists()).append("\n")
         sb.append("  MARKER: ").append(
             runCatching { File(root, ".bf_ready").readText().trim() }.getOrNull() ?: "（无）"
         ).append("\n")
@@ -156,13 +155,13 @@ object LinuxShell {
         sb.append("\n=== 试跑 ===\n")
         val argv = runCatching { TerminalEnvironment.buildCommand(context, "echo BF_OK") }
             .getOrElse {
-                sb.append("buildCommand 抛异常: ").append(it.message).append("\n")
+                sb.append("buildCommand 抛异常：").append(it.message).append("\n")
                 return@diagnose sb.toString()
             }
         val r = runRaw(context, argv)
-        sb.append("退出码: ").append(r.code).append("\n")
-        sb.append("输出: ").append(r.output.ifBlank { "（空）" }).append("\n")
-        r.error?.let { sb.append("错误: ").append(it).append("\n") }
+        sb.append("退出码：").append(r.code).append("\n")
+        sb.append("输出：").append(r.output.ifBlank { "（空）" }).append("\n")
+        r.error?.let { sb.append("错误：").append(it).append("\n") }
         return sb.toString()
     }
 

@@ -11,7 +11,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 object BfpackImporter {
-
     private val MAX_API: Int get() = PackageSpec.CURRENT_API
 
     private const val MAX_TOTAL_BYTES = 256L * 1024 * 1024

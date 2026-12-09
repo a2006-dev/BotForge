@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TarReaderTest {
-
     private companion object {
         const val BLOCK = 512
         val TYPE_FILE = '0'.code.toByte()

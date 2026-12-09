@@ -9,13 +9,11 @@ import org.junit.Before
 import org.junit.Test
 
 class FriendRegistryTest {
-
     private val bot = "bot-1"
     private val other = "bot-2"
     private val user = "U_OPENID_A"
 
     private class FakePrefs : SharedPreferences {
-
         private val map = mutableMapOf<String, Any?>()
 
         override fun getAll(): MutableMap<String, *> = map.toMutableMap()
@@ -49,7 +47,6 @@ class FriendRegistryTest {
         }
 
         private inner class FakeEditor : SharedPreferences.Editor {
-
             private val pending = mutableMapOf<String, Any?>()
             private val removed = mutableSetOf<String>()
             private var clearing = false

@@ -1,7 +1,6 @@
 package com.ajx.botforge.term
 
 object Envelope {
-
     const val READY_MARKER = "__BF_READY__"
 
     const val BEGIN_PREFIX = "__BF_BEGIN__:"

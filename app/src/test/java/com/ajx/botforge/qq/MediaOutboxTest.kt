@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaOutboxTest {
-
     private val alice = MediaOutbox.Recipient("c2c", "U_ALICE")
     private val bob = MediaOutbox.Recipient("c2c", "U_BOB")
     private val groupA = MediaOutbox.Recipient("group", "G_A")

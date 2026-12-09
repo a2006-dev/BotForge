@@ -1,7 +1,6 @@
 package com.ajx.botforge.data
 
 object ErrorTaxonomy {
-
     enum class Kind(val label: String, val hint: String) {
         DNS("DNS 解析失败", "检查网络 / 代理是否正常"),
         CONNECT("TCP 建连失败", "端口被墙或服务端不可达"),

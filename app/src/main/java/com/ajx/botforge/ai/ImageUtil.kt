@@ -47,7 +47,7 @@ object ImageUtil {
             runCatching { th.interrupt() }
             null
         } catch (e: Exception) {
-            Logger.w("Img", "下载异常: ${e.message}")
+            Logger.w("Img", "下载异常：${e.message}")
             null
         }
     }
@@ -76,7 +76,7 @@ object ImageUtil {
             }
             val ct = conn.contentType ?: ""
             if (ct.isNotEmpty() && !ct.startsWith("image/") && !ct.contains("octet-stream")) {
-                Logger.w("Img", "返回非图片类型: $ct")
+                Logger.w("Img", "返回非图片类型：$ct")
                 return null
             }
             val data = conn.inputStream.use { it.readBytes() }
@@ -90,7 +90,7 @@ object ImageUtil {
             }
             data
         } catch (e: Exception) {
-            Logger.w("Img", "下载异常(${ua.take(8)}): ${e.message}")
+            Logger.w("Img", "下载异常（${ua.take(8)}）：${e.message}")
             null
         } finally {
             runCatching { conn?.disconnect() }

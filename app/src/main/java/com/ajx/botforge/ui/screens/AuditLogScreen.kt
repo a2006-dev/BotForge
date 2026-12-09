@@ -378,7 +378,6 @@ private fun AuditFilterChip(
     }
 }
 
-
 private fun parseDecision(raw: String): AuditStore.Decision? =
     AuditStore.Decision.values().firstOrNull { it.name == raw }
 

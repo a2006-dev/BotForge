@@ -14,7 +14,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object AgentLoop {
-
     enum class ToolSkip {
         PROTOCOL_UNSUPPORTED,
         NO_TOOLS_CONFIGURED
@@ -176,10 +175,8 @@ object AgentLoop {
         return if (clean.isEmpty()) text else clean
     }
 
-    /** 与 Operit2 一致的端点补全：不再无条件插入 /v1，避免完整路径被二次拼接。 */
     private fun normalizeBase(base: String): String = EndpointCompleter.chatCompletions(base)
 
-    /** DeepSeek 思考模式默认开启，必须在需要时显式发送 thinking.type。 */
     private fun applyThinking(body: JSONObject, model: Config.Model) {
         val t = model.thinking.trim().lowercase()
         if (t != "enabled" && t != "disabled") return
@@ -377,7 +374,7 @@ object AgentLoop {
                     )
                 )
                 if (!result.success) {
-                    Logger.w("Agent", "工具 $name 失败: ${result.error}")
+                    Logger.w("Agent", "工具 $name 失败：${result.error}")
                 }
                 evidence.add(
                     AnswerReview.Evidence(
@@ -537,7 +534,7 @@ object AgentLoop {
             }
             message
         } catch (e: Exception) {
-            Logger.w("Agent", "请求失败: ${e.javaClass.simpleName} ${e.message}")
+            Logger.w("Agent", "请求失败：${e.javaClass.simpleName} ${e.message}")
             null
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}

@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceGuardTest {
-
     private fun read(rel: String): String {
         val candidates = listOf(
             File("src/main/java/com/ajx/botforge/$rel"),

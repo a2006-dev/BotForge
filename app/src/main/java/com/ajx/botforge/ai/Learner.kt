@@ -6,7 +6,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object Learner {
-
     private const val MIN_TURNS = 6
     private const val MAX_TURNS = 30
     private const val LEARN_EVERY = 8
@@ -53,7 +52,7 @@ object Learner {
                     Logger.i("Learner", "新增待确认条目 $added 条：$personaId")
                 }
             } catch (e: Exception) {
-                Logger.w("Learner", "学习失败: ${e.message}")
+                Logger.w("Learner", "学习失败：${e.message}")
             } finally {
                 running.remove(personaId)
             }
@@ -74,7 +73,7 @@ object Learner {
         val dialog = buildString {
             for (t in window) {
                 val who = if (t.role == "user") {
-                    if (t.speaker.isNotBlank()) "用户(${t.speaker})" else "用户"
+                    if (t.speaker.isNotBlank()) "用户（${t.speaker}）" else "用户"
                 } else {
                     "助手"
                 }

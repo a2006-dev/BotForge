@@ -3,7 +3,6 @@ package com.ajx.botforge.data
 import android.content.SharedPreferences
 
 object MemberRegistry {
-
     private const val KEY_PREFIX = "mem_reg_"
 
     private lateinit var sp: SharedPreferences
@@ -25,7 +24,6 @@ object MemberRegistry {
 
         val leftAt: Long = 0L
     ) {
-
         fun shortId(): String = memberOpenId.takeLast(6)
 
         fun displayName(): String =

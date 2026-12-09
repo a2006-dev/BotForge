@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArgsRepairTest {
-
     @Test
     fun `合法参数原样保留`() {
         val raw = """{"cmd":"ls -la /sdcard"}"""

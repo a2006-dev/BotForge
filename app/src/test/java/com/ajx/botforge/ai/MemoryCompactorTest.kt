@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryCompactorTest {
-
     private fun turns(n: Int, prefix: String = "内容"): List<Memory.Turn> {
         val base = 1_700_000_000_000L
         return (0 until n).map { i ->

@@ -7,7 +7,6 @@ import androidx.security.crypto.MasterKey
 import com.ajx.botforge.ui.text.Txt
 
 object SecretStore {
-
     enum class StorageMode { KEYSTORE, PLAINTEXT }
 
     private const val PLAIN_FILE = "botforge_secrets"
@@ -47,7 +46,7 @@ object SecretStore {
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             ).also { mode = StorageMode.KEYSTORE }
         } catch (e: Exception) {
-            Logger.w("Secret", "加密存储不可用，降级为明文: ${e.javaClass.simpleName} ${e.message}")
+            Logger.w("Secret", "加密存储不可用，降级为明文：${e.javaClass.simpleName} ${e.message}")
             mode = StorageMode.PLAINTEXT
             null
         }
@@ -68,7 +67,7 @@ object SecretStore {
 
     private fun failPut(key: String, reason: String) {
         putFailure = PutFailure(key = key, label = kindOf(key), reason = reason)
-        Logger.e("Secret", "密钥写入被拒绝: " + key + " 原因: " + reason)
+        Logger.e("Secret", "密钥写入被拒绝：" + key + " 原因：" + reason)
     }
 
     private fun clearPutFailure(key: String) {
@@ -105,7 +104,7 @@ object SecretStore {
             try {
                 it.getString(key, null)?.let { v -> return v }
             } catch (e: Exception) {
-                Logger.w("Secret", "读取加密存储失败: ${e.message}")
+                Logger.w("Secret", "读取加密存储失败：${e.message}")
             }
         }
         return plain?.getString(key, "") ?: ""

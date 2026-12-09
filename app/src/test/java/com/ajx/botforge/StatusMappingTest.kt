@@ -9,8 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StatusMappingTest {
-
-
     @Test
     fun `服务未运行且用户主动停止时是暂停`() {
         assertEquals(
@@ -37,7 +35,6 @@ class StatusMappingTest {
         assertFalse("服务已停却给出 ONLINE，说明判定顺序被改坏了", paused == BotStatus.ONLINE)
         assertFalse("服务已停却给出 ONLINE，说明判定顺序被改坏了", offline == BotStatus.ONLINE)
     }
-
 
     @Test
     fun `运行且连接正常是在线`() {
@@ -88,7 +85,6 @@ class StatusMappingTest {
             )
         )
     }
-
 
     @Test
     fun `只有在线算健康`() {

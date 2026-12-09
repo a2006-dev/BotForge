@@ -173,7 +173,7 @@ object PackageToolBridge {
                 env["BF_PACKAGE_DIR"] = workDir.absolutePath
                 val p = pb.start()
                 proc = p
-                p.outputStream.close()   
+                p.outputStream.close()
                 val out = StringBuilder()
                 val err = StringBuilder()
                 val outReader = drain(p.inputStream, out)

@@ -27,11 +27,9 @@ import java.util.Calendar
 import kotlin.random.Random
 
 object MessageHandler {
-
     private val sessionLocks =
         java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
 
-    /** 正文里出现 @ 别人：QQ 已把 @ 换成 <@openid> 形式，机器人自己的 @ 由事件类型判定。 */
     private val MENTION = Regex("<@[^>]*>|(^|\\s)@\\S{1,24}")
 
     private fun <T> withSessionLock(key: String, block: () -> T): T {
@@ -121,7 +119,6 @@ object MessageHandler {
         }
 
         if (g.enabled) {
-            // 快路径：认领与自我介绍不参与抽样。
             val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
             if (claimed != null) {
                 ReplySender.reply(bot, ev, claimed)
@@ -144,7 +141,6 @@ object MessageHandler {
             runCatching { ProactiveScheduler.noteUserSpoke(ctx, bot.id, ev.scene, ev.userOpenId) }
         }
 
-        // 收集先于判定：进不进上下文与回不回无关，这里之后全是“回不回”的决定。
         val personaMem = runCatching {
             (Config.loadPersonasResult() as? LoadResult.Success)?.data
                 ?.firstOrNull { it.id == bot.personaId }
@@ -260,7 +256,7 @@ object MessageHandler {
         if (!hasImage && Config.searchEnabled && ContextBuilder.shouldSearch(text)) {
             try {
                 val q = text
-                Logger.i("Search", "检索: $q")
+                Logger.i("Search", "检索：$q")
                 val items = WebSearch.search(q, 4)
                 val block = WebSearch.toPrompt(q, items)
                 if (block.isNotBlank()) {
@@ -270,7 +266,7 @@ object MessageHandler {
                     Logger.w("Search", "没有可用结果，本轮不注入搜索内容")
                 }
             } catch (e: Exception) {
-                Logger.w("Search", "检索失败: ${e.message}")
+                Logger.w("Search", "检索失败：${e.message}")
             }
         }
 
@@ -411,7 +407,7 @@ object MessageHandler {
         }
 
         if (usedTools.isNotEmpty()) {
-            Logger.i("Msg", "本轮调用工具: ${usedTools.joinToString()}")
+            Logger.i("Msg", "本轮调用工具：${usedTools.joinToString()}")
         }
 
         var moodThisTurn = ""
@@ -451,7 +447,7 @@ object MessageHandler {
             if (draft != null) {
                 val cleaned = NaturalTone.clean(draft)
                 if (cleaned != draft) {
-                    Logger.i("Tone", "去味改写: ${draft.length} → ${cleaned.length} 字")
+                    Logger.i("Tone", "去味改写：${draft.length} → ${cleaned.length} 字")
                     answer = cleaned
                 }
             }

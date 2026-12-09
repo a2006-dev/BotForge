@@ -10,7 +10,6 @@ enum class FileType(val code: Int) {
 }
 
 object MediaUpload {
-
     const val MAX_NAME_LEN = 100
 
     private const val MB = 1024L * 1024L

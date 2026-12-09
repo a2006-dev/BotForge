@@ -12,7 +12,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 object Config {
-
     const val GROUP_INTENTS = 1L shl 25
 
     const val GROUP_MEMBER_INTENT = 1L shl 24
@@ -210,11 +209,10 @@ object Config {
         val isPlain = plain.isNotEmpty() && plain != SecretStore.PLACEHOLDER
 
         if (inVault.isNotEmpty()) {
-
             if (isPlain) {
                 obj.put(jsonField, SecretStore.PLACEHOLDER)
                 migratedAny = true
-                Logger.i("Secret", "检测到残留明文，已替换为占位符: $vaultKey")
+                Logger.i("Secret", "检测到残留明文，已替换为占位符：$vaultKey")
             }
             return inVault
         }
@@ -224,14 +222,14 @@ object Config {
         if (!SecretStore.put(vaultKey, plain)) {
             Logger.e(
                 "Secret",
-                "明文迁移被拒绝，密钥保留在配置原文: " + vaultKey + " 原因: "
+                "明文迁移被拒绝，密钥保留在配置原文：" + vaultKey + " 原因："
                     + (SecretStore.lastPutFailure()?.reason ?: "")
             )
             return plain
         }
         obj.put(jsonField, SecretStore.PLACEHOLDER)
         migratedAny = true
-        Logger.i("Secret", "已迁移明文密钥到保险箱: $vaultKey")
+        Logger.i("Secret", "已迁移明文密钥到保险箱：$vaultKey")
         return plain
     }
 
@@ -243,7 +241,7 @@ object Config {
             if (!SecretStore.put(vaultKey, value)) {
                 Logger.e(
                     "Config",
-                    "敏感字段写入被拒绝: " + jsonField + " / " + vaultKey + " 原因: "
+                    "敏感字段写入被拒绝：" + jsonField + " / " + vaultKey + " 原因："
                         + (SecretStore.lastPutFailure()?.reason ?: "")
                 )
                 throw IllegalStateException(Txt.SET_SECRET_STORE_SAVE_BLOCKED)
@@ -266,7 +264,6 @@ object Config {
 
         val memberEventEnabled: Boolean = false
     ) {
-
         val computedIntents: Long
             get() = Config.GROUP_INTENTS or (if (memberEventEnabled) Config.GROUP_MEMBER_INTENT else 0L)
     }
@@ -284,7 +281,6 @@ object Config {
         val quietRange: String = "",
         val batchWindowMs: Int = 1500
     ) {
-
         val replyChanceSane: Int
             get() = if (replyChance <= 0) 0 else if (replyChance >= 100) 100 else replyChance
 
@@ -488,7 +484,6 @@ object Config {
         val maxTokens: Int = 400,
         val pool: List<PoolEntry> = emptyList(),
 
-        /** 思考模式："default" 不发送、"enabled" 开启、"disabled" 关闭。DeepSeek 侧默认开启，需显式关闭。 */
         val thinking: String = "default"
     )
 
@@ -847,8 +842,7 @@ object Config {
 
 你拥有真实的执行能力：这台手机上有一个 Linux 环境，你可以运行命令、读写文件、查看系统状态。当用户的问题需要动手验证或操作时，直接去执行，再根据真实结果回答，不要凭空猜测，也不要说「我无法执行」这类话。
 
-处世方式：
-- 先弄清楚用户真正想要什么，再有动作。信息不足时问一句，别自己编。
+处世方式：- 先弄清楚用户真正想要什么，再有动作。信息不足时问一句，别自己编。
 - 动手前说明你要做什么；动手后把真实结果如实说出来，包括失败和报错。
 - 不确定的事就说不确定，永远不要编造命令输出、文件名或版本号。
 - 回复简短直接，不写客套话、不复述用户的话、不加多余的总结段。

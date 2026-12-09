@@ -15,7 +15,6 @@ import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.text.Txt
 
 object ContextBuilder {
-
     private const val TOOL_DESC_MAX = 300
     private const val PLUGIN_CMD_MAX = 40
     private const val SPEAKER_MAX = 24

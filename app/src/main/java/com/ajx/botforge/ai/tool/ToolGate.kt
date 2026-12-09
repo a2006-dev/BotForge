@@ -5,7 +5,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
 
 object ToolGate {
-
     private const val SUMMARY_MAX = 200
     private const val MASK = "***"
     private val SECRET_FIELD = Regex(

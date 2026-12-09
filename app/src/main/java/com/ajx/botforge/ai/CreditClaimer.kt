@@ -6,7 +6,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.data.SecretStore
 
 object CreditClaimer {
-
     private const val TICK_MS = 30 * 60 * 1000L
 
     @Volatile
@@ -25,7 +24,7 @@ object CreditClaimer {
                 try {
                     tick()
                 } catch (e: Exception) {
-                    Logger.w("Credit", "签到异常: " + e.message)
+                    Logger.w("Credit", "签到异常：" + e.message)
                 }
                 try {
                     Thread.sleep(TICK_MS)

@@ -6,7 +6,6 @@ import com.ajx.botforge.ui.text.Txt
 import java.io.File
 
 object Mood {
-
     private val WORDS = listOf(
         "开心", "高兴", "兴奋", "嘿嘿", "害羞", "爱心",
         "嗯嗯", "打招呼", "疑问", "惊讶", "无语", "叹气",

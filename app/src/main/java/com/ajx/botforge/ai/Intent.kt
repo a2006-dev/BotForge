@@ -2,7 +2,7 @@ package com.ajx.botforge.ai
 object Intent {
     enum class Kind { SERIOUS, DISTRESS, COAX, TEASING, POSITIVE, NEGATIVE, NEUTRAL }
     private val serious = Regex(
-        "(```|报错|异常|错误|怎么(写|配|修|解决|实现)|帮我(看|查|写|改|算|分析|排查)" +
+        "(```|报错|异常|错误|怎么（写|配|修|解决|实现）|帮我（看|查|写|改|算|分析|排查）" +
                 "|部署|代码|脚本|接口|服务器|日志|数据库|编译|运行失败|是什么|为什么|如何|教程|攻略|原理)"
     )
     private val distress = Regex(

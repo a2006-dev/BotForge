@@ -9,7 +9,6 @@ import android.view.WindowManager
 import com.ajx.botforge.data.Logger
 
 object KeepAliveOverlay {
-
     private var view: View? = null
     private var wm: WindowManager? = null
 
@@ -44,7 +43,7 @@ object KeepAliveOverlay {
             Logger.i("Overlay", "保活悬浮窗已挂载")
             true
         } catch (e: Exception) {
-            Logger.w("Overlay", "悬浮窗挂载失败（缺权限？）: ${e.message}")
+            Logger.w("Overlay", "悬浮窗挂载失败（缺权限？）：${e.message}")
             false
         }
     }

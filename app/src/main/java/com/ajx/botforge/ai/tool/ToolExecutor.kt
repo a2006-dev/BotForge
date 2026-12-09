@@ -6,7 +6,6 @@ import com.ajx.botforge.ui.text.Txt
 import org.json.JSONObject
 
 internal object AuditCore {
-
     fun decision(
         permission: ToolPermission,
         granted: Boolean,
@@ -57,13 +56,12 @@ internal object AuditCore {
         } catch (e: Throwable) {
             val reason = e.javaClass.simpleName + ": " +
                 (e.message ?: Txt.AUDIT_NO_EXCEPTION_DETAIL)
-            runCatching { Logger.w("ToolExec", "工具 $toolName 抛异常: $reason") }
+            runCatching { Logger.w("ToolExec", "工具 $toolName 抛异常：$reason") }
             ToolResult.fail(reason)
         }
 }
 
 object ToolExecutor {
-
     fun summaryOf(rawArgs: String): String = ToolGate.summary(rawArgs)
 
     fun rejectArgs(
@@ -235,5 +233,4 @@ object ToolExecutor {
         )
         return out
     }
-
 }

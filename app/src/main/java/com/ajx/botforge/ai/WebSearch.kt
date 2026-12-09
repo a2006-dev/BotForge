@@ -13,9 +13,8 @@ object WebSearch {
         "bing.com", "microsoft.com", "msn.com", "go.microsoft.com", "support.microsoft"
     )
     fun search(query: String, limit: Int = 5): List<Item> {
-        // RSS 端点返回结构化结果，不依赖 WebView 渲染和移动 UA，先试它。
         val rss = runCatching { searchBingRss(query, limit) }.getOrElse {
-            Logger.w("Search", "Bing RSS 异常: ${it.message}")
+            Logger.w("Search", "Bing RSS 异常：${it.message}")
             emptyList()
         }
         if (rss.isNotEmpty()) return rss
@@ -24,7 +23,7 @@ object WebSearch {
         val ctx = ctxProvider()
         if (ctx != null) {
             val viaView = runCatching { WebSearchView.search(ctx, query, limit) }.getOrElse {
-                Logger.w("Search", "WebView 检索异常: ${it.message}")
+                Logger.w("Search", "WebView 检索异常：${it.message}")
                 emptyList()
             }
             if (viaView.isNotEmpty()) return rank(viaView)
@@ -66,7 +65,7 @@ object WebSearch {
             }
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).readText()
         } catch (e: Exception) {
-            Logger.w("Search", "请求异常: ${e.message}")
+            Logger.w("Search", "请求异常：${e.message}")
             null
         } finally {
             try {

@@ -7,7 +7,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object DeviceTools {
-
     private fun ctx() = runCatching { App.instance }.getOrNull()
 
     private fun fail(reason: String): ToolResult = ToolResult.fail(reason)

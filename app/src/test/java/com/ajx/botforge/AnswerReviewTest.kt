@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AnswerReviewTest {
-
     @Test
     fun `索要环境事实的消息判真`() {
         assertEquals(true, AnswerReview.needsEnvFacts("帮我看看 /sdcard 下有没有 svg"))

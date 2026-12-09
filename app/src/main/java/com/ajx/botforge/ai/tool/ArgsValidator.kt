@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ArgsValidator {
-
     const val SUBSET_ID = "botforge-tool-args/1"
 
     private val SUPPORTED_TYPES =

@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunPluginPermissionTest {
-
     private fun read(rel: String): String {
         val candidates = listOf(File(rel), File("app/" + rel), File("../" + rel))
         val f = candidates.firstOrNull { it.exists() }

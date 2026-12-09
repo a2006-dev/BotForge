@@ -6,7 +6,6 @@ import com.ajx.botforge.App
 import java.io.File
 
 object HostFiles {
-
     data class Entry(val name: String, val size: Long, private val loader: () -> ByteArray?) {
         fun readBytes(): ByteArray? = runCatching { loader() }.getOrNull()
     }

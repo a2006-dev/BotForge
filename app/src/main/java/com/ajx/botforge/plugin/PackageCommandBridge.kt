@@ -18,7 +18,6 @@ data class HookEntry(
 )
 
 object PackageCommandBridge {
-
     fun toPluginCommand(cmd: PackageCommand): PluginCommand {
         val name = cmd.command.trim().removePrefix("/").trim().lowercase()
         return PluginCommand(

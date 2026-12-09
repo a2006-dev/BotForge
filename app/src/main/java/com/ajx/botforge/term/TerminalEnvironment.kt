@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
 object TerminalEnvironment {
-
     const val TERMUX_PREFIX = "/data/data/com.termux/files/usr"
     const val TERMUX_HOME = "$TERMUX_PREFIX/home"
     const val ASSET_ROOTFS = "rootfs/termux-rootfs.tar"
@@ -64,7 +63,6 @@ object TerminalEnvironment {
         runCatching { src.setExecutable(true, false) }
         return src
     }
-
 
     private fun linkIntoBin(context: Context, libName: String, alias: String): File {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
@@ -492,7 +490,6 @@ object TerminalEnvironment {
         }
         if (preloads.isNotEmpty()) env["LD_PRELOAD"] = preloads.joinToString(" ")
 
-
         env["PATH"] = "/system/bin:/system/xbin:/vendor/bin:/sbin:/bin"
         env["HOME"] = context.filesDir.absolutePath
         env["TMPDIR"] = tmp.absolutePath
@@ -670,7 +667,6 @@ object TerminalEnvironment {
     }
 
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
-
 
     fun exec(context: Context, command: String, timeoutSec: Long = 60): ExecResult {
         if (!isReady(context)) return ExecResult(-1, "", "环境未初始化")

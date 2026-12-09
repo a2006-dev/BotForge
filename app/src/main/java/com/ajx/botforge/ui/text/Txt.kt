@@ -1,7 +1,6 @@
 package com.ajx.botforge.ui.text
 
 object Txt {
-
     const val OK = "确定"
     const val CANCEL = "取消"
     const val SAVE = "保存"
@@ -15,7 +14,7 @@ object Txt {
     const val NONE = "无"
     const val UNKNOWN = "未知"
     const val ENABLED = "已启用"
-    const val DISABLED = "已停用"
+    const val DISABLED = "已禁用"
     const val LOADING = "加载中"
     const val EMPTY = "暂无数据"
 
@@ -185,7 +184,7 @@ object Txt {
     const val ABOUT_HELP_OFFICIAL = "QQ 开放平台文档"
     const val ABOUT_HELP_REPO = "代码仓库"
     const val ABOUT_HELP_ISSUE = "问题反馈"
-    
+
     const val ABOUT_QQ_GROUP = "1012917975"
 
     const val ABOUT_OSS_TITLE = "开源组件"
@@ -211,8 +210,8 @@ object Txt {
     const val PLUGIN_DETAIL_ENTRY = "详情"
     const val PLUGIN_DELETE = "删除"
     const val PLUGIN_ENABLED = "已启用"
-    const val PLUGIN_DISABLED = "已停用"
-    const val PLUGIN_DISABLED_HINT = "停用后指令不再响应，机器人也看不到它"
+    const val PLUGIN_DISABLED = "已禁用"
+    const val PLUGIN_DISABLED_HINT = "禁用后指令不再响应，机器人也看不到它"
     const val PLUGIN_DELETE_TITLE = "删除插件"
     const val PLUGIN_DELETE_CONFIRM_FMT = "将删除插件「%s」（%s）的本地目录，包含其全部脚本与配置，此操作无法撤销。"
     const val PLUGIN_DELETED_FMT = "已删除插件「%s」。"
@@ -248,7 +247,7 @@ object Txt {
     const val FIELD_APIKEY_HELP = "请求头 Authorization 使用的密钥"
     const val FIELD_MODEL_HELP = "请求体 model 字段的取值"
     const val FIELD_PROMPT_HELP = "作为 system prompt 发送给模型"
-    const val FIELD_GROUPID_HELP = "群会话 openid，可在消息回调日志中获取"
+    const val FIELD_GROUPID_HELP = "群会话 OpenID，可在消息回调日志中获取"
     const val FIELD_NOTE_HELP = "备注名，仅本机可见"
     const val FIELD_TEMP_HELP = "取值 0 ~ 2，数值越大输出越发散"
     const val FIELD_TOKENS_HELP = "单条回复的最大 token 数"
@@ -334,7 +333,7 @@ object Txt {
 
     const val GROUP_TITLE = "群配置"
     const val GROUP_EMPTY_TITLE = "未配置群"
-    const val GROUP_EMPTY_DESC = "配置群后，机器人在该群响应 @ 消息。\n群 openid 可从消息回调日志获取。"
+    const val GROUP_EMPTY_DESC = "配置群后，机器人在该群响应 @ 消息。\n群 OpenID 可从消息回调日志获取。"
     const val GROUP_ADD = "添加群"
     const val GROUP_EDIT = "编辑群"
     const val GROUP_DELETE_TITLE = "删除群配置"
@@ -343,7 +342,7 @@ object Txt {
     const val GROUP_OPENID_REQUIRED = "group_openid 为必填项"
     const val GROUP_OPENID_DUPLICATE_FMT = "group_openid「%s」已被另一条群配置占用（备注「%s」），请换一个 ID"
     const val GROUP_OPENID_LABEL = "group_openid"
-    const val GROUP_OPENID_PLACEHOLDER = "群会话 openid"
+    const val GROUP_OPENID_PLACEHOLDER = "群会话 OpenID"
     const val GROUP_NOTE_LABEL = "备注名"
     const val GROUP_NOTE_PLACEHOLDER = "备注名称"
     const val GROUP_COOLDOWN_LABEL = "冷却秒数"
@@ -387,15 +386,15 @@ object Txt {
 
     const val LOG_SOURCE_ALL = "全部来源"
 
-    const val GROUP_EVENT_OPENID_FMT = "%s，群 openid: %s"
-    const val GROUP_EVENT_NO_OPENID_FMT = "%s，事件未带群 openid（群标识缺失）"
-    const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 openid: %s"
-    const val GROUP_EVENT_OP_MEMBER_MISSING = "操作者 openid 缺失"
+    const val GROUP_EVENT_OPENID_FMT = "%s，群 OpenID: %s"
+    const val GROUP_EVENT_NO_OPENID_FMT = "%s，事件未带群 OpenID（群标识缺失）"
+    const val GROUP_EVENT_OP_MEMBER_FMT = "操作者 OpenID: %s"
+    const val GROUP_EVENT_OP_MEMBER_MISSING = "操作者 OpenID 缺失"
 
     const val GROUP_ROBOT_ADDED = "机器人加入群"
     const val GROUP_ROBOT_REMOVED = "机器人离开群"
     const val GROUP_EVENT_REGISTERED = "已写入发现记录"
-    const val GROUP_EVENT_REGISTER_SKIPPED = "群 openid 缺失，未写入发现记录"
+    const val GROUP_EVENT_REGISTER_SKIPPED = "群 OpenID 缺失，未写入发现记录"
     const val GROUP_EVENT_REGISTER_FAILED = "写入发现记录失败"
     const val GROUP_LEFT_IGNORE = "机器人已离开该群，不参与响应"
 
@@ -444,7 +443,6 @@ object Txt {
     const val BOT_HINT_RECONNECTING = "连接中断，正在自动重连"
     const val BOT_HINT_ERROR = "连接异常，需要处理"
 
-
     const val TERM_SUB_RUNNING = "会话运行中"
 
     const val TERM_SUB_IDLE = "会话未启动"
@@ -484,7 +482,6 @@ object Txt {
 
     const val TERM_INPUT_HINT = "输入命令"
 
-
     fun TOOL_SUB(count: Int): String = "已安装 $count 个"
 
     const val TOOL_REFRESH = "刷新"
@@ -519,7 +516,6 @@ object Txt {
     fun TOOL_RESULT_META(exitCode: Int, durationMs: Long): String =
         "退出码 $exitCode · ${durationMs}ms"
 
-
     const val PKG_TITLE = "工具包"
 
     const val PKG_BACK = "返回"
@@ -548,7 +544,6 @@ object Txt {
     const val PKG_EXPAND = "展开"
 
     const val PKG_MODIFIED = "已改动"
-
 
     const val SET_SECTION_APPEARANCE = "外观"
 
@@ -733,7 +728,6 @@ object Txt {
     const val MP_POOL_HINT = "请求失败时会按顺序自动尝试下一条，成功即返回。"
     const val MP_COPIED = "已复制"
 
-
     const val MEM_SUBTITLE = "本地对话记忆与会话占用"
 
     const val MEM_REFRESH = "刷新"
@@ -814,7 +808,7 @@ object Txt {
 
     const val CAP_PERM_DENY = "已禁用"
 
-    const val CAP_PKG_OFF_NOTE_FMT = "此包已停用，包内 %d 个工具都不会交给模型"
+    const val CAP_PKG_OFF_NOTE_FMT = "此包已禁用，包内 %d 个工具都不会交给模型"
 
     const val CAP_DENY_NOTE_FMT = "其中 %d 个工具已禁用，不会交给模型"
 
@@ -825,7 +819,6 @@ object Txt {
     const val CAP_ENTRY_DESC = "只读查看当前启用的包与工具，以及每个工具的权限档"
 
     const val CAP_ENTRY_ACTION = "查看"
-
 
     const val AUDIT_ENTRY_DESC = "查看模型调用过哪些工具、每次决策与结果"
 
@@ -930,7 +923,6 @@ object Txt {
 
     const val NAV_SETTINGS = "设置"
 
-
     const val EXT_TITLE = "扩展中心"
 
     const val EXT_SUBTITLE = "插件与工具包"
@@ -977,7 +969,6 @@ object Txt {
     const val EXT_ENTRY_DESC = "插件与工具包统一入口，先说清楚两者区别"
 
     const val EXT_ENTRY_ACTION = "打开"
-
 
     const val DASH_CONSOLE_SUBTITLE = "机器人托管控制台"
 
@@ -1070,7 +1061,6 @@ object Txt {
 
     const val DASH_UPTIME_S_FMT = "%d 秒"
 
-
     const val BOTEDIT_TITLE = "编辑机器人"
 
     const val BOTEDIT_NOT_FOUND = "机器人不存在"
@@ -1088,7 +1078,6 @@ object Txt {
     const val BOT_SECRET_MISSING_FMT = "机器人「%s」没有填 AppSecret，无法启用；请先编辑补齐或先禁用"
 
     const val BOT_DUP_APPID_FMT = "AppID %s 已被机器人「%s」占用且处于启用状态，同一 AppID 只能启用一个；请先禁用另一个，或改填别的 AppID"
-
 
     const val BOTEDIT_APPSECRET_PLACEHOLDER = "留空表示不修改"
 
@@ -1117,7 +1106,6 @@ object Txt {
     const val MEMBER_EVENT_REMOVED_FMT = "群成员移出：群 %s，成员 %s"
 
     const val BOTEDIT_PICK_PERSONA = "选择人设"
-
 
     const val MODELEDIT_TYPE_OPENAI = "OpenAI 兼容"
 
@@ -1158,7 +1146,6 @@ object Txt {
     const val MODELEDIT_THINKING_OFF = "关闭"
 
     const val MODELEDIT_SECTION_TEST = "连通性"
-
 
     const val GROUP_DISCOVERED_TITLE = "已发现的群"
 
@@ -1235,7 +1222,7 @@ object Txt {
 
     const val EXT_CAP_COMMAND = "指令"
 
-    const val EXT_CAP_AI_TOOL = "AI工具"
+    const val EXT_CAP_AI_TOOL = "AI 工具"
 
     const val EXT_CAP_UI_ACTION = "面板"
 
@@ -1255,7 +1242,6 @@ object Txt {
     const val CAP_ENTRY_MEMORY_DESC = "按会话查看占用、预览与单条删除"
 
     const val CAP_ENTRY_TESTCHAT_DESC = "不开 QQ 也能测人设、模型与工具调用"
-
 
     const val EXT_DETAIL_FALLBACK_TITLE = "扩展详情"
     const val EXT_DETAIL_VERSION_PREFIX = "v"
@@ -1408,7 +1394,6 @@ object Txt {
     const val EXT_DETAIL_DATE_UNKNOWN = "未提供"
     const val EXT_DETAIL_INSTALLED_FMT = "%s"
 
-
     const val TEST_NO_DETAIL = "无详情"
 
     const val TEST_NOTE_OK = "真实执行成功"
@@ -1439,7 +1424,7 @@ object Txt {
 
     const val TEST_MODEL_PICK_REQUIRED = "选模型（必选）"
 
-    const val TEST_TOOLS_ON_FMT = "工具：开(%d)"
+    const val TEST_TOOLS_ON_FMT = "工具：开（%d）"
 
     const val TEST_TOOLS_OFF = "工具：关"
 
@@ -1506,7 +1491,6 @@ object Txt {
     const val TEST_TRACE_RESULT_OK = "返回结果"
 
     const val TEST_TRACE_RESULT_FAIL = "失败原因"
-
 
     const val ASK_CONFIRM_NOT_OWNER = "只有主人可以确认工具调用。"
 
@@ -1591,18 +1575,18 @@ object Txt {
     const val CMD_WHOAMI_OPENID = "openid："
     const val CMD_WHOAMI_ROLE = "本场景身份："
     const val CMD_WHOAMI_GRANT_HINT_FMT = "如需管理员权限，请让主人发送 /授权 %s"
-    const val CMD_WHOAMI_GROUP_OPENID = "本群 openid："
-    const val CMD_WHOAMI_GROUP_NOTE = "平台不提供真实群号，仅提供该加密 openid。"
-    const val CMD_WHOAMI_SCOPE_NOTE = "同一账号在不同群聊与私聊中的 openid 不同，授权仅在对应场景生效。"
+    const val CMD_WHOAMI_GROUP_OPENID = "本群 OpenID："
+    const val CMD_WHOAMI_GROUP_NOTE = "平台不提供真实群号，仅提供该加密 OpenID。"
+    const val CMD_WHOAMI_SCOPE_NOTE = "同一账号在不同群聊与私聊中的 OpenID 不同，授权仅在对应场景生效。"
     const val CMD_WHOAMI_ALLOWED = "白名单用户数："
     const val CMD_WHOAMI_GROUP_PLUGIN = "群聊插件："
     const val CMD_STATE_ON = "已开启"
     const val CMD_STATE_OFF = "未开启"
     const val CMD_ALLOW_DENIED = "仅主人或本群管理员可以维护插件白名单。"
     const val CMD_ALLOW_OK_FMT = "已将 %s 加入插件白名单，当前共 %d 人。"
-    const val CMD_DISALLOW_USAGE = "用法：/disallow <openid>"
+    const val CMD_DISALLOW_USAGE = "用法：/disallow <OpenID>"
     const val CMD_DISALLOW_OK_FMT = "已移除 %s，剩余 %d 人。"
-    const val CMD_DENY_FMT = "%s\n发送 /whoami 查看 openid 与角色。"
+    const val CMD_DENY_FMT = "%s\n发送 /whoami 查看 OpenID 与角色。"
     const val CMD_PLUGIN_SCOPE_DENIED_FMT = "指令 /%s 不允许在%s中使用。"
     const val CMD_PLUGIN_CONFIRM_UNSUPPORTED_FMT = "指令 /%s 需要确认后执行，确认功能尚未开放。"
     const val CMD_PLUGIN_NO_PERMISSION = "需要主人或本群管理员权限才能触发插件指令。"
@@ -1624,18 +1608,18 @@ object Txt {
     const val HELP_LINE_PING = "/{ping,在吗} 测试在线"
     const val HELP_LINE_VOICE_TEST = "/语音测试 发一条测试语音（限主人）"
     const val HELP_LINE_HELP = "/{help,帮助} 本说明"
-    const val HELP_LINE_WHOAMI = "/{whoami,我是谁} 查看 openid 与角色"
+    const val HELP_LINE_WHOAMI = "/{whoami,我是谁} 查看 OpenID 与角色"
     const val HELP_LINE_ALIAS = "@我 我叫 XXX（或「我是 XXX」）在本群记住你的名字"
     const val HELP_LINE_NL_PLUGIN = "插件不用斜杠：直接说要办的事，能对上就会自己调用"
     const val HELP_LINE_PLUGINS = "/{plugins,插件} 插件列表 · /{reload-plugins,重载插件} 重新扫描目录"
     const val HELP_LINE_ASK = "/{确认,ask-ok} <码> · /{拒绝,ask-no} <码> 放行或撤销一次待确认的工具调用"
     const val HELP_TITLE_PREFIX_REQUIRED = "以下指令必须带「/」"
     const val HELP_LINE_BIND = "/绑定主人 <验证码> 首次绑定（验证码在 APP 生成）"
-    const val HELP_LINE_GRANT = "/授权 [openid] 主人授予管理员，群内使用则限本群"
-    const val HELP_LINE_REVOKE = "/取消授权 [openid] 主人撤销管理员"
+    const val HELP_LINE_GRANT = "/授权 [OpenID] 主人授予管理员，群内使用则限本群"
+    const val HELP_LINE_REVOKE = "/取消授权 [OpenID] 主人撤销管理员"
     const val HELP_LINE_UNBIND = "/解除主人 主人解除绑定"
-    const val HELP_LINE_ALLOW = "/allow [openid] 主人或本群管理员加入插件白名单"
-    const val HELP_LINE_DISALLOW = "/disallow <openid> 同上，移出插件白名单"
+    const val HELP_LINE_ALLOW = "/allow [OpenID] 主人或本群管理员加入插件白名单"
+    const val HELP_LINE_DISALLOW = "/disallow <OpenID> 同上，移出插件白名单"
     const val HELP_EMPTY_PLUGIN = "（未安装插件）"
     const val HELP_TITLE_PLUGIN = "插件指令（必须带「/」）"
     const val HELP_PLUGIN_DIR = "插件目录："
@@ -1749,7 +1733,7 @@ object Txt {
     const val APPLY_REASON_MISSING = "未找到该机器人的记录"
     const val APPLY_REASON_UNREADABLE = "本地配置读取失败，运行实例未改动"
     const val APPLY_REASON_DELETED = "配置已删除，旧连接已停止"
-    const val APPLY_REASON_DISABLED = "该机器人已停用，旧连接已停止"
+    const val APPLY_REASON_DISABLED = "该机器人已禁用，旧连接已停止"
     const val APPLY_REASON_INCOMPLETE = "缺少 AppID 或密钥，旧连接已停止"
     const val APPLY_REASON_START_FAILED = "运行服务未就绪，未能启动新连接"
     const val APPLY_REASON_SERVICE_IDLE = "运行服务尚未启动，配置将在服务启动后生效"
@@ -1927,7 +1911,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val SET_TTS_ACCOUNTS = "BreezeBlue 账号"
     const val SET_TTS_ACCOUNTS_DESC = "每个账号单独保存 Key 与 Cookie，签到也按账号分别进行"
     const val SET_TTS_ACCOUNT_ADD = "添加账号"
-    const val SET_TTS_ACCOUNT_NAME_PH = "账号名字，例如 谷歌号A"
+    const val SET_TTS_ACCOUNT_NAME_PH = "账号名字，例如 谷歌号 A"
     const val SET_TTS_ACCOUNT_ACTIVE = "主用"
     const val SET_TTS_ACCOUNT_SET_ACTIVE = "设为主用"
     const val SET_TTS_ACCOUNT_NONE = "还没添加账号。添加后填 Key 或登录取 Cookie"
@@ -1969,7 +1953,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val SET_PROACTIVE_TARGETS = "发送对象"
     const val SET_PROACTIVE_TARGETS_DESC = "留空时默认发给你自己的私聊"
     const val SET_PROACTIVE_TARGETS_FIELD = "每行一个，格式如 下"
-    const val SET_PROACTIVE_TARGETS_HINT = "botId:c2c:用户 openid"
+    const val SET_PROACTIVE_TARGETS_HINT = "botId:c2c:用户 OpenID"
     const val SET_PROACTIVE_PROMPT = "主动消息的要求"
     const val SET_PROACTIVE_PROMPT_DESC = "补充你自己对主动开口的要求，会和内置的「别像播报」规则一起生效；留空则只用内置规则"
     const val SET_PROACTIVE_PROMPT_FIELD = "比如：多问对方在做什么、别提工作"
@@ -1985,9 +1969,9 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val SET_ABOUT_VERSION_TITLE = "版本"
 
-    const val GROUP_SEARCH_CONFIGURED_PLACEHOLDER = "搜索已配置群的 openid"
+    const val GROUP_SEARCH_CONFIGURED_PLACEHOLDER = "搜索已配置群的 OpenID"
 
-    const val GROUP_SEARCH_DISCOVERED_PLACEHOLDER = "搜索群 openid 或短 ID"
+    const val GROUP_SEARCH_DISCOVERED_PLACEHOLDER = "搜索群 OpenID 或短 ID"
 
     const val GROUP_SEARCH_NO_MATCH = "没有匹配的记录，清除搜索词可查看全部。"
 
@@ -1999,7 +1983,7 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val GROUP_SORT_MESSAGE_COUNT = "消息数"
 
-    const val FRIEND_SEARCH_PLACEHOLDER = "搜索昵称或 openid"
+    const val FRIEND_SEARCH_PLACEHOLDER = "搜索昵称或 OpenID"
 
     const val FRIEND_SEARCH_NO_MATCH = "没有匹配的联系人，清除搜索词可查看全部。"
 
@@ -2008,7 +1992,6 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val FRIEND_SORT_RECENT_ACTIVE = "最近活跃"
 
     const val FRIEND_SORT_NICKNAME = "昵称"
-
 
     const val TEST_LIST_REFRESH = "刷新列表"
     const val TEST_LIST_REFRESHING = "正在刷新"
@@ -2035,7 +2018,6 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val LIST_DELETE_FAILED = "删除失败"
 
-
     const val DASH_HERO_STARTING = "正在启动，等待连接"
 
     const val DASH_HERO_ERROR_FMT = "%d 个机器人异常，共 %d 个"
@@ -2061,7 +2043,6 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val MODELEDIT_KEY_CLEAR_TITLE = "清除已保存的密钥"
     const val MODELEDIT_KEY_CLEAR_BODY = "清除后该模型在磁盘上的密钥槽位会被删除，重新填写密钥前无法发起请求。"
     const val MODELEDIT_KEY_CLEAR_FAILED = "清除密钥失败"
-
 
     const val SWITCH_STATE_ON = "已开启"
     const val SWITCH_STATE_OFF = "已关闭"
@@ -2295,5 +2276,4 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"
     const val PROMPT_IMAGE_NOTE_FMT =
         "【看图要求】用户发了 %d 张图片，请结合图片内容回答，说到图里的具体东西，别只说“我看到一张图片”。"
-
 }

@@ -5,7 +5,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 object AuthStore {
-
     private const val KEY_OWNER = "auth_owner_openid"
     private const val KEY_OWNER_NAME = "auth_owner_name"
     private const val KEY_OWNER_AT = "auth_owner_at"
@@ -75,7 +74,7 @@ object AuthStore {
     }
 
     fun addAdmin(admin: Admin): Result<Unit> {
-        if (admin.openId.isBlank()) return Result.failure(IllegalArgumentException("openid 不能为空"))
+        if (admin.openId.isBlank()) return Result.failure(IllegalArgumentException("OpenID 不能为空"))
         if (admin.openId == ownerOpenId) return Result.failure(IllegalArgumentException("该用户已是主人"))
         val list = admins().toMutableList()
         if (list.any { it.openId == admin.openId && it.scope == admin.scope }) {
@@ -179,7 +178,7 @@ object AuthStore {
             .uppercase()
 
     fun bindOwner(openId: String, name: String = ""): Result<Unit> {
-        if (openId.isBlank()) return Result.failure(IllegalArgumentException("openid 不能为空"))
+        if (openId.isBlank()) return Result.failure(IllegalArgumentException("OpenID 不能为空"))
         if (hasOwner && ownerOpenId != openId) {
             return Result.failure(IllegalStateException("已存在主人，请先在 APP 里解除绑定"))
         }

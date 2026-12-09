@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupGateTest {
-
     private fun cfg(
         enabled: Boolean = true,
         requireAt: Boolean = false,

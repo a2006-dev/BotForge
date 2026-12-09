@@ -5,7 +5,6 @@ import com.ajx.botforge.data.Logger
 import com.ajx.botforge.ui.text.Txt
 
 object OwnerClaim {
-
     private val pending = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun lastClaimName(userOpenId: String): String {
@@ -84,5 +83,4 @@ object OwnerClaim {
         Logger.i("Owner", "claim requested, awaiting app-issued code")
         return Txt.OWNER_ASK_APP_ONLY + "\n" + Txt.OWNER_ASK_HINT
     }
-
 }

@@ -259,7 +259,6 @@ fun DashboardScreen(
                     EventRow(line = line, onClick = onOpenLogs)
                 }
             }
-
         }
     }
 
@@ -276,7 +275,6 @@ fun DashboardScreen(
         )
     }
 }
-
 
 @Composable
 private fun OnboardingContent(
@@ -400,7 +398,6 @@ private fun GuideStep(
     }
 }
 
-
 @Composable
 private fun EmptyBotCard(onAdd: () -> Unit, onPermissions: () -> Unit) {
     val c = botColors
@@ -481,7 +478,6 @@ private fun BotCard(
             MiniStat(Txt.BOT_LABEL_HEARTBEAT, heartbeatText)
             MiniStat(Txt.BOT_STATE_ONLINE, uptimeText)
             MiniStat(Txt.BOT_LABEL_RECONNECT, String.format(Txt.DASH_TIMES_FMT, reconnectCount))
-
         }
         if (!lastError.isNullOrBlank()) {
             Spacer(Modifier.height(Spacing.sm))
@@ -598,7 +594,6 @@ private fun EventRow(line: Logger.Line, onClick: () -> Unit) {
         )
     }
 }
-
 
 private fun summaryLine(state: com.ajx.botforge.ui.data.DashboardState): String {
     val s = state.summary

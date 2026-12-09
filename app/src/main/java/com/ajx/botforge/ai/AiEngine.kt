@@ -22,10 +22,9 @@ object AiEngine {
         val isToolUse: Boolean get() = stopReason == AnthropicCodec.STOP_TOOL_USE
         fun textOrEmpty(): String = text ?: ""
     }
-    /** 与 Operit2 一致的端点补全：不再无条件插入 /v1，避免完整路径被二次拼接。 */
+
     private fun normalizeBase(base: String): String = EndpointCompleter.chatCompletions(base)
 
-    /** DeepSeek 思考模式默认开启，必须在需要时显式发送 thinking.type；其它厂商不传即不启用。 */
     private fun applyThinking(body: JSONObject, model: Config.Model) {
         val t = model.thinking.trim().lowercase()
         if (t != "enabled" && t != "disabled") return
@@ -187,7 +186,7 @@ object AiEngine {
             val m = choices.getJSONObject(0).optJSONObject("message") ?: return null
             return m.optString("content").trim().ifBlank { null }
         } catch (e: Exception) {
-            Logger.w("AI", "调用失败: ${e.javaClass.simpleName} ${e.message}")
+            Logger.w("AI", "调用失败：${e.javaClass.simpleName} ${e.message}")
             return null
         } finally {
             try {
@@ -261,7 +260,7 @@ object AiEngine {
             Usage.fromAnthropic(rawObj.optJSONObject("usage"))?.let { Usage.recordOk(model.id, model.name, it) }
             val reply = AnthropicCodec.parseResponse(asStringMap(rawObj)) ?: return null
             if (reply.unknownTypes.isNotEmpty()) {
-                Logger.i("AI", "anthropic 返回了未处理的块类型: ${reply.unknownTypes.joinToString(",")}")
+                Logger.i("AI", "anthropic 返回了未处理的块类型：${reply.unknownTypes.joinToString(",")}")
             }
             val plain = reply.text.trim().ifBlank { null }
             val assistantTurn = if (reply.toolUses.isEmpty()) {
@@ -271,7 +270,7 @@ object AiEngine {
             }
             return AiReply(plain, reply.stopReason, reply.toolUses, assistantTurn)
         } catch (e: Exception) {
-            Logger.w("AI", "anthropic 失败: ${e.message}")
+            Logger.w("AI", "anthropic 失败：${e.message}")
             return null
         } finally {
             try {

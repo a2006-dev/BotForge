@@ -150,12 +150,10 @@ fun BotEditScreen(
     val personaName = personas.firstOrNull { it.id == personaId }?.name
     val modelName = models.firstOrNull { it.id == modelId }?.name
 
-    // 防呆：同一个 AppID 只允许一个机器人处于启用状态，否则两条连接会互相顶线。
     val appIdConflict = if (!enabled || appId.isBlank()) null else otherBots.firstOrNull {
         it.enabled && it.appId.trim() == appId.trim()
     }
 
-    // 防呆：启用中的机器人必须有 AppSecret，否则连上了也过不了鉴权，只会反复重连刷日志。
     val secretMissing = enabled && appSecret.isBlank()
 
     val canSave = name.isNotBlank() && appId.isNotBlank() && !saving && !loadFailed &&

@@ -16,7 +16,6 @@ class BotClient(
     private val cfg: Config.Bot,
     private val handler: (Event) -> Unit
 ) {
-
     data class Event(
         val scene: String,
         val groupOpenId: String,
@@ -27,7 +26,6 @@ class BotClient(
 
         val images: List<String> = emptyList(),
 
-        /** 这条是不是 @ 了机器人（由事件类型判定，不靠正文猜）。 */
         val atMe: Boolean = false
     )
 
@@ -197,7 +195,6 @@ class BotClient(
         current = g
 
         try {
-
             ws.connect(
                 connectTimeoutMs = 15_000,
                 handshakeTimeoutMs = 20_000,
@@ -226,7 +223,6 @@ class BotClient(
                 when (val r = ws.readMessage(idleTimeoutFor(g))) {
                     is WsClient.ReadResult.Message -> dispatch(g, r.text)
                     WsClient.ReadResult.Idle -> {
-
                         if (!ws.isAlive()) throw IllegalStateException("连接已关闭")
                     }
                     WsClient.ReadResult.Closed -> {
@@ -323,7 +319,6 @@ class BotClient(
     private val maxMissedAck = 2
 
     private fun dispatch(g: Gen, text: String) {
-
         if (!isCurrent(g)) return
 
         val obj = try {
@@ -352,7 +347,7 @@ class BotClient(
                         botNameCache = user?.optString("username") ?: cfg.name
                         g.ready = true
                         g.connectedAt = System.currentTimeMillis()
-                        Logger.i("Bot", "★ 已上线: $botNameCache (session=${g.sessionId.take(8)})")
+                        Logger.i("Bot", "★ 已上线：$botNameCache (session=${g.sessionId.take(8)})")
                         publishState(BotConnState.CONNECTED, connectedAt = g.connectedAt)
                         reportStatus("$botNameCache 已上线")
                         runCatching { Config.clearIntentProbeFailed(cfg.id) }
@@ -492,7 +487,7 @@ class BotClient(
             "→ 群消息 ${content.take(40)}${if (images.isNotEmpty()) " [图${images.size}]" else ""}"
         )
         runCatching { handler(ev) }.onFailure {
-            Logger.e("Bot", "处理异常: ${it.message}")
+            Logger.e("Bot", "处理异常：${it.message}")
         }
     }
 
@@ -598,7 +593,7 @@ class BotClient(
     private fun onFriendAdd(obj: JSONObject) {
         val d = obj.optJSONObject("d") ?: return
         val oid = friendOpenId(d)
-        Logger.i("Bot", "★ 有新好友添加机器人：openid = $oid")
+        Logger.i("Bot", "★ 有新好友添加机器人：OpenID = $oid")
         if (oid.isNotEmpty()) {
             runCatching {
                 FriendRegistry.noteFriendEvent(
@@ -644,7 +639,7 @@ class BotClient(
         val ev = Event(scene, groupOpenId, userOpenId, interactionId, text, d)
         runCatching {
             handler(ev)
-        }.onFailure { Logger.e("Bot", "按钮交互处理异常: ${it.message}") }
+        }.onFailure { Logger.e("Bot", "按钮交互处理异常：${it.message}") }
     }
 
     private fun onFriendDel(obj: JSONObject) {
@@ -687,7 +682,7 @@ class BotClient(
             "→ 私聊消息 ${content.take(40)}${if (images.isNotEmpty()) " [图${images.size}]" else ""}"
         )
         runCatching { handler(ev) }.onFailure {
-            Logger.e("Bot", "处理异常: ${it.message}")
+            Logger.e("Bot", "处理异常：${it.message}")
         }
     }
 
@@ -697,7 +692,6 @@ class BotClient(
 
         if (key.startsWith("c2c:")) return isFresh(msgId)
 
-        // 群消息的开关、@ 判定都交给 MessageHandler 的判定层；这里只做去重与未配置群的过滤。
         if (cfg.groups.none { it.groupOpenId == key }) {
             Logger.i("Bot", "未配置的群 $key，忽略")
             return false
