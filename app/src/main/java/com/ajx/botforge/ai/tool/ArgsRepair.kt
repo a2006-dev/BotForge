@@ -31,6 +31,19 @@ object ArgsRepair {
         return repair(raw)
     }
 
+    /**
+     * 修不好时回传给上游的合法占位 JSON。
+     * 上游要求 arguments 必须是合法 JSON 对象，塞原串会让整轮请求 400；
+     * 这个对象只用于回传，校验与执行一律用模型原始串。
+     */
+    fun unparsedPlaceholder(raw: String): String =
+        runCatching {
+            JSONObject()
+                .put("__unparsed_args", raw.take(4000))
+                .put("__error", "上面这个字段不是参数：本次调用的参数原文无法解析为 JSON，请按工具声明重新生成")
+                .toString()
+        }.getOrDefault("{}")
+
     fun repairable(raw: String): Boolean = raw.isBlank() || ok(raw) || repair(raw) != null
 
     fun textualKeys(raw: String): List<String> {
@@ -94,6 +107,13 @@ object ArgsRepair {
         out.add(dropTrailingCommas(quoteBareKeys(quoted)))
         out.add(dropTrailingCommas(quoteBareKeys(dropComments(quoted))))
         out.add(dropTrailingCommas(quoteBareKeys(escapeBareNewlines(dropComments(quoted)))))
+        // 正则里的 \s \d 这类转义在 JSON 里非法，单独当一类候选补跑
+        val legal = escapeIllegalEscapes(s)
+        if (legal != s) {
+            out.add(dropTrailingCommas(quoteBareKeys(legal)))
+            out.add(dropTrailingCommas(quoteBareKeys(toDoubleQuoted(legal))))
+            out.add(dropTrailingCommas(quoteBareKeys(escapeBareNewlines(toDoubleQuoted(legal)))))
+        }
         out.add(dropTrailingCommas(quoteBareKeys(toDoubleQuoted(s))))
         out.add(
             dropTrailingCommas(
@@ -256,6 +276,51 @@ object ArgsRepair {
                 i++
                 continue
             }
+            sb.append(c)
+            i++
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 把 JSON 不承认的转义（如正则的 \s \d \w）改成字面量反斜杠，语义不变。
+     * 模型常把 shell 里的正则原样写进 JSON 字符串，Py 系项目靠 json-repair 的容错兜底，
+     * 这里只处理引号内、确定非法的单个转义，合法转义原样保留。
+     */
+    private fun escapeIllegalEscapes(s: String): String {
+        val sb = StringBuilder(s.length + 16)
+        var inStr = false
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (!inStr) {
+                if (c == '"') inStr = true
+                sb.append(c)
+                i++
+                continue
+            }
+            if (c == '\\' && i + 1 < s.length) {
+                val n = s[i + 1]
+                when {
+                    n == '\\' || n == '"' || n == '/' || n == 'b' || n == 'f' ||
+                        n == 'n' || n == 'r' || n == 't' -> {
+                        sb.append(c).append(n)
+                        i += 2
+                    }
+                    n == 'u' && i + 6 <= s.length && (2..5).all { k ->
+                        s[i + k].isDigit() || s[i + k].lowercaseChar() in 'a'..'f'
+                    } -> {
+                        sb.append(s.substring(i, i + 6))
+                        i += 6
+                    }
+                    else -> {
+                        sb.append('\\').append(n)
+                        i += 2
+                    }
+                }
+                continue
+            }
+            if (c == '"') inStr = false
             sb.append(c)
             i++
         }

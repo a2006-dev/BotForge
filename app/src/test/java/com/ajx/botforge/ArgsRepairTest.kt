@@ -114,4 +114,33 @@ class ArgsRepairTest {
         val raw = """{"cmd":"curl -H \"UA: x\" https://a.com"}"""
         assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
+
+    @Test
+    fun `正则里的非法转义被改成字面量`() {
+        // 模型把 shell 正则原样写进 JSON，\s 不是合法 JSON 转义
+        val broken = "{\"cmd\":\"grep -v '^\\s*$'\"}"
+        assertNull(ArgsRepair.parse(broken))
+        val fixed = ArgsRepair.repair(broken)
+        assertNotNull(fixed)
+        // 语义不变：还是带 \s 的那条正则
+        assertEquals("grep -v '^\\s*$'", JSONObject(fixed!!).getString("cmd"))
+    }
+
+    @Test
+    fun `合法 JSON 不进入修补路径也不被改写`() {
+        val raw = "{\"cmd\":\"printf \\\"a\\nb\\\\c\\u4e2d\\\"\"}"
+        assertEquals(raw, ArgsRepair.forUpstream(raw))
+    }
+
+    @Test
+    fun `修不好时的回传占位必须是合法 JSON`() {
+        // 上游要求 arguments 是合法 JSON，塞原串会让整轮请求 400
+        val raw = "{\"cmd\":\"grep -v '^\\s*$'\"}"
+        val ph = ArgsRepair.unparsedPlaceholder(raw)
+        val obj = JSONObject(ph)
+        assertEquals(raw, obj.getString("__unparsed_args"))
+        assertTrue(obj.has("__error"))
+        // 占位里不能出现 cmd，否则又会伪装成“缺字段”或骗过校验
+        assertFalse(obj.has("cmd"))
+    }
 }

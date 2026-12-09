@@ -471,10 +471,13 @@ object AgentLoop {
                 fn.put("arguments", fixed)
                 Logger.w("Agent", "参数不是合法 JSON，已修补后回传（第 ${i + 1} 个调用）")
             } else if (fixed == null) {
+                // 上游要求 arguments 必须是合法 JSON，直接塞原串会让整轮请求 400。
+                // 这里换成合法占位，让模型下一轮看到失败原因；校验用的是 msg 里的原串，不会被骗。
+                fn.put("arguments", ArgsRepair.unparsedPlaceholder(raw))
                 val keys = ArgsRepair.textualKeys(raw)
                 Logger.w(
                     "Agent",
-                    "参数修不好，原样回传（第 ${i + 1} 个调用），" +
+                    "参数修不好，改用占位回传（第 ${i + 1} 个调用），" +
                         "看得见的字段：${if (keys.isEmpty()) "未识别" else keys.joinToString()}；" +
                         "原文 ${raw.length} 字：${raw.take(160)}"
                 )
