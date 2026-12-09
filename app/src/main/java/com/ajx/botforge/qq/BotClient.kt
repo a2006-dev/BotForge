@@ -387,8 +387,8 @@ class BotClient(
                         Logger.i("Bot", "会话已恢复")
                         publishState(BotConnState.CONNECTED, connectedAt = g.connectedAt)
                     }
-                    "GROUP_AT_MESSAGE_CREATE" -> onGroupMessage(obj, atMe = true)
-                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj, atMe = false)
+                    "GROUP_AT_MESSAGE_CREATE" -> onGroupMessage(obj, atMeEvent = true)
+                    "GROUP_MESSAGE_CREATE" -> onGroupMessage(obj, atMeEvent = false)
                     "C2C_MESSAGE_CREATE" -> onC2cMessage(obj)
                     "GROUP_MEMBER_ADD" -> onGroupMemberAdd(obj)
                     "GROUP_MEMBER_REMOVE" -> onGroupMemberRemove(obj)
