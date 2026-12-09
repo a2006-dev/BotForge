@@ -314,7 +314,8 @@ object ArgsRepair {
                         i += 6
                     }
                     else -> {
-                        sb.append('\\').append(n)
+                        // JSON 里字面量反斜杠要写两个，否则等于原样输出，什么都没修
+                        sb.append("\\\\").append(n)
                         i += 2
                     }
                 }

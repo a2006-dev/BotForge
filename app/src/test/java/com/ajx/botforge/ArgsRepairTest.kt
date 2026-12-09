@@ -117,14 +117,13 @@ class ArgsRepairTest {
     }
 
     @Test
-    fun `DIAG-转义修复实际结果`() {
+    fun `正则里的非法转义被改成字面量`() {
+        // JSON 只认 \" \\ \/ \b \f \n \r \t \uXXXX，正则的 \s 是非法转义
         val broken = "{\"cmd\":\"grep -v '^\\s*$'\"}"
-        val fixed = ArgsRepair.repair(broken)
-        val upstream = ArgsRepair.forUpstream(broken)
-        assertEquals(
-            "DIAG broken=[$broken] repair=[$fixed] upstream=[$upstream]",
-            "ok"
-        )
+        assertNull(runCatching { JSONObject(broken) }.getOrNull())
+        val fixed = ArgsRepair.forUpstream(broken)
+        assertNotNull(fixed)
+        assertEquals("grep -v '^\\s*$'", JSONObject(fixed!!).getString("cmd"))
     }
 
     @Test
