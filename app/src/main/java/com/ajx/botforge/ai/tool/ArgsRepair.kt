@@ -7,8 +7,6 @@ object ArgsRepair {
     private val FENCE = Regex("```(?:json)?", RegexOption.IGNORE_CASE)
     private val FULLWIDTH_QUOTE = Regex("[“”]")
 
-    const val RAW_KEY = "__unparsed_args"
-
     fun repair(raw: String): String? {
         if (raw.isBlank()) return "{}"
         val base = strip(raw)
@@ -22,13 +20,15 @@ object ArgsRepair {
         runCatching { JSONObject(it) }.getOrNull()
     }
 
-    fun forUpstream(raw: String): String {
+    /**
+     * 回传给上游的 arguments。
+     * 修不好时返回 null，调用方保留模型原始串：不伪造一个看起来可用的对象，
+     * 否则它会骗过校验、把真实参数藏起来。
+     */
+    fun forUpstream(raw: String): String? {
         if (raw.isBlank()) return "{}"
         if (ok(raw)) return raw
-        repair(raw)?.let { return it }
-        return runCatching {
-            JSONObject().put(RAW_KEY, raw.take(4000)).toString()
-        }.getOrDefault("{}")
+        return repair(raw)
     }
 
     fun repairable(raw: String): Boolean = raw.isBlank() || ok(raw) || repair(raw) != null

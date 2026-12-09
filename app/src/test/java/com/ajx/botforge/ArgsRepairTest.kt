@@ -82,18 +82,14 @@ class ArgsRepairTest {
     }
 
     @Test
-    fun `回传上游永远给出合法 JSON`() {
-        val broken = """{"cmd":"""
-        val out = ArgsRepair.forUpstream(broken)
-        assertNotNull(JSONObject(out))
-        assertEquals(broken, JSONObject(out).getString(ArgsRepair.RAW_KEY))
+    fun `修不好时不伪造参数对象`() {
+        assertNull(ArgsRepair.forUpstream("""{"cmd":"""))
+        assertNull(ArgsRepair.forUpstream("帮我看看磁盘"))
         assertEquals("{}", ArgsRepair.forUpstream(""))
     }
 
     @Test
-    fun `纯文本参数原样带着字段名传回去`() {
-        val out = ArgsRepair.forUpstream("帮我看看磁盘")
-        assertEquals("帮我看看磁盘", JSONObject(out).getString(ArgsRepair.RAW_KEY))
+    fun `纯文本参数仍能认出字段名`() {
         assertEquals(listOf("cmd"), ArgsRepair.textualKeys("""{"cmd": "curl "https://a.com""}"""))
     }
 
@@ -108,8 +104,14 @@ class ArgsRepairTest {
     }
 
     @Test
-    fun `修不好时 forUpstream 不再伪造空对象`() {
+    fun `修不好时 repairable 为假`() {
         assertFalse(ArgsRepair.repairable("""{"cmd":"""))
         assertTrue(ArgsRepair.repairable("""{"cmd":"ls"}"""))
+    }
+
+    @Test
+    fun `合法 JSON 原样回传不被改写`() {
+        val raw = """{"cmd":"curl -H \"UA: x\" https://a.com"}"""
+        assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
 }

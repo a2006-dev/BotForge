@@ -324,6 +324,7 @@ object AgentLoop {
                 return RunResult(text = finalText, usedTools = used, toolCalls = toolCalls)
             }
 
+            // 先留一份原样的作为校验依据，再追加修补后的副本给上游
             msgs.put(sanitizeCalls(msg))
             for (i in 0 until calls.length()) {
                 val c = calls.optJSONObject(i)
@@ -453,17 +454,23 @@ object AgentLoop {
         return null
     }
 
+    /**
+     * 生成一份回传给上游的副本，修好时才替换 arguments，修不好保留原串。
+     * 必须是副本：入参 msg 里的 tool_calls 同时是本轮校验用的那一份，
+     * 直接改写它会让校验去验证修补产物而不是模型真正发来的参数。
+     */
     private fun sanitizeCalls(msg: JSONObject): JSONObject {
-        val calls = msg.optJSONArray("tool_calls") ?: return msg
+        val copy = runCatching { JSONObject(msg.toString()) }.getOrNull() ?: return msg
+        val calls = copy.optJSONArray("tool_calls") ?: return copy
         for (i in 0 until calls.length()) {
             val c = calls.optJSONObject(i) ?: continue
             val fn = c.optJSONObject("function") ?: continue
             val raw = fn.optString("arguments")
             val fixed = ArgsRepair.forUpstream(raw)
-            if (fixed != raw) {
+            if (fixed != null && fixed != raw) {
                 fn.put("arguments", fixed)
                 Logger.w("Agent", "参数不是合法 JSON，已修补后回传（第 ${i + 1} 个调用）")
-            } else if (!ArgsRepair.repairable(raw)) {
+            } else if (fixed == null) {
                 val keys = ArgsRepair.textualKeys(raw)
                 Logger.w(
                     "Agent",
@@ -473,7 +480,7 @@ object AgentLoop {
                 )
             }
         }
-        return msg
+        return copy
     }
 
     internal fun callOnce(
