@@ -115,6 +115,7 @@ class ArgsRepairTest {
         val raw = """{"cmd":"curl -H \"UA: x\" https://a.com"}"""
         assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
+
     @Test
     fun `正则里的非法转义被改成字面量`() {
         // 模型把 shell 正则原样写进 JSON，\s 不是合法 JSON 转义（日志里的真实样本）
@@ -127,9 +128,10 @@ class ArgsRepairTest {
         // 不写死转义层数，只验证行为：命令结构完整、正则仍然含反斜杠 s
         assertTrue("命令开头不对: $cmd", cmd.startsWith("grep -v "))
         assertTrue("结尾不对: $cmd", cmd.endsWith("*$'"))
-        assertTrue("反斜杠丢了: $cmd", cmd.contains("s*"))
-        assertFalse("不该变成真实反斜杠以外的字符: $cmd", cmd.contains("n"))
+        // 正则里的转义必须仍是两个字符（反斜杠 + s），不能被吃掉或换成别的
+        assertTrue("转义丢了: $cmd", cmd.contains("\\s*"))
     }
+
     @Test
     fun `修不好时的回传占位必须是合法 JSON`() {
         // 上游要求 arguments 是合法 JSON，塞原串会让整轮请求 400
