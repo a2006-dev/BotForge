@@ -92,13 +92,13 @@ private fun probeSignature(m: Config.Model): String =
 private fun clockOf(at: Long): String =
     if (at <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
 
-@Composable
 private fun capLabel(state: String): String = when (state) {
     "ok" -> Txt.MODELEDIT_CAP_OK
     "fail" -> Txt.MODELEDIT_CAP_FAIL
     else -> Txt.MODELEDIT_CAP_UNKNOWN
 }
 
+@Composable
 fun ModelEditScreen(
     modelId: String,
     onBack: () -> Unit,
