@@ -2143,6 +2143,11 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val GROUP_ROW_BUSY = "处理中"
 
+    const val MODELEDIT_CAP_OK = "支持"
+    const val MODELEDIT_CAP_FAIL = "不支持"
+    const val MODELEDIT_CAP_UNKNOWN = "未确定"
+    const val MODELEDIT_CAP_HINT =
+        "「不支持」是模型明确没按请求做；「未确定」是接口报错或拒绝，可能只是这个模型不认这项参数。"
     const val MODELEDIT_TESTED_AT_FMT = "测试于 %s · %s"
     const val MODELEDIT_FETCHED_AT_FMT = "列表获取于 %s"
     const val MODELEDIT_TEST_STALE = "结果已过期：接口地址、模型标识、协议或参数已改动，请重新测试"

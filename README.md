@@ -23,6 +23,13 @@
 
 ## 最近更新
 
+**1.15.14**
+
+- 模型参数从 5 项扩到 15 项：温度、top_p、top_k、presence_penalty、frequency_penalty、seed、停止词、Anthropic 版本、自定义请求头、附加请求体。留空的项不写进请求，由厂商按默认值处理；填了才覆盖。
+- 设置页新增「模型与 AI」：LLM / TTS / STT 三类供应商与功能模型分配收在一页，模型编辑页拆成折叠分组。
+- 「测试连通性」除验证能否对话，还会各发一轮请求探测两项能力，结果显示为支持 / 不支持 / 未确定：
+  工具调用（带一个探针工具，看模型会不会发起调用）、图片识别（发一张 1×1 图片，看模型接不接受图片输入）。
+
 **1.15.10**
 
 - 危险操作确认框不再要求手打确认词，风险说明照旧逐条列出，点确认即执行。
@@ -101,6 +108,7 @@ Bot   ▸ B站起来了，进程 pid 19902，Starting 返回正常
 - 兼容 OpenAI Chat Completions 的服务，含自建与中转
 - 多 Key 候选池，失败自动切换下一条
 - 工具调用循环（function calling），多轮收敛
+- 模型参数 15 项可调，留空走厂商默认；连通性测试会额外探测该模型是否支持工具调用与图片输入
 - 可选联网搜索；支持图片输入
 - 人格系统：系统提示、回复风格、记忆开关
 - 工具轮次保持人设：预审与失败提示并入 system，回复正文不夹带审计文本
@@ -324,7 +332,7 @@ app/src/main/java/com/ajx/botforge/
 
 要求：JDK 17+、Android SDK（`compileSdk 34`）。
 
->当前版本 1.15.9（versionCode 86）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
+>当前版本 1.15.14（versionCode 91）；`minSdk 26`、`targetSdk 34`、`compileSdk 34`；仅打包 `arm64-v8a`。
 
 ```bash
 git clone https://github.com/a2006-dev/BotForge.git

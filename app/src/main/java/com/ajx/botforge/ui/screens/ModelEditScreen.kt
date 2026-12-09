@@ -93,6 +93,12 @@ private fun clockOf(at: Long): String =
     if (at <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
 
 @Composable
+private fun capLabel(state: String): String = when (state) {
+    "ok" -> Txt.MODELEDIT_CAP_OK
+    "fail" -> Txt.MODELEDIT_CAP_FAIL
+    else -> Txt.MODELEDIT_CAP_UNKNOWN
+}
+
 fun ModelEditScreen(
     modelId: String,
     onBack: () -> Unit,
@@ -128,6 +134,7 @@ fun ModelEditScreen(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
     var testedSignature by remember { mutableStateOf("") }
+    var caps by remember { mutableStateOf<List<ModelProbe.Capability>>(emptyList()) }
     var testedAt by remember { mutableStateOf(0L) }
 
     var fetching by remember { mutableStateOf(false) }
@@ -270,6 +277,7 @@ fun ModelEditScreen(
         if (testing) return
         testing = true
         testResult = null
+        caps = emptyList()
         testedSignature = ""
         testedAt = 0L
         val draft = draftModel()
@@ -281,10 +289,11 @@ fun ModelEditScreen(
                         if (modelId.isNotEmpty()) repo.findModel(modelId)?.apiKey.orEmpty() else ""
                     }
                 } else draft.apiKey
-                val r = withContext(Dispatchers.IO) {
-                    ModelProbe.ping(draft.copy(apiKey = effective))
-                }
+                val probeModel = draft.copy(apiKey = effective)
+                val r = withContext(Dispatchers.IO) { ModelProbe.ping(probeModel) }
+                val c = withContext(Dispatchers.IO) { ModelProbe.capabilities(probeModel) }
                 testResult = r
+                caps = c
                 testedSignature = testedSig
                 testedAt = System.currentTimeMillis()
             } catch (e: Exception) {
@@ -625,6 +634,45 @@ fun ModelEditScreen(
                                 lineHeight = LineHeight.normal
                             )
                         }
+                    }
+                    if (!testStale && caps.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        caps.forEach { cap ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = cap.name,
+                                    color = c.textHigh,
+                                    fontSize = FontSize.caption,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusBadge(
+                                    text = capLabel(cap.state),
+                                    tone = when (cap.state) {
+                                        "ok" -> StatusTone.Success
+                                        "fail" -> StatusTone.Danger
+                                        else -> StatusTone.Neutral
+                                    }
+                                )
+                            }
+                            if (cap.detail.isNotBlank() && cap.state != "ok") {
+                                Text(
+                                    text = cap.detail,
+                                    color = c.textLow,
+                                    fontSize = FontSize.caption,
+                                    lineHeight = LineHeight.normal
+                                )
+                            }
+                            Spacer(Modifier.height(Spacing.xxs))
+                        }
+                        Text(
+                            text = Txt.MODELEDIT_CAP_HINT,
+                            color = c.textLow,
+                            fontSize = FontSize.caption,
+                            lineHeight = LineHeight.normal
+                        )
                     }
 
                         Text(

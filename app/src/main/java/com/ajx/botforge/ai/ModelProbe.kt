@@ -1,4 +1,9 @@
 package com.ajx.botforge.ai
+import com.ajx.botforge.ai.tool.AuditContext
+import com.ajx.botforge.ai.tool.Tool
+import com.ajx.botforge.ai.tool.ToolResult
+import com.ajx.botforge.ai.tool.toAnthropicSchema
+import com.ajx.botforge.ai.tool.toOpenAiSchema
 import com.ajx.botforge.data.AiFail
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.ui.text.Txt
@@ -20,6 +25,29 @@ object ModelProbe {
         val latencyMs: Long,
         val message: String
     )
+
+    /** 单项能力探测结果。[state] 取 ok / fail / unknown。 */
+    data class Capability(val name: String, val state: String, val detail: String)
+
+    private const val CAP_OK = "ok"
+    private const val CAP_FAIL = "fail"
+    private const val CAP_UNKNOWN = "unknown"
+
+    private val PROBE_TOOL = object : Tool {
+        override val name = "get_probe_value"
+        override val description = "读取一个测试用的数值，调用后返回固定结果。"
+        override val parameters = JSONObject()
+            .put("type", "object")
+            .put("properties", JSONObject())
+            .put("required", JSONArray())
+
+        override fun run(ctx: AuditContext, args: JSONObject): ToolResult =
+            ToolResult.ok("probe-ok")
+    }
+
+    /** 1×1 PNG，用于试探模型能不能看图。 */
+    private const val PROBE_IMAGE =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF/9G1wAAAAAElFTkSuQmCC"
     private fun baseUrlOf(base: String): String {
         var b = base.trim().trimEnd('/')
         b = b.removeSuffix("/chat/completions").removeSuffix("/messages")
@@ -123,5 +151,181 @@ object ModelProbe {
         } catch (e: Exception) {
             PingResult(false, System.currentTimeMillis() - t0, "异常：${e.message ?: e.javaClass.simpleName}")
         }
+    }
+
+    private fun httpPost(
+        url: String,
+        key: String,
+        apiVersion: String,
+        headers: List<Pair<String, String>>,
+        body: JSONObject,
+        timeoutSec: Int
+    ): Pair<Int, String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        return try {
+            c.requestMethod = "POST"
+            c.connectTimeout = timeoutSec * 1000
+            c.readTimeout = timeoutSec * 1000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Accept", "application/json")
+            if (apiVersion.isNotEmpty()) {
+                c.setRequestProperty("x-api-key", key)
+                c.setRequestProperty("anthropic-version", apiVersion)
+            } else {
+                c.setRequestProperty("Authorization", "Bearer $key")
+            }
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.let {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() }
+            } ?: ""
+            code to text
+        } finally {
+            try {
+                c.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun reasonOf(code: Int, body: String): String {
+        if (code in 200..299) return ""
+        val head = body.take(160).replace("\n", " ").trim()
+        return "HTTP $code：$head"
+    }
+
+    /** 发一轮带工具的请求，看模型会不会真的发起调用。 */
+    private fun probeTools(
+        model: Config.Model,
+        headers: List<Pair<String, String>>,
+        version: String
+    ): Capability {
+        val t = model.timeout.coerceIn(10, 60)
+        val call = try {
+            if (model.type == "anthropic") {
+                val body = JSONObject()
+                    .put("model", model.model)
+                    .put("max_tokens", 256)
+                    .put("messages", JSONArray().put(
+                        JSONObject().put("role", "user").put("content", "用 get_probe_value 工具读一个值。")
+                    ))
+                    .put("tools", JSONArray().put(PROBE_TOOL.toAnthropicSchema()))
+                    .put("tool_choice", JSONObject().put("type", "auto"))
+                RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
+                val (code, text) = httpPost(
+                    EndpointCompleter.messages(model.baseUrl), model.apiKey, version, headers, body, t
+                )
+                if (code !in 200..299) return Capability("工具调用", CAP_UNKNOWN, reasonOf(code, text))
+                val obj = runCatching { JSONObject(text) }.getOrNull()
+                    ?: return Capability("工具调用", CAP_UNKNOWN, "返回不是 JSON")
+                val blocks = obj.optJSONArray("content")
+                var used = false
+                for (i in 0 until (blocks?.length() ?: 0)) {
+                    if (blocks!!.optJSONObject(i)?.optString("type") == "tool_use") used = true
+                }
+                if (used) Capability("工具调用", CAP_OK, "已发起工具调用")
+                else Capability("工具调用", CAP_FAIL, "模型没有发起工具调用")
+            } else {
+                val body = JSONObject()
+                    .put("model", model.model)
+                    .put("max_tokens", 256)
+                    .put("messages", JSONArray().put(
+                        JSONObject().put("role", "user").put("content", "用 get_probe_value 工具读一个值。")
+                    ))
+                    .put("tools", JSONArray().put(PROBE_TOOL.toOpenAiSchema()))
+                    .put("tool_choice", "auto")
+                RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
+                val (code, text) = httpPost(
+                    EndpointCompleter.chatCompletions(model.baseUrl), model.apiKey, "", headers, body, t
+                )
+                if (code !in 200..299) return Capability("工具调用", CAP_UNKNOWN, reasonOf(code, text))
+                val obj = runCatching { JSONObject(text) }.getOrNull()
+                    ?: return Capability("工具调用", CAP_UNKNOWN, "返回不是 JSON")
+                val calls = obj.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optJSONArray("tool_calls")
+                if (calls != null && calls.length() > 0) Capability("工具调用", CAP_OK, "已发起工具调用")
+                else Capability("工具调用", CAP_FAIL, "模型没有发起工具调用")
+            }
+        } catch (e: Exception) {
+            Capability("工具调用", CAP_UNKNOWN, "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+        }
+        return call
+    }
+
+    /** 发一张 1×1 图片，看模型接不接受图片输入。 */
+    private fun probeVision(
+        model: Config.Model,
+        headers: List<Pair<String, String>>,
+        version: String
+    ): Capability {
+        val t = model.timeout.coerceIn(10, 60)
+        return try {
+            if (model.type == "anthropic") {
+                val media = PROBE_IMAGE.substringAfter("base64,")
+                val body = JSONObject()
+                    .put("model", model.model)
+                    .put("max_tokens", 64)
+                    .put("messages", JSONArray().put(
+                        JSONObject().put("role", "user").put(
+                            "content",
+                            JSONArray()
+                                .put(JSONObject().put("type", "image").put(
+                                    "source", JSONObject().put("type", "base64")
+                                        .put("media_type", "image/png").put("data", media)
+                                ))
+                                .put(JSONObject().put("type", "text").put("text", "图里是什么颜色？一个词。"))
+                        )
+                    ))
+                RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
+                val (code, text) = httpPost(
+                    EndpointCompleter.messages(model.baseUrl), model.apiKey, version, headers, body, t
+                )
+                if (code in 200..299) Capability("图片识别", CAP_OK, "接受图片输入")
+                else Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+            } else {
+                val content = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", "图里是什么颜色？一个词。"))
+                    .put(
+                        JSONObject().put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", PROBE_IMAGE))
+                    )
+                val body = JSONObject()
+                    .put("model", model.model)
+                    .put("max_tokens", 64)
+                    .put("messages", JSONArray().put(
+                        JSONObject().put("role", "user").put("content", content)
+                    ))
+                RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
+                val (code, text) = httpPost(
+                    EndpointCompleter.chatCompletions(model.baseUrl), model.apiKey, "", headers, body, t
+                )
+                if (code in 200..299) Capability("图片识别", CAP_OK, "接受图片输入")
+                else Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+            }
+        } catch (e: Exception) {
+            Capability("图片识别", CAP_UNKNOWN, "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
+        }
+    }
+
+    /** 探测工具调用与图片输入；两项各自独立，一项失败不影响另一项。 */
+    fun capabilities(model: Config.Model): List<Capability> {
+        if (model.baseUrl.isBlank() || model.model.isBlank()) {
+            return listOf(
+                Capability("工具调用", CAP_UNKNOWN, "接口地址或模型标识为空"),
+                Capability("图片识别", CAP_UNKNOWN, "接口地址或模型标识为空")
+            )
+        }
+        val headers = RequestShape.headers(model.extraHeaders)
+        val version = if (model.type == "anthropic") {
+            RequestShape.anthropicVersion(model, "2023-06-01")
+        } else {
+            ""
+        }
+        val tools = probeTools(model, headers, version)
+        val vision = probeVision(model, headers, version)
+        return listOf(tools, vision)
     }
 }
