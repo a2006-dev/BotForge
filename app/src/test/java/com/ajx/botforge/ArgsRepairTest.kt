@@ -142,4 +142,15 @@ class ArgsRepairTest {
         val raw = """{"cmd":"printf \"a\nb\\c\u4e2d\""}"""
         assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
+    @Test
+    fun `模型漏掉结尾花括号时能补齐`() {
+        // 真实日志：模型发来的 cmd 里的 shell 双引号没转义，且结尾少了 }
+        val raw = """{"cmd": "curl -s -m 20 \"https://news.baidu.com/\" | grep -oE '<a[^>]*>[^<]{8,40}</a>' | sed 's/<[^>]*>//g' | head -40", "timeout": 60"""
+        val fixed = ArgsRepair.repair(raw)
+        assertNotNull(fixed)
+        val o = JSONObject(fixed!!)
+        assertEquals(60, o.getInt("timeout"))
+        assertTrue(o.getString("cmd").contains("news.baidu.com"))
+        assertTrue(o.getString("cmd").contains("head -40"))
+    }
 }

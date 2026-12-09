@@ -89,14 +89,98 @@ object ArgsRepair {
         var s = FENCE.replace(raw, "").trim()
         s = FULLWIDTH_QUOTE.replace(s, "\"")
         val start = s.indexOf('{')
-        val end = s.lastIndexOf('}')
-        if (start >= 0 && end > start) s = s.substring(start, end + 1)
-        return s.trim()
+        if (start < 0) return s.trim()
+        val end = matchEnd(s, start)
+        // end < 0 说明括号没闭合，不能按最后一个 } 硬切，交给补齐候选处理
+        return if (end > start) s.substring(start, end + 1).trim() else s.substring(start).trim()
+    }
+
+    /** 从 start 处的 { 开始做字符串感知的配对，返回与之配对的 } 下标；没闭合返回 -1。 */
+    private fun matchEnd(s: String, start: Int): Int {
+        var depth = 0
+        var inStr = false
+        var i = start
+        while (i < s.length) {
+            val c = s[i]
+            if (inStr) {
+                if (c == '\\' && i + 1 < s.length) {
+                    i += 2
+                    continue
+                }
+                if (c == '"') inStr = false
+                i++
+                continue
+            }
+            when (c) {
+                '"' -> inStr = true
+                '{', '[' -> depth++
+                '}', ']' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    /** 补齐模型漏掉的 } ] 和未闭合的字符串。 */
+    private fun closeBrackets(s: String): String {
+        val sb = StringBuilder(s.length + 8)
+        val stack = ArrayList<Char>()
+        var inStr = false
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (inStr) {
+                sb.append(c)
+                if (c == '\\' && i + 1 < s.length) {
+                    sb.append(s[i + 1])
+                    i += 2
+                    continue
+                }
+                if (c == '"') inStr = false
+                i++
+                continue
+            }
+            when (c) {
+                '"' -> {
+                    inStr = true
+                    sb.append(c)
+                }
+                '{' -> {
+                    stack.add('}')
+                    sb.append(c)
+                }
+                '[' -> {
+                    stack.add(']')
+                    sb.append(c)
+                }
+                '}', ']' -> {
+                    if (stack.isNotEmpty() && stack[stack.size - 1] == c) stack.removeAt(stack.size - 1)
+                    sb.append(c)
+                }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        // 字符串本身没写完说明内容被截断，补了也是错的，按修不好处理
+        if (inStr) return s
+        while (stack.isNotEmpty()) sb.append(stack.removeAt(stack.size - 1))
+        return sb.toString()
     }
 
     private fun candidates(s: String): List<String> {
-        val out = ArrayList<String>(8)
+        val out = ArrayList<String>(12)
         out.add(s)
+        // 模型常漏掉结尾的 } 或 ]：先补齐，再走常规修补
+        val closed = dropTrailingCommas(dropComments(closeBrackets(s)))
+        if (closed != s) {
+            out.add(closed)
+            out.add(dropTrailingCommas(quoteBareKeys(closed)))
+            out.add(dropTrailingCommas(quoteBareKeys(escapeBareNewlines(closed))))
+            out.add(dropTrailingCommas(quoteBareKeys(toDoubleQuoted(closed))))
+        }
         var cur = s
         repeat(3) {
             cur = dropTrailingCommas(dropComments(cur))

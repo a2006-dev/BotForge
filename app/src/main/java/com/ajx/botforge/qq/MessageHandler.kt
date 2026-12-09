@@ -284,11 +284,11 @@ object MessageHandler {
             try {
                 val q = text
                 Logger.i("Search", "检索：$q")
-                val items = WebSearch.search(q, 4)
-                val block = WebSearch.toPrompt(q, items)
+                val page = WebSearch.search(q)
+                val block = WebSearch.toPrompt(q, page)
                 if (block.isNotBlank()) {
                     userContent = "$text\n\n$block"
-                    Logger.i("Search", "命中 ${items.size} 条")
+                    Logger.i("Search", "注入 ${block.length} 字")
                 } else {
                     Logger.w("Search", "没有可用结果，本轮不注入搜索内容")
                 }

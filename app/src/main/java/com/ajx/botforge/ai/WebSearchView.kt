@@ -13,37 +13,90 @@ import java.util.concurrent.TimeUnit
 object WebSearchView {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/122.0.0.0 Mobile Safari/537.36"
+            "Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    private const val MAX_CONTENT = 6000
 
     private const val EXTRACT_JS = """
-(function(){
-  var out=[];
-  var nodes=document.querySelectorAll('li.b_algo');
-  for (var i=0;i<nodes.length;i++){
-    var n=nodes[i];
-    var h=n.querySelector('h2');
-    if(!h) continue;
-    var a=h.querySelector('a')||h.parentNode;
-    var href=a&&a.href?a.href:'';
-    if(!href||href.indexOf('http')!==0) continue;
-    var sn=n.querySelector('.b_caption p, .b_lineclamp2, .b_lineclamp3, p');
-    var txt=sn?sn.innerText:'';
-    out.push({t:h.innerText||'',u:href,s:txt||''});
-    if(out.length>=12) break;
+(function () {
+  "use strict";
+  const clean = value => String(value || "").replace(/\u00a0/g, " ")
+    .split(/\r?\n/).map(line => line.trim()).filter(Boolean).join("\n");
+  const excluded = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "CANVAS"]);
+  const blocks = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "BR", "DIV", "DL", "DT", "DD",
+    "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER",
+    "HR", "LI", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
+  // DOM traversal does not require painted frames or innerText's rendering-dependent behavior.
+  const text = root => {
+    const chunks = [];
+    const walk = node => {
+      if (node.nodeType === 3) { chunks.push(node.nodeValue); return; }
+      if (node.nodeType !== 1 || excluded.has(node.tagName) || node.hidden ||
+          node.getAttribute("aria-hidden") === "true") return;
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return;
+      const block = blocks.has(node.tagName);
+      if (block) chunks.push("\n");
+      for (const child of node.childNodes) walk(child);
+      if (block) chunks.push("\n");
+      else if (node.tagName === "TD" || node.tagName === "TH") chunks.push("\t");
+    };
+    if (root) walk(root);
+    return clean(chunks.join(""));
+  };
+  const absolute = value => {
+    if (!value) return "";
+    try {
+      const url = new URL(value, document.baseURI);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch (_) { return ""; }
+  };
+  const content = text(document.body);
+  const metadata = {};
+  for (const meta of document.querySelectorAll("meta")) {
+    const key = meta.getAttribute("name") || meta.getAttribute("property");
+    const value = meta.getAttribute("content");
+    if (key && value && !Object.prototype.hasOwnProperty.call(metadata, key))
+      Object.defineProperty(metadata, key, { value, enumerable: true });
   }
-  return JSON.stringify(out);
+  const links = [], seen = new Set();
+  for (const anchor of document.querySelectorAll("a[href]")) {
+    const url = absolute(anchor.getAttribute("href"));
+    const label = text(anchor) || clean(anchor.getAttribute("aria-label") || anchor.getAttribute("title"));
+    if (!url || !label || seen.has(url + "\n" + label)) continue;
+    seen.add(url + "\n" + label);
+    links.push({ url, text: label });
+  }
+  const imageLinks = [], images = new Set();
+  for (const image of document.querySelectorAll("img")) {
+    const url = absolute(image.currentSrc || image.getAttribute("src") || image.getAttribute("data-src"));
+    if (url && !images.has(url)) { images.add(url); imageLinks.push(url); }
+  }
+  return JSON.stringify({
+    ready: document.readyState === "complete" && !!document.body,
+    hasDocument: !!document.body,
+    captcha: !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile, #challenge-form, #challenge-running'),
+    result: { url: location.href, title: clean(document.title), content, metadata, links, imageLinks }
+  });
 })()
 """
+
+    data class Page(
+        val url: String,
+        val title: String,
+        val content: String,
+        val links: List<Pair<String, String>>,
+        val captcha: Boolean
+    )
 
     private val lock = Any()
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun search(ctx: Context, query: String, limit: Int, timeoutMs: Long = 12000): List<WebSearch.Item> {
-        val url = "https://cn.bing.com/search?q=" +
-            java.net.URLEncoder.encode(query, "UTF-8") + "&setlang=zh-CN&ensearch=0"
+    fun visit(ctx: Context, url: String, timeoutMs: Long = 20000): Page? = synchronized(lock) {
         val latch = CountDownLatch(1)
         val holder = arrayOfNulls<String>(1)
         val main = Handler(Looper.getMainLooper())
+        var finished = false
 
         main.post {
             var view: WebView? = null
@@ -52,28 +105,36 @@ object WebSearchView {
                 val settings = view.settings
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
                 settings.userAgentString = UA
                 settings.loadsImagesAutomatically = false
+                settings.blockNetworkImage = true
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(v: WebView?, u: String?) {
                         main.postDelayed({
+                            if (finished) return@postDelayed
                             try {
                                 v?.evaluateJavascript(EXTRACT_JS) { value ->
-                                    holder[0] = value
-                                    latch.countDown()
+                                    if (!finished) {
+                                        finished = true
+                                        holder[0] = value
+                                        latch.countDown()
+                                    }
                                 }
                             } catch (e: Exception) {
                                 Logger.w("SearchView", "取结果失败：" + e.message)
-                                latch.countDown()
+                                if (!finished) {
+                                    finished = true
+                                    latch.countDown()
+                                }
                             }
-                        }, 900)
+                        }, 1200)
                     }
 
                     override fun onReceivedError(
                         v: WebView?, code: Int, desc: String?, failingUrl: String?
                     ) {
                         Logger.w("SearchView", "加载失败 $code $desc")
-                        latch.countDown()
                     }
                 }
                 view.loadUrl(url)
@@ -83,43 +144,58 @@ object WebSearchView {
                     view?.destroy()
                 } catch (_: Exception) {
                 }
-                latch.countDown()
+                if (!finished) {
+                    finished = true
+                    latch.countDown()
+                }
                 return@post
             }
             main.postDelayed({
-                if (latch.count > 0) {
-                    Logger.w("SearchView", "取结果超时")
-                    latch.countDown()
-                }
                 try {
-                    view?.stopLoading()
-                    view?.destroy()
+                    view.stopLoading()
+                    view.destroy()
                 } catch (_: Exception) {
                 }
-            }, timeoutMs + 3000)
+            }, timeoutMs + 4000)
         }
 
         if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             Logger.w("SearchView", "等待超时")
-            return emptyList()
+            return@synchronized null
         }
-        val raw = holder[0] ?: return emptyList()
-        return parse(raw, limit)
+        val raw = holder[0] ?: return@synchronized null
+        parse(raw)
     }
 
-    private fun parse(raw: String, limit: Int): List<WebSearch.Item> {
+    private fun parse(raw: String): Page? {
         val json = unquote(raw)
-        if (!json.startsWith("[")) return emptyList()
-        val out = mutableListOf<WebSearch.Item>()
-        for (obj in splitObjects(json)) {
-            val t = field(obj, "t")
-            val u = field(obj, "u")
-            val s = field(obj, "s")
-            if (t.length < 2 || u.isEmpty()) continue
-            out.add(WebSearch.Item(t, u, s.take(300)))
-            if (out.size >= limit) break
+        if (!json.startsWith("{")) return null
+        val obj = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return null
+        if (obj.optBoolean("captcha", false)) {
+            Logger.w("SearchView", "页面出现验证码，放弃本轮")
+            return null
         }
-        return out
+        val result = obj.optJSONObject("result") ?: return null
+        val content = result.optString("content", "")
+        if (content.isBlank()) return null
+        val links = mutableListOf<Pair<String, String>>()
+        val arr = result.optJSONArray("links")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                val u = it.optString("url", "")
+                val t = it.optString("text", "")
+                if (u.isNotEmpty() && t.isNotEmpty()) links.add(u to t)
+                if (links.size >= 80) break
+            }
+        }
+        return Page(
+            url = result.optString("url", ""),
+            title = result.optString("title", ""),
+            content = content.take(MAX_CONTENT),
+            links = links,
+            captcha = false
+        )
     }
 
     private fun unquote(raw: String): String {
@@ -127,7 +203,8 @@ object WebSearchView {
         if (s.length >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
             s = s.substring(1, s.length - 1)
         }
-        val sb = StringBuilder()
+        if (s.indexOf('\\') < 0) return s
+        val sb = StringBuilder(s.length)
         var i = 0
         while (i < s.length) {
             val c = s[i]
@@ -140,8 +217,7 @@ object WebSearchView {
                     'f' -> sb.append('\u000C')
                     'u' -> {
                         if (i + 5 < s.length) {
-                            val hex = s.substring(i + 2, i + 6)
-                            val code = hex.toIntOrNull(16)
+                            val code = s.substring(i + 2, i + 6).toIntOrNull(16)
                             if (code != null) {
                                 sb.append(code.toChar())
                                 i += 6
@@ -159,73 +235,5 @@ object WebSearchView {
             }
         }
         return sb.toString()
-    }
-
-    private fun splitObjects(json: String): List<String> {
-        val out = mutableListOf<String>()
-        var depth = 0
-        var start = -1
-        var inStr = false
-        var esc = false
-        for (i in json.indices) {
-            val c = json[i]
-            if (inStr) {
-                if (esc) esc = false
-                else if (c == '\\') esc = true
-                else if (c == '"') inStr = false
-                continue
-            }
-            when (c) {
-                '"' -> inStr = true
-                '{' -> {
-                    if (depth == 0) start = i
-                    depth++
-                }
-                '}' -> {
-                    depth--
-                    if (depth == 0 && start >= 0) {
-                        out.add(json.substring(start, i + 1))
-                        start = -1
-                    }
-                }
-            }
-        }
-        return out
-    }
-
-    private fun field(obj: String, key: String): String {
-        val k = "\"$key\":\""
-        val i = obj.indexOf(k)
-        if (i < 0) return ""
-        val sb = StringBuilder()
-        var j = i + k.length
-        while (j < obj.length) {
-            val c = obj[j]
-            if (c == '\\' && j + 1 < obj.length) {
-                when (val n = obj[j + 1]) {
-                    'n' -> sb.append(' ')
-                    't' -> sb.append(' ')
-                    'r' -> sb.append(' ')
-                    'u' -> {
-                        if (j + 5 < obj.length) {
-                            val code = obj.substring(j + 2, j + 6).toIntOrNull(16)
-                            if (code != null) {
-                                sb.append(code.toChar())
-                                j += 6
-                                continue
-                            }
-                        }
-                    }
-                    else -> sb.append(n)
-                }
-                j += 2
-            } else if (c == '"') {
-                break
-            } else {
-                sb.append(c)
-                j++
-            }
-        }
-        return sb.toString().trim()
     }
 }
