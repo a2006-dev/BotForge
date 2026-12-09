@@ -2,6 +2,7 @@ package com.ajx.botforge.plugin
 
 import android.content.Context
 import com.ajx.botforge.ai.tool.PackagePrefs
+import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import com.ajx.botforge.pkg.PackageManifestReader
 import com.ajx.botforge.pkg.PackageSpec
@@ -107,6 +108,27 @@ object PluginRegistry {
             "Plugin",
             "已加载 ${plugins.size} 个插件、${v2Specs.size} 个 v2 包，${commandIndex.size} 条指令"
         )
+        runCatching { autoSubscribeMemberEvents() }
+            .onFailure { Logger.w("Plugin", "自动订阅入群事件失败：${it.message}") }
+    }
+
+    /**
+     * 装了声明 group.member.add 的插件，就把机器人的入群事件订阅打开。
+     * 这一步不该让用户自己去机器人编辑页找开关：不开 intents 里就没有 1<<24，
+     * 服务器根本不会推 GROUP_MEMBER_ADD，插件装好了也一声不响。
+     */
+    private fun autoSubscribeMemberEvents() {
+        if (hookIndex[PluginHooks.EVENT_GROUP_MEMBER_ADD].isNullOrEmpty()) return
+        val bots = Config.loadBots()
+        val need = bots.filter { !it.memberEventEnabled }
+        if (need.isEmpty()) return
+        Config.saveBots(
+            bots.map { if (it.memberEventEnabled) it else it.copy(memberEventEnabled = true) }
+        )
+        Logger.i("Plugin", "有插件需要入群事件，已为 ${need.size} 个机器人自动打开订阅")
+        // 已经连上的机器人要重连一次，鉴权包才会带上新的 intents。
+        runCatching { com.ajx.botforge.qq.BotManager.reloadStored() }
+            .onFailure { Logger.w("Plugin", "重连机器人失败（下次重连会生效）：${it.message}") }
     }
 
     private fun scanDir(parent: File) {

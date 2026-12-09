@@ -65,15 +65,24 @@ object PluginHooks {
     }
 
     /**
-     * 新成员入群。消息事件走 GroupGate 的白名单，这里自己判一次，
-     * 否则群未启用 AI 时入群钩子也收不到。
+     * 新成员入群。
+     *
+     * 这里不看插件白名单：入群是群成员自己进来的，不是谁在用指令触发，
+     * 拿「本群不在插件白名单里」拦住它只会让欢迎语静默失效。
+     * 真正的开关是机器人编辑页的「订阅入群事件」，没开就收不到这个事件。
      */
     fun onGroupMemberAdd(bot: Config.Bot, groupOpenId: String, memberOpenId: String) {
-        val ctx = appCtx ?: return
+        val ctx = appCtx ?: run {
+            Logger.w("Plugin", "入群钩子拿不到 App Context，这次不执行")
+            return
+        }
         if (groupOpenId.isEmpty() || memberOpenId.isEmpty()) return
-        if (!PluginGuard.groupEnabled) return
-        if (!PluginGuard.allowedGroups().contains(groupOpenId)) return
-        if (PluginRegistry.hooks(EVENT_GROUP_MEMBER_ADD).isEmpty()) return
+        val hooks = PluginRegistry.hooks(EVENT_GROUP_MEMBER_ADD)
+        if (hooks.isEmpty()) {
+            Logger.w("Plugin", "入群事件到了，但没有插件声明 group.member.add")
+            return
+        }
+        Logger.i("Plugin", "入群事件：群 ${groupOpenId.takeLast(6)} 新成员 ${memberOpenId.takeLast(6)}，待执行 ${hooks.size} 个钩子")
         val ev = BotClient.Event(
             scene = "group",
             groupOpenId = groupOpenId,
@@ -103,8 +112,12 @@ object PluginHooks {
     private fun handle(task: Task) {
         val ev = task.ev
         val group = ev.groupOpenId
-        if (!PluginGuard.groupEnabled) return
-        if (!PluginGuard.allowedGroups().contains(group)) return
+        // 群消息的权限已经在 BotClient 侧判过；事件钩子不再二次拦，
+        // 否则配了钩子的群会因为插件白名单没配而静默失效。
+        if (task.event == EVENT_GROUP_MESSAGE) {
+            if (!PluginGuard.groupEnabled) return
+            if (!PluginGuard.allowedGroups().contains(group)) return
+        }
 
         val hooks = PluginRegistry.hooks(task.event)
         if (hooks.isEmpty()) return

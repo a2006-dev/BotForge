@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -961,6 +962,8 @@ private fun GroupEditorDialog(
     var toolsEnabled by remember { mutableStateOf(existing?.toolsEnabled ?: true) }
     var toolAllow by remember { mutableStateOf(existing?.toolAllow ?: "") }
     var pluginAllow by remember { mutableStateOf(existing?.pluginAllow ?: "") }
+    var showToolPicker by remember { mutableStateOf(false) }
+    var showPluginPicker by remember { mutableStateOf(false) }
     var replyChance by remember { mutableStateOf(existing?.replyChanceSane ?: 100) }
     var quietRange by remember { mutableStateOf(existing?.quietRange ?: "") }
     var showReplyPicker by remember { mutableStateOf(false) }
@@ -1135,20 +1138,18 @@ private fun GroupEditorDialog(
                 lineHeight = LineHeight.normal
             )
             Spacer(Modifier.height(Spacing.md))
-            FormField(
+            WhitelistRow(
                 label = Txt.GROUP_TOOL_ALLOW,
                 value = toolAllow,
-                onValueChange = { toolAllow = it },
-                placeholder = Txt.GROUP_TOOL_ALLOW_HINT,
-                helper = Txt.GROUP_TOOL_ALLOW_DESC
+                hint = Txt.GROUP_TOOL_ALLOW_DESC,
+                onClick = { showToolPicker = true }
             )
             Spacer(Modifier.height(Spacing.md))
-            FormField(
+            WhitelistRow(
                 label = Txt.GROUP_PLUGIN_ALLOW,
                 value = pluginAllow,
-                onValueChange = { pluginAllow = it },
-                placeholder = Txt.GROUP_PLUGIN_ALLOW_HINT,
-                helper = Txt.GROUP_PLUGIN_ALLOW_DESC
+                hint = Txt.GROUP_PLUGIN_ALLOW_DESC,
+                onClick = { showPluginPicker = true }
             )
         } else {
             Text(
@@ -1211,6 +1212,36 @@ private fun GroupEditorDialog(
         )
     }
 
+    if (showToolPicker) {
+        WhitelistDialog(
+            title = Txt.GROUP_TOOL_ALLOW,
+            hint = Txt.GROUP_TOOL_ALLOW_HINT,
+            available = remember(botId) {
+                runCatching {
+                    com.ajx.botforge.ai.tool.BuiltinTools.all().map { it.name to it.description.take(60) }
+                }.getOrDefault(emptyList())
+            },
+            raw = toolAllow,
+            onSave = { toolAllow = it; showToolPicker = false },
+            onDismiss = { showToolPicker = false }
+        )
+    }
+    if (showPluginPicker) {
+        WhitelistDialog(
+            title = Txt.GROUP_PLUGIN_ALLOW,
+            hint = Txt.GROUP_PLUGIN_ALLOW_HINT,
+            available = remember(botId) {
+                runCatching {
+                    com.ajx.botforge.plugin.PluginRegistry.groups().map {
+                        it.id to (it.name + (if (it.description.isNotBlank()) "：" + it.description.take(50) else ""))
+                    }
+                }.getOrDefault(emptyList())
+            },
+            raw = pluginAllow,
+            onSave = { pluginAllow = it; showPluginPicker = false },
+            onDismiss = { showPluginPicker = false }
+        )
+    }
     if (showLeaveConfirm) {
         ConfirmDialog(
             title = Txt.EDIT_LEAVE_TITLE,
@@ -1237,6 +1268,133 @@ fun replySubLabel(chance: Int): String = when {
 }
 
 @Composable
+/** 白名单在 UI 里就是一行，点开是带勾的列表；存回去仍是逗号分隔字符串。 */
+@Composable
+private fun WhitelistRow(label: String, value: String, hint: String, onClick: () -> Unit) {
+    val c = botColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = Spacing.xs)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = label, color = c.textHigh, fontSize = FontSize.body)
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = whitelistSummary(value),
+                color = c.textMid,
+                fontSize = FontSize.caption
+            )
+        }
+        Text(
+            text = hint,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+    }
+}
+
+internal fun whitelistKeys(raw: String): List<String> =
+    raw.split(',', '，', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+internal fun whitelistSummary(raw: String): String {
+    val keys = whitelistKeys(raw)
+    if (keys.isEmpty() || keys.contains("*")) return Txt.GROUP_TOOLS_ALL
+    return String.format(Locale.US, Txt.GROUP_TOOLS_SELECTED_FMT, keys.size)
+}
+
+/** 多选白名单面板。全选或一个不选都存空串，表示不限。 */
+@Composable
+private fun WhitelistDialog(
+    title: String,
+    hint: String,
+    available: List<Pair<String, String>>,
+    raw: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = botColors
+    val selected = whitelistKeys(raw)
+    val all = selected.contains("*")
+    val checked = remember(raw, available.size) {
+        mutableStateMapOf<String, Boolean>().apply {
+            available.forEach { put(it.first, all || selected.contains(it.first)) }
+        }
+    }
+    val total = checked.values.count { it }
+
+    BotDialog(onDismiss = onDismiss, title = title) {
+        Text(
+            text = hint,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            text = if (total == 0) Txt.GROUP_TOOLS_ALL
+            else String.format(Locale.US, Txt.GROUP_TOOLS_SELECTED_FMT, total),
+            color = c.textMid,
+            fontSize = FontSize.caption
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            if (available.isEmpty()) {
+                Text(text = Txt.GROUP_TOOLS_EMPTY, color = c.textLow, fontSize = FontSize.caption)
+            }
+            available.forEach { row ->
+                val key = row.first
+                val on = checked[key] == true
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { checked[key] = !on }
+                        .padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (on) "\u2611" else "\u2610",
+                        color = if (on) c.textHigh else c.textLow,
+                        fontSize = FontSize.body
+                    )
+                    Spacer(Modifier.width(Spacing.sm))
+                    Column {
+                        Text(text = key, color = c.textHigh, fontSize = FontSize.body)
+                        if (row.second.isNotBlank()) {
+                            Text(
+                                text = row.second,
+                                color = c.textLow,
+                                fontSize = FontSize.caption,
+                                lineHeight = LineHeight.normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Spacing.md))
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            SmallButton(text = Txt.CANCEL, onClick = onDismiss)
+            Spacer(Modifier.width(Spacing.sm))
+            SmallButton(
+                text = Txt.SAVE,
+                primary = true,
+                onClick = {
+                    val picked = available.map { it.first }.filter { checked[it] == true }
+                    onSave(if (picked.isEmpty() || picked.size == available.size) "" else picked.joinToString(","))
+                }
+            )
+        }
+    }
+}
+
 private fun PickRow(label: String, value: String, onClick: () -> Unit) {
     val c = botColors
     Row(
