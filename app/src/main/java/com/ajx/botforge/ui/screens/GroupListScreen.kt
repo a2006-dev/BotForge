@@ -1267,7 +1267,6 @@ fun replySubLabel(chance: Int): String = when {
     else -> Txt.GROUP_REPLY_SUB_ALL
 }
 
-@Composable
 /** 白名单在 UI 里就是一行，点开是带勾的列表；存回去仍是逗号分隔字符串。 */
 @Composable
 private fun WhitelistRow(label: String, value: String, hint: String, onClick: () -> Unit) {
@@ -1395,6 +1394,7 @@ private fun WhitelistDialog(
     }
 }
 
+@Composable
 private fun PickRow(label: String, value: String, onClick: () -> Unit) {
     val c = botColors
     Row(

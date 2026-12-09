@@ -813,13 +813,13 @@ class BotClient(
         if (msgId.isEmpty()) return false
         if (content.isEmpty() && !hasImage) return false
 
-        if (key.startsWith("c2c:")) return isFresh(msgId)
+        if (key.startsWith("c2c:")) return isFresh(msgId, atMe = false)
 
         if (cfg.groups.none { it.groupOpenId == key }) {
             Logger.i("Bot", "未配置的群 $key，忽略")
             return false
         }
-        return isFresh(msgId)
+        return isFresh(msgId, atMe = false)
     }
 
     private fun pruneSeen(now: Long) {
