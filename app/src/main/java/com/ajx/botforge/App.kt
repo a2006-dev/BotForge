@@ -28,6 +28,8 @@ class App : Application() {
         com.ajx.botforge.ai.WebSearch.install(this)
         com.ajx.botforge.data.CrashLog.install(this)
         com.ajx.botforge.data.Logger.i("App", "BotForge 启动 v${BuildConfig.VERSION_NAME}")
+        // 模型能力探测放后台，不阻塞启动；已有结论的模型会直接跳过。
+        runCatching { com.ajx.botforge.ai.ModelCapScanner.scanAll() }
         com.ajx.botforge.data.CrashLog.reportLastAtStartup(this)
         val appCtx = this
         Thread {

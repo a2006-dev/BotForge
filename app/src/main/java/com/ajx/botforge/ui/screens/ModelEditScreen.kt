@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.ApiPool
 import com.ajx.botforge.ai.ModelProbe
 import com.ajx.botforge.data.Config
+import com.ajx.botforge.ai.ModelCapScanner
 import com.ajx.botforge.ui.components.FormField
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.ConfirmDialog
@@ -135,6 +136,8 @@ fun ModelEditScreen(
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
     var testedSignature by remember { mutableStateOf("") }
     var caps by remember { mutableStateOf<List<ModelProbe.Capability>>(emptyList()) }
+    var visionCap by remember { mutableStateOf("") }
+    var toolCap by remember { mutableStateOf("") }
     var testedAt by remember { mutableStateOf(0L) }
 
     var fetching by remember { mutableStateOf(false) }
@@ -145,6 +148,13 @@ fun ModelEditScreen(
     var showPicker by remember { mutableStateOf(false) }
 
     var clearingKey by remember { mutableStateOf(false) }
+
+    LaunchedEffect(modelId) {
+        if (modelId.isNotEmpty()) {
+            visionCap = withContext(Dispatchers.IO) { Config.visionCap(modelId) }
+            toolCap = withContext(Dispatchers.IO) { Config.toolCap(modelId) }
+        }
+    }
     var showClearKey by remember { mutableStateOf(false) }
 
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
@@ -294,6 +304,8 @@ fun ModelEditScreen(
                 val c = withContext(Dispatchers.IO) { ModelProbe.capabilities(probeModel) }
                 testResult = r
                 caps = c
+                visionCap = withContext(Dispatchers.IO) { Config.visionCap(modelId) }
+                toolCap = withContext(Dispatchers.IO) { Config.toolCap(modelId) }
                 testedSignature = testedSig
                 testedAt = System.currentTimeMillis()
             } catch (e: Exception) {
@@ -407,6 +419,10 @@ fun ModelEditScreen(
                 )
                 saving = false
                 initialSnapshot = snapshotOf()
+                // 参数可能改了，旧结论作废，重新探测。
+                Config.setVisionCap(id, "")
+                Config.setToolCap(id, "")
+                Config.loadModels().firstOrNull { it.id == id }?.let { ModelCapScanner.scan(it, force = true) }
                 onSaved()
             } catch (e: Exception) {
                 saving = false
@@ -675,6 +691,62 @@ fun ModelEditScreen(
                         )
                     }
 
+                        if (visionCap.isNotEmpty() || toolCap.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = Txt.MODELEDIT_VISION_LEARNED,
+                                    color = c.textHigh,
+                                    fontSize = FontSize.caption,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusBadge(
+                                    text = if (visionCap == "ok") Txt.MODELEDIT_VISION_YES
+                                    else Txt.MODELEDIT_VISION_NO,
+                                    tone = if (visionCap == "ok") StatusTone.Success
+                                    else StatusTone.Warning
+                                )
+                            }
+                            if (toolCap.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = Txt.MODELEDIT_TOOL_CAP,
+                                        color = c.textHigh,
+                                        fontSize = FontSize.caption,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatusBadge(
+                                        text = if (toolCap == "ok") Txt.MODELEDIT_VISION_YES
+                                        else Txt.MODELEDIT_VISION_NO,
+                                        tone = if (toolCap == "ok") StatusTone.Success
+                                        else StatusTone.Warning
+                                    )
+                                }
+                            }
+                            TextButton(
+                                text = Txt.MODELEDIT_VISION_RESET,
+                                color = c.brand,
+                                onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            Config.setVisionCap(modelId, "")
+                                            Config.setToolCap(modelId, "")
+                                        }
+                                        visionCap = ""
+                                        toolCap = ""
+                                        Config.loadModels().firstOrNull { it.id == modelId }?.let {
+                                            ModelCapScanner.scan(it, force = true)
+                                        }
+                                    }
+                                }
+                            )
+                        }
                         Text(
                             text = Txt.MODELEDIT_ADVANCED_HINT,
                             color = c.textLow,

@@ -393,4 +393,48 @@ object ModelProbe {
         val vision = probeVision(model, headers, version)
         return listOf(tools, vision)
     }
+
+    /**
+     * 自动判定一个模型能不能看图。
+     *
+     * 先发一张纯红图片问颜色：答对了就是能看；答不上来、或者明确说看不到，就无法看图。
+     * 拿不准（接口报错、回答不相关）时返回 null，不写入结论，下次发图时会重新试。
+     */
+    fun autoVision(model: Config.Model): Boolean? {
+        if (model.baseUrl.isBlank() || model.model.isBlank() || model.apiKey.isBlank()) return null
+        val headers = RequestShape.headers(model.extraHeaders)
+        val version = if (model.type == "anthropic") {
+            RequestShape.anthropicVersion(model, "2023-06-01")
+        } else {
+            ""
+        }
+        val cap = probeVision(model, headers, version)
+        return when (cap.state) {
+            CAP_OK -> true
+            CAP_FAIL -> false
+            else -> null
+        }
+    }
+
+    /**
+     * 自动判定一个模型能不能调用工具。
+     *
+     * 带一个探针工具问一句：真的发起了调用就是能用；只回文字、没真调用就是不能用。
+     * 接口报错时返回 null，保留未知状态。
+     */
+    fun autoTools(model: Config.Model): Boolean? {
+        if (model.baseUrl.isBlank() || model.model.isBlank() || model.apiKey.isBlank()) return null
+        val headers = RequestShape.headers(model.extraHeaders)
+        val version = if (model.type == "anthropic") {
+            RequestShape.anthropicVersion(model, "2023-06-01")
+        } else {
+            ""
+        }
+        val cap = probeTools(model, headers, version)
+        return when (cap.state) {
+            CAP_OK -> true
+            CAP_FAIL -> false
+            else -> null
+        }
+    }
 }

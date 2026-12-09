@@ -2143,6 +2143,11 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val GROUP_ROW_BUSY = "处理中"
 
+    const val MODELEDIT_TOOL_CAP = "工具调用能力"
+    const val MODELEDIT_VISION_LEARNED = "实际使用中学到的看图能力"
+    const val MODELEDIT_VISION_YES = "能看图"
+    const val MODELEDIT_VISION_NO = "看不了图，发图会转文字"
+    const val MODELEDIT_VISION_RESET = "重新判定"
     const val MODELEDIT_CAP_OK = "支持"
     const val MODELEDIT_CAP_FAIL = "不支持"
     const val MODELEDIT_CAP_UNKNOWN = "未确定"
@@ -2387,6 +2392,8 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val PROMPT_OUTPUT_RULE =
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"
+    const val MSG_IMAGE_NOT_SEEN =
+        "（当前模型看不了图，我先把图片放在一边了。想让我看图的话，换一个支持图片输入的模型试试。）"
     const val PROMPT_IMAGE_NOTE_FMT =
         "【看图要求】用户发了 %d 张图片，请结合图片内容回答，说到图里的具体东西，别只说“我看到一张图片”。"
 }

@@ -26,6 +26,38 @@ import com.ajx.botforge.ui.text.Txt
 import java.util.Calendar
 import kotlin.random.Random
 
+/**
+ * 单独问一句图里有什么，用来验证模型是不是真的看到了图。
+ *
+ * 只发一张图、不挂人格与历史，得到的回答只反映看图能力本身。
+ */
+private fun describeImage(model: Config.Model, image: String): String? =
+    ApiPool.chat(
+        model = model,
+        system = "简要回答，不要客套。",
+        history = emptyList(),
+        user = "这张图里有什么？用不超过 20 个字说具体内容。",
+        temperature = 0f,
+        maxTokens = 64,
+        images = listOf(image)
+    )?.trim()
+
+/**
+ * 回答属于「我看不到图」这类推托，说明模型没拿到图片内容。
+ *
+ * 只认明确的看不见表述；模棱两可的话不算，避免把能看图的模型误判。
+ */
+private fun looksLikeEdging(answer: String): Boolean {
+    val a = answer.replace(" ", "")
+    val denies = listOf(
+        "没有看到图片", "没看到图片", "看不到图", "无法查看图", "无法看到图",
+        "没有收到图片", "没有图片", "无法识别图", "不支持图片", "不能看图",
+        "看不到这张图", "无法接收图片", "请提供图片", "请上传图片", "没有附上图片"
+    )
+    if (denies.any { a.contains(it, ignoreCase = true) }) return true
+    return a.contains("看不到") && a.contains("图")
+}
+
 object MessageHandler {
     private val sessionLocks =
         java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
@@ -298,7 +330,15 @@ object MessageHandler {
         }
 
         var imagePayload: List<String> = emptyList()
-        if (hasImage) {
+        var visionUnsupported = false
+        if (hasImage && Config.visionCap(model.id) == "no") {
+            visionUnsupported = true
+            Logger.w(
+                "Img",
+                "「${model.name}」此前接过图片但没真正看图，本轮不再送图，改按文字处理"
+            )
+        }
+        if (hasImage && !visionUnsupported) {
             val loaded = ImageUtil.loadAll(ev.images, limit = 3)
             if (loaded.isEmpty()) {
                 Logger.w("Img", "图片全部加载失败，按纯文字处理")
@@ -398,6 +438,44 @@ object MessageHandler {
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
             )
+        }
+
+        if (imagePayload.isNotEmpty()) {
+            if (answer == null) {
+                // 接了图却给不出正文：这类网关会把图片悄悄丢掉。去掉图片重试，并记下来。
+                Logger.w("Img", "「${model.name}」带图请求没有返回正文，去掉图片重试")
+                Config.setVisionCap(model.id, "no")
+                visionUnsupported = true
+                imagePayload = emptyList()
+                answer = ApiPool.chat(
+                    model, sb.toString(), history, modelUser,
+                    persona?.temperature ?: 0.8f,
+                    persona?.maxTokens ?: model.maxTokens
+                )
+                if (answer == null) {
+                    Logger.w("Msg", "去掉图片后仍然没有返回")
+                } else {
+                    ReplySender.reply(bot, ev, Txt.MSG_IMAGE_NOT_SEEN)
+                }
+            } else {
+                // 有正文不代表真看了图：让模型自己说一句图里有什么。
+                val described = describeImage(model, imagePayload[0])
+                when {
+                    described.isNullOrBlank() -> Logger.i(
+                        "Img",
+                        "「${model.name}」看图复核没有得到回答，暂不下结论"
+                    )
+                    looksLikeEdging(described) -> {
+                        Logger.w("Img", "「${model.name}」接图但复述不出图内容，记为看不了图")
+                        Config.setVisionCap(model.id, "no")
+                        ReplySender.reply(bot, ev, Txt.MSG_IMAGE_NOT_SEEN)
+                    }
+                    else -> {
+                        Logger.i("Img", "「${model.name}」能说清图里内容，记为可看图：${described.take(30)}")
+                        Config.setVisionCap(model.id, "ok")
+                    }
+                }
+            }
         }
 
         var degraded = false

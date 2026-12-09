@@ -643,6 +643,31 @@ object Config {
         get() = sp.getBoolean("mood_enabled", true)
         set(v) = sp.edit().putBoolean("mood_enabled", v).apply()
 
+    /**
+     * 模型看图能力的判定缓存，按模型 id 记。
+     *
+     * 值为 "ok" / "no"："ok" 表示发图时模型答出了图里的内容，"no" 表示它接过图片但没真正看图。
+     * 没记录过就当未知，先照常发图。
+     */
+    fun visionCap(modelId: String): String =
+        sp.getString("vision_" + modelId, "") ?: ""
+
+    fun setVisionCap(modelId: String, value: String) {
+        sp.edit().putString("vision_" + modelId, value).apply()
+    }
+
+    fun clearVisionCap(modelId: String) {
+        sp.edit().remove("vision_" + modelId).apply()
+    }
+
+    /** 工具调用能力的判定缓存，取值同 [visionCap]。 */
+    fun toolCap(modelId: String): String =
+        sp.getString("tool_" + modelId, "") ?: ""
+
+    fun setToolCap(modelId: String, value: String) {
+        sp.edit().putString("tool_" + modelId, value).apply()
+    }
+
     var moodSendImage: Boolean
         get() = sp.getBoolean("mood_send_image", true)
         set(v) = sp.edit().putBoolean("mood_send_image", v).apply()
