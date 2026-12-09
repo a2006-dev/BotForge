@@ -315,7 +315,7 @@ object MessageHandler {
         val speaker = if (ev.scene == "group") ContextBuilder.speakerName(bot, ev) else ""
         val modelUser = ContextBuilder.withSpeaker(speaker, userContent)
 
-        val agentAllowed = ContextBuilder.botAllowedTools(bot, ev) && imagePayload.isEmpty()
+        val agentAllowed = ContextBuilder.botAllowedTools(bot, ev)
         val tools = if (agentAllowed) {
             ContextBuilder.toolsFor(bot, ev, BuiltinTools.all())
         } else {
@@ -360,6 +360,7 @@ object MessageHandler {
                     temperature = persona?.temperature ?: 0.8f,
                     maxTokens = persona?.maxTokens ?: model.maxTokens,
                     tools = tools,
+                    images = imagePayload,
                     onToolCall = { name, args ->
                         PluginGuard.audit(ev.scene, ev.userOpenId, ev.groupOpenId, "tool:$name", true, args.toString())
                     },

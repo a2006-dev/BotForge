@@ -175,6 +175,24 @@ object AgentLoop {
         return if (clean.isEmpty()) text else clean
     }
 
+    /** OpenAI 多模态内容：文字 + 每张图片一个 image_url 块。 */
+    private fun imageContent(user: String, images: List<String>): JSONArray {
+        val arr = JSONArray()
+        arr.put(
+            JSONObject()
+                .put("type", "text")
+                .put("text", user.ifBlank { "看看这几张图，说说你的想法。" })
+        )
+        images.forEach { url ->
+            arr.put(
+                JSONObject()
+                    .put("type", "image_url")
+                    .put("image_url", JSONObject().put("url", url))
+            )
+        }
+        return arr
+    }
+
     private fun normalizeBase(base: String): String = EndpointCompleter.chatCompletions(base)
 
     private fun applyThinking(body: JSONObject, model: Config.Model) {
@@ -191,12 +209,13 @@ object AgentLoop {
         temperature: Float,
         maxTokens: Int,
         tools: List<Tool>,
+        images: List<String> = emptyList(),
         onToolCall: ((String, JSONObject) -> Unit)? = null,
         auditCtx: AuditContext = AuditContext(),
         onAskPending: ((AskGate.Pending) -> Unit)? = null
     ): RunResult? = runInner(
         model, system, history, user, temperature, maxTokens, tools,
-        onToolCall, auditCtx, onAskPending
+        images, onToolCall, auditCtx, onAskPending
     )
 
     private fun runInner(
@@ -207,6 +226,7 @@ object AgentLoop {
         temperature: Float,
         maxTokens: Int,
         tools: List<Tool>,
+        images: List<String>,
         onToolCall: ((String, JSONObject) -> Unit)?,
         auditCtx: AuditContext,
         onAskPending: ((AskGate.Pending) -> Unit)?
@@ -244,7 +264,12 @@ object AgentLoop {
         history.forEach {
             msgs.put(JSONObject().put("role", it.role).put("content", it.content))
         }
-        msgs.put(JSONObject().put("role", "user").put("content", user))
+        msgs.put(
+            JSONObject().put("role", "user").put(
+                "content",
+                if (images.isEmpty()) user else imageContent(user, images)
+            )
+        )
 
         val used = mutableListOf<String>()
         val toolCalls = mutableListOf<ToolCallResult>()

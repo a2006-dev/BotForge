@@ -45,9 +45,38 @@ object ModelProbe {
             ToolResult.ok("probe-ok")
     }
 
-    /** 1×1 PNG，用于试探模型能不能看图。 */
+    /**
+     * 32×32 纯红方块，用于试探模型能不能看图。
+     * 用纯色而非 1×1：1×1 看不出颜色，模型只能靠猜，判定没有意义。
+     */
     private const val PROBE_IMAGE =
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF/9G1wAAAAAElFTkSuQmCC"
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR42u3NsQkAAAjAsP7/tF7hIASyp6lTCQQCgUAgEAgEgi/BAjLD/C5w/SM9AAAAAElFTkSuQmCC"
+
+    /** 从纯文本回答里抽正文，用于判断模型到底回没回话。 */
+    private fun textOfOpenAi(body: String): String? {
+        val obj = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val msg = obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+            ?: return null
+        return msg.optString("content").trim()
+    }
+
+    private fun textOfAnthropic(body: String): String? {
+        val obj = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val blocks = obj.optJSONArray("content") ?: return null
+        val sb = StringBuilder()
+        for (i in 0 until blocks.length()) {
+            val b = blocks.optJSONObject(i) ?: continue
+            if (b.optString("type") == "text") sb.append(b.optString("text"))
+        }
+        return sb.toString().trim()
+    }
+
+    /** 模型是否真的答出了红色。只认「红」字，避免把空回答或胡言当成支持。 */
+    private fun looksRed(answer: String?): Boolean {
+        if (answer.isNullOrBlank()) return false
+        val low = answer.lowercase()
+        return low.contains("红") || low.contains("red")
+    }
     private fun baseUrlOf(base: String): String {
         var b = base.trim().trimEnd('/')
         b = b.removeSuffix("/chat/completions").removeSuffix("/messages")
@@ -226,8 +255,16 @@ object ModelProbe {
                 for (i in 0 until (blocks?.length() ?: 0)) {
                     if (blocks!!.optJSONObject(i)?.optString("type") == "tool_use") used = true
                 }
-                if (used) Capability("工具调用", CAP_OK, "已发起工具调用")
-                else Capability("工具调用", CAP_FAIL, "模型没有发起工具调用")
+                if (used) {
+                    Capability("工具调用", CAP_OK, "已发起工具调用")
+                } else {
+                    val said = textOfAnthropic(text)
+                    if (said.isNullOrBlank()) {
+                        Capability("工具调用", CAP_UNKNOWN, "没有工具调用且正文为空")
+                    } else {
+                        Capability("工具调用", CAP_FAIL, "只回了文字，没调工具：${said.take(30)}")
+                    }
+                }
             } else {
                 val body = JSONObject()
                     .put("model", model.model)
@@ -246,8 +283,16 @@ object ModelProbe {
                     ?: return Capability("工具调用", CAP_UNKNOWN, "返回不是 JSON")
                 val calls = obj.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("message")?.optJSONArray("tool_calls")
-                if (calls != null && calls.length() > 0) Capability("工具调用", CAP_OK, "已发起工具调用")
-                else Capability("工具调用", CAP_FAIL, "模型没有发起工具调用")
+                if (calls != null && calls.length() > 0) {
+                    Capability("工具调用", CAP_OK, "已发起工具调用")
+                } else {
+                    val said = textOfOpenAi(text)
+                    if (said.isNullOrBlank()) {
+                        Capability("工具调用", CAP_UNKNOWN, "没有工具调用且正文为空")
+                    } else {
+                        Capability("工具调用", CAP_FAIL, "只回了文字，没调工具：${said.take(30)}")
+                    }
+                }
             }
         } catch (e: Exception) {
             Capability("工具调用", CAP_UNKNOWN, "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
@@ -283,8 +328,18 @@ object ModelProbe {
                 val (code, text) = httpPost(
                     EndpointCompleter.messages(model.baseUrl), model.apiKey, version, headers, body, t
                 )
-                if (code in 200..299) Capability("图片识别", CAP_OK, "接受图片输入")
-                else Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+                if (code !in 200..299) return Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+                val ans = textOfAnthropic(text)
+                if (looksRed(ans)) {
+                    Capability("图片识别", CAP_OK, "能识别图中颜色")
+                } else if (ans.isNullOrBlank()) {
+                    Capability(
+                        "图片识别", CAP_FAIL,
+                        "接受了图片但没回答，通常是把图片悄悄丢了"
+                    )
+                } else {
+                    Capability("图片识别", CAP_FAIL, "回答不符合图片内容：${ans.take(30)}")
+                }
             } else {
                 val content = JSONArray()
                     .put(JSONObject().put("type", "text").put("text", "图里是什么颜色？一个词。"))
@@ -302,8 +357,18 @@ object ModelProbe {
                 val (code, text) = httpPost(
                     EndpointCompleter.chatCompletions(model.baseUrl), model.apiKey, "", headers, body, t
                 )
-                if (code in 200..299) Capability("图片识别", CAP_OK, "接受图片输入")
-                else Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+                if (code !in 200..299) return Capability("图片识别", CAP_UNKNOWN, reasonOf(code, text))
+                val ans = textOfOpenAi(text)
+                if (looksRed(ans)) {
+                    Capability("图片识别", CAP_OK, "能识别图中颜色")
+                } else if (ans.isNullOrBlank()) {
+                    Capability(
+                        "图片识别", CAP_FAIL,
+                        "接受了图片但没回答，通常是把图片悄悄丢了"
+                    )
+                } else {
+                    Capability("图片识别", CAP_FAIL, "回答不符合图片内容：${ans.take(30)}")
+                }
             }
         } catch (e: Exception) {
             Capability("图片识别", CAP_UNKNOWN, "请求失败：${e.javaClass.simpleName} ${e.message ?: ""}".trim())
