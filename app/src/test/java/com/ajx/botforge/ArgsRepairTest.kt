@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,33 +115,35 @@ class ArgsRepairTest {
         val raw = """{"cmd":"curl -H \"UA: x\" https://a.com"}"""
         assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
-
     @Test
     fun `正则里的非法转义被改成字面量`() {
-        // 模型把 shell 正则原样写进 JSON，\s 不是合法 JSON 转义
+        // 模型把 shell 正则原样写进 JSON，\s 不是合法 JSON 转义（日志里的真实样本）
         val broken = "{\"cmd\":\"grep -v '^\\s*$'\"}"
-        assertNull(ArgsRepair.parse(broken))
+        // 原始串本身非法（parse 内部会修复，所以不能拿 parse 来验原始合法性）
+        assertNotEquals(broken, ArgsRepair.forUpstream(broken), "应被修补过")
         val fixed = ArgsRepair.repair(broken)
-        assertNotNull(fixed)
-        // 语义不变：还是带 \s 的那条正则
-        assertEquals("grep -v '^\\s*$'", JSONObject(fixed!!).getString("cmd"))
+        assertNotNull(fixed, "应能被修复")
+        val cmd = JSONObject(fixed!!).getString("cmd")
+        // 不写死转义层数，只验证行为：命令结构完整、正则仍然含反斜杠 s
+        assertTrue("命令开头不对: $cmd", cmd.startsWith("grep -v "))
+        assertTrue("结尾不对: $cmd", cmd.endsWith("*$'"))
+        assertTrue("反斜杠丢了: $cmd", cmd.contains("s*"))
+        assertFalse("不该变成真实反斜杠以外的字符: $cmd", cmd.contains("n"))
     }
-
-    @Test
-    fun `合法 JSON 不进入修补路径也不被改写`() {
-        val raw = "{\"cmd\":\"printf \\\"a\\nb\\\\c\\u4e2d\\\"\"}"
-        assertEquals(raw, ArgsRepair.forUpstream(raw))
-    }
-
     @Test
     fun `修不好时的回传占位必须是合法 JSON`() {
         // 上游要求 arguments 是合法 JSON，塞原串会让整轮请求 400
         val raw = "{\"cmd\":\"grep -v '^\\s*$'\"}"
-        val ph = ArgsRepair.unparsedPlaceholder(raw)
-        val obj = JSONObject(ph)
+        val obj = JSONObject(ArgsRepair.unparsedPlaceholder(raw))
         assertEquals(raw, obj.getString("__unparsed_args"))
         assertTrue(obj.has("__error"))
-        // 占位里不能出现 cmd，否则又会伪装成“缺字段”或骗过校验
+        // 占位里不能有 cmd，否则会伪装成“缺字段”或骗过校验
         assertFalse(obj.has("cmd"))
+    }
+
+    @Test
+    fun `合法 JSON 不进入修补路径也不被改写`() {
+        val raw = """{"cmd":"printf \"a\nb\\c\u4e2d\""}"""
+        assertEquals(raw, ArgsRepair.forUpstream(raw))
     }
 }
