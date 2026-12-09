@@ -66,7 +66,7 @@ class GroupGateTest {
     fun `零概率永不接话`() {
         val d = decide(cfg(replyChance = 0))
         assertFalse(d.reply)
-        assertEquals(GroupGate.Reason.SAMPLED_OUT, d.reason)
+        assertEquals(GroupGate.Reason.MUTED, d.reason)
     }
 
     @Test

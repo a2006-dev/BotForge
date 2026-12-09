@@ -559,8 +559,7 @@ class BotClient(
         val last = events.last()
         val merged = events
             .filter { it.content.isNotEmpty() }
-            .joinToString("
-") { ev ->
+            .joinToString("\n") { ev ->
                 if (events.count { it.userOpenId == ev.userOpenId } > 1) ev.content
                 else "${ev.userOpenId.takeLast(4)}：${ev.content}"
             }
