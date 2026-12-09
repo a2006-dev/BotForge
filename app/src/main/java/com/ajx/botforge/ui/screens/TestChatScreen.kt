@@ -252,7 +252,6 @@ fun TestChatScreen(onBack: () -> Unit) {
     var personaId by remember { mutableStateOf("") }
     var modelId by remember { mutableStateOf("") }
     var toolsArmed by remember { mutableStateOf(false) }
-    var armPending by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var turns by remember { mutableStateOf<List<ChatTurn>>(emptyList()) }
@@ -489,8 +488,7 @@ fun TestChatScreen(onBack: () -> Unit) {
                 onClick = {
                     if (toolsArmed) {
                         toolsArmed = false
-                        armPending = false
-                    } else if (armPending) {
+                    } else {
                         armSpec = RiskConfirmSpec(
                             level = RiskLevel.L2,
                             action = Txt.TEST_ARM_ACTION,
@@ -501,14 +499,12 @@ fun TestChatScreen(onBack: () -> Unit) {
                                 Txt.TEST_ARM_FACT_TOGGLE_OFF
                             )
                         )
-                    } else {
-                        armPending = true
                     }
                 }
             )
         }
 
-        if (toolsArmed || armPending) {
+        if (toolsArmed) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -519,18 +515,14 @@ fun TestChatScreen(onBack: () -> Unit) {
             ) {
                 Column {
                     Text(
-                        text = if (toolsArmed) Txt.TEST_WARN_ARMED else Txt.TEST_WARN_ARM_PENDING,
+                        text = Txt.TEST_WARN_ARMED,
                         color = c.danger,
                         fontSize = FontSize.small,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(Spacing.xxs))
                     Text(
-                        text = if (toolsArmed) {
-                            String.format(Locale.US, Txt.TEST_WARN_ARMED_DESC_FMT, toolCount)
-                        } else {
-                            Txt.TEST_WARN_ARM_PENDING_DESC
-                        },
+                        text = String.format(Locale.US, Txt.TEST_WARN_ARMED_DESC_FMT, toolCount),
                         color = c.textMid,
                         fontSize = FontSize.caption
                     )
@@ -613,12 +605,8 @@ fun TestChatScreen(onBack: () -> Unit) {
             onConfirm = {
                 armSpec = null
                 toolsArmed = true
-                armPending = false
             },
-            onDismiss = {
-                armSpec = null
-                armPending = false
-            }
+            onDismiss = { armSpec = null }
         )
     }
 
@@ -660,7 +648,6 @@ fun TestChatScreen(onBack: () -> Unit) {
                     modelId = models[idx].id
                     if (models[idx].type == "anthropic") {
                         toolsArmed = false
-                        armPending = false
                     }
                     showModelPick = false
                 },

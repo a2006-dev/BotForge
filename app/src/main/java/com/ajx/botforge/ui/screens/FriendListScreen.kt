@@ -202,7 +202,6 @@ fun FriendListScreen(
                 level = RiskLevel.L3,
                 action = Txt.FRIEND_REMOVE_TITLE,
                 consequence = Txt.FRIEND_REMOVE_BODY,
-                confirmWord = Txt.FRIEND_REMOVE_ACTION,
                 facts = listOf(
                     removing.displayName() + " · " + removing.userOpenId.takeLast(6),
                     "首次发现与最近活动记录一并消失"

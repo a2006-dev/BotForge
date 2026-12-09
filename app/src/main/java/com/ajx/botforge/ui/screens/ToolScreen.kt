@@ -259,7 +259,6 @@ fun ToolScreen(onBack: () -> Unit) {
                                             action = Txt.TOOL_RUN + " " + tool.name,
                                             consequence = "工具包脚本以应用自身权限在本机执行，应用不做沙箱隔离；" +
                                                 "脚本可以读写外部存储与私有目录、执行任意命令。",
-                                            confirmWord = tool.id,
                                             facts = listOf(
                                                 "工具 " + tool.name + "（" + tool.id + "）",
                                                 "入口 " + tool.entry + "，超时 " + tool.timeoutSec + " 秒",

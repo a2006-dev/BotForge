@@ -3,6 +3,7 @@ package com.ajx.botforge.ui.text
 object Txt {
     const val OK = "确定"
     const val CANCEL = "取消"
+    const val CONFIRM = "确认"
     const val SAVE = "保存"
     const val DELETE = "删除"
     const val EDIT = "编辑"
@@ -354,15 +355,19 @@ object Txt {
     const val GROUP_STATE_LEFT = "已退群"
     const val GROUP_STATE_OFF = "只收不回"
     const val GROUP_STATE_LISTEN = "只接 @"
+    const val GROUP_STATE_MUTED = "只听不说"
+    const val GROUP_STATE_QUIET = "静音时段"
     const val GROUP_STATE_REPLY = "会接话"
 
     const val GROUP_REPLY_TITLE = "接话频率"
     const val GROUP_REPLY_DESC = "@ 机器人时一定回，这里管的是没 @ 的时候。"
+    const val GROUP_REPLY_MUTED = "只听不说"
     const val GROUP_REPLY_RARE = "很少接"
     const val GROUP_REPLY_LOW = "偶尔接"
     const val GROUP_REPLY_HALF = "一半左右"
     const val GROUP_REPLY_MOST = "大多数接"
     const val GROUP_REPLY_ALL = "每条都接"
+    const val GROUP_REPLY_SUB_MUTED = "消息照常记进上下文，不回复"
     const val GROUP_REPLY_SUB_RARE = "每 10 条接 1 条"
     const val GROUP_REPLY_SUB_LOW = "每 10 条接 3 条"
     const val GROUP_REPLY_SUB_HALF = "每 10 条接 5 条"
@@ -381,6 +386,7 @@ object Txt {
     const val GROUP_SPEECH_PREVIEW_QUIET = "不回（静音时段）"
     const val GROUP_SPEECH_PREVIEW_OFF = "不回（未启用）"
     const val GROUP_SPEECH_PREVIEW_AT_ONLY = "不回（本群只接 @）"
+    const val GROUP_SPEECH_PREVIEW_MUTED = "不回（只听不说）"
 
     const val GROUP_SPEECH_PREVIEW_QUIET_SUFFIX = "，%s 静音"
 
@@ -776,7 +782,6 @@ object Txt {
 
     const val MEM_CLEAR_ALL_DESC = "所有机器人的全部本地对话记忆都会被删除。机器人配置、人设、群白名单不受影响，但每段对话的上下文将从零开始。"
 
-    const val MEM_CLEAR_ALL_WORD = "清空全部"
 
     const val MEM_FACT_ALL_SESSIONS_FMT = "涉及 %d 个会话"
 
@@ -1440,11 +1445,9 @@ object Txt {
 
     const val TEST_WARN_ARMED = "⚠ 工具会真的执行"
 
-    const val TEST_WARN_ARM_PENDING = "⚠ 再点一次确认开启工具"
 
     const val TEST_WARN_ARMED_DESC_FMT = "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。当前可见 %d 个工具；ASK 档工具会暂停本轮等待确认，确认前不算执行。"
 
-    const val TEST_WARN_ARM_PENDING_DESC = "开启后模型可以执行 run_command 等真实动作，可能改动磁盘内容。确认要测就再点一次按钮。"
 
     const val TEST_TOOL_SKIP_ANTHROPIC = "本轮未启用工具：当前模型为 anthropic 协议，该协议暂不支持工具调用。"
 
@@ -1946,8 +1949,8 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val SET_PROACTIVE_LIMIT_DESC = "一天最多主动开口几次"
     const val SET_PROACTIVE_GAP = "最小间隔"
     const val SET_PROACTIVE_GAP_DESC = "两次主动消息之间至少相隔多少分钟"
-    const val SET_PROACTIVE_QUIET = "对方刚说话"
-    const val SET_PROACTIVE_QUIET_DESC = "对方发言后多少分钟内不插话"
+    const val SET_PROACTIVE_QUIET = "对方刚说完"
+    const val SET_PROACTIVE_QUIET_DESC = "对方发出消息后，多少分钟内不主动开新话题"
     const val SET_PROACTIVE_CHARS = "最短字数"
     const val SET_PROACTIVE_CHARS_DESC = "不足这个字数就重写，避免只回一个字"
     const val SET_PROACTIVE_TARGETS = "发送对象"

@@ -246,7 +246,6 @@ private fun uninstallSpec(detail: ExtDetail): RiskConfirmSpec {
         level = RiskLevel.L3,
         action = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALL_ACTION_FMT, detail.id),
         consequence = String.format(Locale.US, Txt.EXT_DETAIL_UNINSTALL_CONSEQUENCE_FMT, detail.dirPath),
-        confirmWord = detail.id,
         facts = facts
     )
 }

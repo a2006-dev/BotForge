@@ -114,7 +114,6 @@ fun ModelListScreen(
                 action = Txt.MODEL_DELETE_TITLE,
                 consequence = "模型「" + model.name.ifBlank { model.model } +
                     "」这条配置会被从本地永久移除，接口地址、模型名与轮换池设置随之消失，无法恢复。",
-                confirmWord = model.name.ifBlank { model.model },
                 facts = listOf(
                     if (refs > 0) {
                         "有 " + refs + " 个机器人绑定了该模型，删除后它们会改用列表里的第一个模型；" +

@@ -1,11 +1,7 @@
 package com.ajx.botforge.ui.components
 
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
-import com.ajx.botforge.ui.text.Txt
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,41 +21,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ajx.botforge.ui.text.Txt
 import com.ajx.botforge.ui.theme.FontSize
 import com.ajx.botforge.ui.theme.LineHeight
 import com.ajx.botforge.ui.theme.Radius
-import com.ajx.botforge.ui.theme.Sizes
 import com.ajx.botforge.ui.theme.Spacing
 import com.ajx.botforge.ui.theme.botColors
 
 enum class RiskLevel(
     val code: String,
-    val label: String,
-    val requireTypedName: Boolean
+    val label: String
 ) {
-    L0("L0", "只读", false),
-    L1("L1", "可撤销", false),
-    L2("L2", "影响运行", false),
-    L3("L3", "不可撤销", true),
-    L4("L4", "高风险", true)
+    L0("L0", "只读"),
+    L1("L1", "可撤销"),
+    L2("L2", "影响运行"),
+    L3("L3", "不可撤销"),
+    L4("L4", "高风险")
 }
 
 data class RiskConfirmSpec(
     val level: RiskLevel,
     val action: String,
     val consequence: String,
-    val confirmWord: String = "",
     val facts: List<String> = emptyList()
 )
 
 @Composable
 fun RiskConfirmBody(
     spec: RiskConfirmSpec,
-    typed: String,
-    onTypedChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = botColors
@@ -139,37 +130,8 @@ fun RiskConfirmBody(
                 }
             }
         }
-
-        if (spec.level.requireTypedName && spec.confirmWord.isNotEmpty()) {
-            Spacer(Modifier.height(Spacing.md))
-            Text(
-                text = "请输入「${spec.confirmWord}」以确认",
-                color = c.textLow,
-                fontSize = FontSize.small
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            androidx.compose.foundation.text.BasicTextField(
-                value = typed,
-                onValueChange = onTypedChange,
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = c.textHigh,
-                    fontSize = FontSize.body,
-                    fontFamily = FontFamily.Monospace
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .background(c.bg3, RoundedCornerShape(Radius.sm))
-                    .border(Sizes.hairline, c.lineStrong, RoundedCornerShape(Radius.sm))
-                    .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            )
-        }
     }
 }
-
-fun RiskConfirmSpec.canConfirm(typed: String): Boolean =
-    !level.requireTypedName || typed.trim() == confirmWord.trim()
 
 @Composable
 fun RiskConfirmSheet(
@@ -178,8 +140,6 @@ fun RiskConfirmSheet(
     onDismiss: () -> Unit
 ) {
     val c = botColors
-    val typedState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    val typed = typedState.value
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.bg2,
@@ -191,15 +151,10 @@ fun RiskConfirmSheet(
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                RiskConfirmBody(
-                    spec = spec,
-                    typed = typed,
-                    onTypedChange = { typedState.value = it }
-                )
+                RiskConfirmBody(spec = spec)
             }
         },
         confirmButton = {
-            val enabled = spec.canConfirm(typed)
             val base = if (spec.level == RiskLevel.L3 || spec.level == RiskLevel.L4) {
                 c.danger
             } else {
@@ -207,16 +162,13 @@ fun RiskConfirmSheet(
             }
             Box(
                 modifier = Modifier
-                    .background(
-                        if (enabled) base else c.bg4,
-                        RoundedCornerShape(Radius.sm)
-                    )
-                    .androidClickableIf(enabled, onConfirm)
+                    .background(base, RoundedCornerShape(Radius.sm))
+                    .clickable(onClick = onConfirm)
                     .padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             ) {
                 Text(
-                    text = if (spec.level.requireTypedName) "确认${spec.action}" else spec.action,
-                    color = if (enabled) Color.White else c.textLow,
+                    text = Txt.CONFIRM,
+                    color = Color.White,
                     fontSize = FontSize.body,
                     fontWeight = FontWeight.Medium
                 )
@@ -225,7 +177,7 @@ fun RiskConfirmSheet(
         dismissButton = {
             Box(
                 modifier = Modifier
-                    .androidClickableIf(true, onDismiss)
+                    .clickable(onClick = onDismiss)
                     .padding(horizontal = Spacing.md, vertical = Spacing.sm)
             ) {
                 Text(
@@ -236,13 +188,4 @@ fun RiskConfirmSheet(
             }
         }
     )
-}
-
-private fun Modifier.androidClickableIf(
-    enabled: Boolean,
-    onClick: () -> Unit
-): Modifier = if (enabled) {
-    this.then(Modifier.clickable(onClick = onClick))
-} else {
-    this
 }

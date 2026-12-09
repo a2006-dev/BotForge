@@ -114,7 +114,6 @@ fun PersonaListScreen(
                 action = Txt.PERSONA_DELETE_TITLE,
                 consequence = "人设「" + persona.name.ifBlank { Txt.PERSONA_UNTITLED } +
                     "」的提示词、语气、称呼与记忆设置会被永久移除，无法恢复。",
-                confirmWord = persona.name.ifBlank { Txt.PERSONA_UNTITLED },
                 facts = listOf(
                     if (refs > 0) {
                         "有 " + refs + " 个机器人绑定了该人设，删除后它们会改用列表里的第一个人设；" +

@@ -230,7 +230,6 @@ fun MemoryScreen(onBack: () -> Unit) {
                 level = RiskLevel.L3,
                 action = Txt.MEM_CLEAR_ONE,
                 consequence = Txt.MEM_CLEAR_ONE_DESC,
-                confirmWord = session.shortId,
                 facts = listOf(
                     Txt.MEM_FACT_BOT + "：" + session.botName,
                     Txt.MEM_FACT_PEER + "：" + session.peerLabel,
@@ -262,7 +261,6 @@ fun MemoryScreen(onBack: () -> Unit) {
                 level = RiskLevel.L4,
                 action = Txt.MEM_CLEAR_ALL,
                 consequence = Txt.MEM_CLEAR_ALL_DESC,
-                confirmWord = Txt.MEM_CLEAR_ALL_WORD,
                 facts = listOf(
                     String.format(Locale.US, Txt.MEM_FACT_ALL_SESSIONS_FMT, sessions.size),
                     String.format(Locale.US, Txt.MEM_FACT_ALL_ROUNDS_FMT, totalRounds),

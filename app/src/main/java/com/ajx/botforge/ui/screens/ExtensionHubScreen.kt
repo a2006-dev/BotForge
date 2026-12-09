@@ -283,7 +283,6 @@ fun ExtensionHubScreen(
                         consequence = "把 " + shownPreview.id + " v" + shownPreview.version +
                             " 写入插件目录并立即重新加载。若已存在同 id 的包会被整体替换，" +
                             "原目录内容不保留。",
-                        confirmWord = shownPreview.id,
                         facts = previewFacts(shownPreview)
                     )
                     previewing = null

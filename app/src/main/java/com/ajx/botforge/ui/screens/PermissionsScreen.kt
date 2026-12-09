@@ -345,7 +345,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 level = RiskLevel.L3,
                 action = Txt.PERM_UNBIND,
                 consequence = Txt.PERM_UNBIND_BODY,
-                confirmWord = "解除绑定",
                 facts = listOf(
                     "当前主人 " + ownerMasked,
                     "管理员 " + admins.size + " 人保留，不受影响",
@@ -371,7 +370,6 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 level = RiskLevel.L3,
                 action = Txt.PERM_ADMIN_REMOVE,
                 consequence = "移除后该账号立即失去管理权限，已经执行过的操作不会回滚。",
-                confirmWord = "移除管理员",
                 facts = listOf(
                     "账号 " + AuthStore.mask(removing.openId),
                     "范围 " + (if (removing.isGlobal) Txt.AUTH_SCOPE_GLOBAL else Txt.AUTH_SCOPE_GROUP),

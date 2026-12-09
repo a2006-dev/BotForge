@@ -210,7 +210,6 @@ fun LogScreen(onBack: () -> Unit) {
                 level = RiskLevel.L3,
                 action = Txt.LOG_CLEAR_DISK,
                 consequence = Txt.LOG_CLEAR_DISK_DESC,
-                confirmWord = Txt.LOG_CLEAR_DISK,
                 facts = listOf(
                     Txt.LOG_CLEAR_DISK_FACT_KEEP_MEMORY,
                     Txt.LOG_CLEAR_DISK_FACT_KEEP_CONFIG

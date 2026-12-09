@@ -343,7 +343,6 @@ fun GroupListScreen(
                 level = RiskLevel.L3,
                 action = Txt.GROUP_DISCOVERED_CLEAR,
                 consequence = Txt.GROUP_DISCOVERED_CLEAR_CONFIRM,
-                confirmWord = Txt.GROUP_DISCOVERED_CLEAR,
                 facts = listOf(
                     "只删观察记录，已配置的群不受影响",
                     "这些群再发一次消息就会重新出现"
@@ -371,7 +370,6 @@ fun GroupListScreen(
                 level = RiskLevel.L3,
                 action = Txt.GROUP_REMOVE_TITLE,
                 consequence = Txt.GROUP_REMOVE_BODY,
-                confirmWord = Txt.GROUP_REMOVE_ACTION,
                 facts = listOf(
                     "群 " + g.groupOpenId.takeLast(6) + " 的配置与观察记录一并删除",
                     "要恢复得重新添加一次群 OpenID"
@@ -393,7 +391,6 @@ fun GroupListScreen(
                 action = Txt.GROUP_DELETE_TITLE,
                 consequence = "群「" + label + "」的本地配置会被从该机器人的群列表里永久移除，" +
                     "包括启用状态、是否需要 @、冷却秒数，无法撤销。",
-                confirmWord = label,
                 facts = listOf(
                     "只删本地配置，不会退群，机器人仍在群里",
                     "删除后该群发来的消息会被当作「群未启用」忽略（重载机器人配置后生效），要恢复得重新添加一次 groupOpenId",
@@ -504,6 +501,8 @@ fun groupSpeechSummary(g: Config.GroupCfg): String {
     parts.add(
         if (g.requireAt) {
             Txt.GROUP_STATE_LISTEN
+        } else if (g.replyChanceSane <= 0) {
+            Txt.GROUP_STATE_MUTED
         } else {
             String.format(
                 Txt.GROUP_REPLY_FMT,
@@ -517,11 +516,21 @@ fun groupSpeechSummary(g: Config.GroupCfg): String {
 }
 
 fun replyLevelLabel(chance: Int): String = when {
+    chance <= 0 -> Txt.GROUP_REPLY_MUTED
     chance <= 10 -> Txt.GROUP_REPLY_RARE
     chance <= 30 -> Txt.GROUP_REPLY_LOW
     chance <= 50 -> Txt.GROUP_REPLY_HALF
     chance < 100 -> Txt.GROUP_REPLY_MOST
     else -> Txt.GROUP_REPLY_ALL
+}
+
+private fun inQuietRangeNow(g: Config.GroupCfg): Boolean {
+    val cal = java.util.Calendar.getInstance()
+    return QuietRange.contains(
+        g.quietRange,
+        cal.get(java.util.Calendar.HOUR_OF_DAY),
+        cal.get(java.util.Calendar.MINUTE)
+    )
 }
 
 private fun groupStateOf(
@@ -532,7 +541,8 @@ private fun groupStateOf(
     observed != null && observed.hasLeft() -> Txt.GROUP_STATE_LEFT to StatusTone.Warning
     observed == null -> Txt.GROUP_CONFIG_UNOBSERVED to StatusTone.Neutral
     g.requireAt -> Txt.GROUP_STATE_LISTEN to StatusTone.Info
-    g.replyChanceSane <= 0 -> Txt.GROUP_STATE_LISTEN to StatusTone.Info
+    g.replyChanceSane <= 0 -> Txt.GROUP_STATE_MUTED to StatusTone.Info
+    inQuietRangeNow(g) -> Txt.GROUP_STATE_QUIET to StatusTone.Warning
     else -> Txt.GROUP_STATE_REPLY to StatusTone.Success
 }
 
@@ -1106,18 +1116,24 @@ private fun GroupEditorDialog(
 
     if (showReplyPicker) {
         val options = listOf(
+            Txt.GROUP_REPLY_MUTED to Txt.GROUP_REPLY_SUB_MUTED,
             Txt.GROUP_REPLY_RARE to Txt.GROUP_REPLY_SUB_RARE,
             Txt.GROUP_REPLY_LOW to Txt.GROUP_REPLY_SUB_LOW,
             Txt.GROUP_REPLY_HALF to Txt.GROUP_REPLY_SUB_HALF,
             Txt.GROUP_REPLY_MOST to Txt.GROUP_REPLY_SUB_MOST,
             Txt.GROUP_REPLY_ALL to Txt.GROUP_REPLY_SUB_ALL
         )
-        val atlas = listOf(10, 30, 50, 80, 100)
+        val atlas = listOf(0, 10, 30, 50, 80, 100)
         val found = atlas.indexOfFirst { it == replyChance }
+        val picked = if (found >= 0) {
+            found
+        } else {
+            atlas.indices.minByOrNull { kotlin.math.abs(atlas[it] - replyChance) } ?: 0
+        }
         PickDialog(
             title = Txt.GROUP_REPLY_TITLE,
             options = options,
-            selectedIndex = if (found < 0) atlas.size - 1 else found,
+            selectedIndex = picked,
             onPick = {
                 replyChance = atlas[it]
                 showReplyPicker = false
@@ -1143,6 +1159,7 @@ private fun GroupEditorDialog(
 }
 
 fun replySubLabel(chance: Int): String = when {
+    chance <= 0 -> Txt.GROUP_REPLY_SUB_MUTED
     chance <= 10 -> Txt.GROUP_REPLY_SUB_RARE
     chance <= 30 -> Txt.GROUP_REPLY_SUB_LOW
     chance <= 50 -> Txt.GROUP_REPLY_SUB_HALF
@@ -1182,7 +1199,7 @@ private fun SpeechPreviewLine(
     val verdict = when {
         !enabled -> Txt.GROUP_SPEECH_PREVIEW_OFF
         requireAt -> Txt.GROUP_SPEECH_PREVIEW_AT_ONLY
-        replyChance <= 0 -> Txt.GROUP_SPEECH_PREVIEW_AT_ONLY
+        replyChance <= 0 -> Txt.GROUP_SPEECH_PREVIEW_MUTED
         else -> Txt.GROUP_SPEECH_PREVIEW_AT +
             "，其余消息按「" + replyLevelLabel(replyChance) + "」" + quietNote
     }

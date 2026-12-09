@@ -216,7 +216,6 @@ fun BotListScreen(
                 action = Txt.BOT_DELETE_TITLE,
                 consequence = "机器人「" + bot.name + "」的整条配置会被从本地配置中永久移除，" +
                     "AppID、人设与模型绑定、全部群配置随之消失，无法恢复。",
-                confirmWord = bot.name,
                 facts = listOf(
                     String.format(
                         Txt.LIST_COUNT_GROUP_FMT,

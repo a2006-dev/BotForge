@@ -367,7 +367,7 @@ object ProactiveScheduler {
         sb.append("时段：").append(Config.proactiveWindow).append('\n')
         sb.append("最小间隔：").append(Config.proactiveMinGapMin).append(" 分钟\n")
         sb.append("每日上限：").append(Config.proactiveDailyLimit).append(" 条\n")
-        sb.append("发言后静默：").append(Config.proactiveQuietMin).append(" 分钟\n")
+        sb.append("对方发言后静默：").append(Config.proactiveQuietMin).append(" 分钟\n")
         val state = loadState(ctx)
         val targets = resolveTargets()
         sb.append("目标：").append(targets.size).append(" 个")
