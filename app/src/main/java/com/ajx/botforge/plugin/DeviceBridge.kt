@@ -6,7 +6,13 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.Environment
+import android.os.BatteryManager
 import android.os.StatFs
+import android.location.Geocoder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
 import org.json.JSONArray
@@ -74,9 +80,56 @@ object DeviceBridge {
                 ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
             }.getOrNull().orEmpty()
         )
+        // 电量、屏幕、内存、网络、CPU：Operit2 的 device info 都带，模型判断“还能用多久”全靠这些
+        runCatching {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            if (bm != null) {
+                o.put("batteryLevel", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
+                o.put(
+                    "batteryCharging",
+                    bm.isCharging()
+                )
+            }
+        }
+        runCatching {
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm?.defaultDisplay?.getRealMetrics(dm)
+            o.put("screenResolution", "${dm.widthPixels}x${dm.heightPixels}")
+            o.put("screenDensity", dm.density)
+        }
+        runCatching {
+            val am =
+                ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            o.put("totalMemoryBytes", mi.totalMem)
+            o.put("availableMemoryBytes", mi.availMem)
+            o.put("lowMemory", mi.lowMemory)
+        }
+        o.put("networkType", networkType(ctx))
+        o.put("cpuInfo", cpuInfo())
         o.put("time", timeInfo())
         return o
     }
+
+    private fun networkType(ctx: Context): String {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return "unknown"
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "offline"
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        }
+    }
+
+    private fun cpuInfo(): String = runCatching {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        "$abi / ${Runtime.getRuntime().availableProcessors()} 核"
+    }.getOrDefault("")
 
     fun permissionState(ctx: Context): JSONObject {
         val o = JSONObject()
@@ -142,8 +195,35 @@ object DeviceBridge {
         o.put("accuracyMeters", round(best.accuracy.toDouble(), 1))
         o.put("provider", best.provider)
         o.put("ageSec", ((System.currentTimeMillis() - best.time) / 1000).coerceAtLeast(0))
+        // 坐标对模型没用，说得清“在哪”才有用：Operit2 的 LocationData 也带 address/city/province/country
+        putAddress(ctx, o, best.latitude, best.longitude)
         o.put("time", timeInfo())
         return o
+    }
+
+    /** 反向地理编码。取不到就把字段留空，不让定位整体失败。 */
+    @Suppress("DEPRECATION")
+    private fun putAddress(ctx: Context, o: JSONObject, lat: Double, lon: Double) {
+        o.put("address", "")
+        o.put("city", "")
+        o.put("province", "")
+        o.put("country", "")
+        try {
+            if (!Geocoder.isPresent()) return
+            val list = Geocoder(ctx, Locale.getDefault()).getFromLocation(lat, lon, 1)
+            val a = list?.firstOrNull() ?: return
+            val parts = ArrayList<String>(6)
+            for (i in 0..a.maxAddressLineIndex) {
+                val line = a.getAddressLine(i)?.trim().orEmpty()
+                if (line.isNotEmpty()) parts.add(line)
+            }
+            o.put("address", parts.joinToString(", "))
+            o.put("city", a.locality ?: a.subAdminArea.orEmpty())
+            o.put("province", a.adminArea.orEmpty())
+            o.put("country", a.countryName.orEmpty())
+        } catch (e: Exception) {
+            Logger.w("Device", "反向地理解析失败：${e.message}")
+        }
     }
 
     private fun newestCached(lm: LocationManager): Location? {

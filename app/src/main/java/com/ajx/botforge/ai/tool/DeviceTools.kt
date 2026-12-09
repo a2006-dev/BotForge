@@ -30,8 +30,9 @@ object DeviceTools {
     object LocationTool : Tool {
         override val name = "device_location"
         override val description =
-            "读取手机当前位置的经纬度、精度与定位时间。用户问「我在哪」「这边天气怎么样」，" +
-                "或要做和地点有关的关心时用它。取不到会说明是没授权、定位开关没开，还是后台定位受限。"
+            "读取手机当前位置：经纬度、精度、定位时间，以及反查到的地址与省市。用户问" +
+                "「我在哪」「这边天气怎么样」，或要做和地点有关的关心时用它。取不到会说明是" +
+                "没授权、定位开关没开，还是后台定位受限。"
         override val parameters: JSONObject = noParams()
 
         override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
@@ -44,25 +45,38 @@ object DeviceTools {
             val lon = o.optDouble("longitude")
             val acc = o.optDouble("accuracyMeters", -1.0)
             val age = o.optLong("ageSec", 0L)
+            val place = placeOf(o)
+            val where = if (place.isEmpty()) "" else "，$place"
             return ToolResult.ok(
-                "纬度 %.5f，经度 %.5f（精度约 %s 米，%s 前定位）".format(
+                "纬度 %.5f，经度 %.5f（精度约 %s 米，%s 前定位）%s".format(
                     lat, lon,
                     if (acc < 0) "-" else acc.toInt().toString(),
                     when {
                         age < 60 -> "${age} 秒"
                         age < 3600 -> "${age / 60} 分钟"
                         else -> "${age / 3600} 小时"
-                    }
+                    },
+                    where
                 )
             )
         }
     }
 
+    /** 把反查到的行政区域拼成一句人话；没解析出来就返回空串。 */
+    private fun placeOf(o: JSONObject): String {
+        val address = o.optString("address").trim()
+        if (address.isNotEmpty()) return address
+        return listOf("country", "province", "city")
+            .map { o.optString(it).trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+    }
+
     object DeviceInfoTool : Tool {
         override val name = "device_info"
         override val description =
-            "读取机型、系统版本、电量与存储、应用版本等本机信息，可附时间。用户问手机配置、" +
-                "还有多少空间时用它。"
+            "读取机型、系统版本、屏幕、网络、电量、内存与存储、应用版本等本机信息，可附时间。" +
+                "用户问手机配置、还有多少电、还有多少空间时用它。"
         override val parameters: JSONObject = noParams()
 
         override fun run(ctx: AuditContext, args: JSONObject): ToolResult {
@@ -70,10 +84,21 @@ object DeviceTools {
             val o = DeviceBridge.deviceInfo(c)
             val freeGb = o.optLong("storageFreeBytes") / 1024.0 / 1024 / 1024
             val totalGb = o.optLong("storageTotalBytes") / 1024.0 / 1024 / 1024
+            val battery = o.optInt("batteryLevel", -1)
+            val charge = if (o.optBoolean("batteryCharging")) "充电中" else "未充电"
+            val memFree = o.optLong("availableMemoryBytes") / 1024.0 / 1024 / 1024
+            val memTotal = o.optLong("totalMemoryBytes") / 1024.0 / 1024 / 1024
             return ToolResult.ok(
-                "${o.optString("manufacturer")} ${o.optString("model")}，" +
-                    "Android ${o.optString("androidRelease")}（SDK ${o.optInt("sdkInt")}），" +
-                    "可用空间 %.1f / %.1f GB，应用版本 %s".format(freeGb, totalGb, o.optString("appVersion"))
+                buildString {
+                    append("${o.optString("manufacturer")} ${o.optString("model")}，")
+                    append("Android ${o.optString("androidRelease")}（SDK ${o.optInt("sdkInt")}），")
+                    append(o.optString("screenResolution")).append(" 屏，")
+                    append(o.optString("networkType")).append(" 网络，")
+                    if (battery >= 0) append("电量 $battery%（$charge），")
+                    append("内存 %.1f / %.1f GB，".format(memFree, memTotal))
+                    append("空间 %.1f / %.1f GB，".format(freeGb, totalGb))
+                    append("应用版本 ${o.optString("appVersion")}")
+                }
             )
         }
     }
