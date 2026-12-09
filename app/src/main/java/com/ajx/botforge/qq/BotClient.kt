@@ -121,6 +121,9 @@ class BotClient(
 
     @Volatile private var botNameCache: String = ""
 
+    /** READY 里拿到的机器人自身 openid，用于 mentions 缺失时兜底识别 @ 自己。 */
+    @Volatile private var botOpenIdCache: String = ""
+
     private fun loop() {
         var backoff = baseBackoffMs
         var reconnectCount = 0
@@ -370,6 +373,7 @@ class BotClient(
                         resumeSeq = g.seq
                         val user = d?.optJSONObject("user")
                         botNameCache = user?.optString("username") ?: cfg.name
+                        botOpenIdCache = user?.optString("id") ?: ""
                         g.ready = true
                         g.connectedAt = System.currentTimeMillis()
                         Logger.i("Bot", "★ 已上线：$botNameCache (session=${g.sessionId.take(8)})")
@@ -498,11 +502,38 @@ class BotClient(
         return out
     }
 
-    private fun onGroupMessage(obj: JSONObject, atMe: Boolean) {
+    /**
+     * 全量模式（GROUP_MESSAGE_CREATE）下，@ 机器人不会单独推 GROUP_AT_MESSAGE_CREATE，
+     * 正文里的 @ 会被替换成 <@openid> 占位符。官方在 d.mentions 里给了 is_you 标记，
+     * 用它可以判断这条是不是 @ 了本机器人，不必知道机器人自己的 openid。
+     */
+    private fun mentionOfMe(d: JSONObject): String {
+        val self = botOpenIdCache
+        if (self.isNotEmpty() && d.optString("content").contains("<@" + self + ">")) return self
+
+        val arr = d.optJSONArray("mentions") ?: return ""
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            if (!m.optBoolean("is_you", false)) continue
+            if (m.optString("scope", "single") == "all") continue
+            val oid = m.optString("member_openid").ifEmpty { m.optString("id") }
+            if (oid.isNotEmpty()) return oid
+        }
+        return ""
+    }
+
+    private fun onGroupMessage(obj: JSONObject, atMeEvent: Boolean) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid")
         val msgId = d.optString("id")
-        val content = d.optString("content").trim()
+        val rawContent = d.optString("content")
+        val mine = mentionOfMe(d)
+        val atMe = atMeEvent || mine.isNotEmpty()
+        // 把 @ 本机器人的占位符号去掉，模型不该看到 <@openid>
+        val stripped = if (mine.isEmpty()) rawContent.trim()
+            else rawContent.replace("<@" + mine + ">", "").trim()
+        // 只发了一个 @ 时正文会被清空，这里补一句，否则后面会当成空消息丢掉。
+        val content = if (stripped.isEmpty() && atMe) Txt.MSG_AT_ONLY else stripped
         val author = d.optJSONObject("author")?.optString("member_openid") ?: ""
         val images = parseImages(d)
 
@@ -524,6 +555,7 @@ class BotClient(
             "→ 群消息${if (atMe) "（艾特）" else ""} ${content.take(40)}" +
                 (if (images.isNotEmpty()) " [图${images.size}]" else "")
         )
+        if (!atMeEvent && atMe) Logger.i("Bot", "本条按 @ 占位符判为 @ 我")
         enqueue(ev, atMe)
     }
 

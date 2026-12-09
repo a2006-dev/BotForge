@@ -280,7 +280,9 @@ object Config {
 
         val replyChance: Int = 100,
         val quietRange: String = "",
-        val batchWindowMs: Int = 1500
+        val batchWindowMs: Int = 1500,
+        val voiceEnabled: Boolean = false,
+        val memeEnabled: Boolean = true
     ) {
         val replyChanceSane: Int
             get() = if (replyChance <= 0) 0 else if (replyChance >= 100) 100 else replyChance
@@ -335,7 +337,9 @@ object Config {
                         g.optString("pluginAllow"),
                         g.optInt("replyChance", 100),
                         g.optString("quietRange"),
-                        g.optInt("batchWindowMs", 1500)
+                        g.optInt("batchWindowMs", 1500),
+                        g.optBoolean("voiceEnabled", false),
+                        g.optBoolean("memeEnabled", true)
                     )
                 )
             }
@@ -395,6 +399,8 @@ object Config {
                 go.put("replyChance", g.replyChanceSane)
                 go.put("quietRange", g.quietRange)
                 go.put("batchWindowMs", g.batchWindowMs.coerceIn(0, 10_000))
+                go.put("voiceEnabled", g.voiceEnabled)
+                go.put("memeEnabled", g.memeEnabled)
                 ga.put(go)
             }
             o.put("groups", ga)

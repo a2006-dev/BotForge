@@ -600,7 +600,9 @@ object MessageHandler {
 
         ReplySender.sendMediaIfAny(bot, ev, roundStart, sentCount + 1)
 
-        if (Config.moodEnabled && Config.moodSendImage && moodThisTurn.isNotEmpty()) {
+        val memeOn = Config.moodEnabled && Config.moodSendImage &&
+            (ev.scene != "group" || bot.groups.firstOrNull { it.groupOpenId == ev.groupOpenId }?.memeEnabled == true)
+        if (memeOn && moodThisTurn.isNotEmpty()) {
             if (!Mood.shouldSend(moodThisTurn)) {
                 Logger.i("Mood", String.format(Txt.MOOD_LOG_SKIP_FMT, moodThisTurn))
             } else {

@@ -74,6 +74,10 @@ object ReplySender {
     }
 
     fun sendVoiceIfEnabled(ctx: Context, bot: Config.Bot, ev: BotClient.Event, text: String) {
+        if (ev.scene == "group") {
+            val g = bot.groups.firstOrNull { it.groupOpenId == ev.groupOpenId }
+            if (g == null || !g.voiceEnabled) return
+        }
         if (!Config.voiceReplyEnabled) return
         val clean = text.replace(Regex("[\r\n]+"), " ")
             .replace(Regex("[*`#>~|\\[\\]]"), "")

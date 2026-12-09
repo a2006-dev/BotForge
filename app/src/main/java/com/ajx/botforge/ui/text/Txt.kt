@@ -351,6 +351,11 @@ object Txt {
     const val GROUP_TOGGLE_ENABLED = "启用"
     const val GROUP_TOGGLE_REQUIRE_AT = "仅响应 @ 消息"
 
+    const val GROUP_TOGGLE_VOICE = "语音回复"
+    const val GROUP_TOGGLE_MEME = "发表情包"
+
+    const val MSG_AT_ONLY = "（@ 了我）"
+
     const val GROUP_STATE_UNOBSERVED = "未观察到"
     const val GROUP_STATE_LEFT = "已退群"
     const val GROUP_STATE_OFF = "只收不回"

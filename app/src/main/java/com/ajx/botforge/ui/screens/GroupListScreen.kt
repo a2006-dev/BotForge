@@ -959,6 +959,8 @@ private fun GroupEditorDialog(
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var enabled by remember { mutableStateOf(existing?.enabled ?: true) }
     var requireAt by remember { mutableStateOf(existing?.requireAt ?: false) }
+    var voiceEnabled by remember { mutableStateOf(existing?.voiceEnabled ?: false) }
+    var memeEnabled by remember { mutableStateOf(existing?.memeEnabled ?: true) }
     var toolsEnabled by remember { mutableStateOf(existing?.toolsEnabled ?: true) }
     var toolAllow by remember { mutableStateOf(existing?.toolAllow ?: "") }
     var pluginAllow by remember { mutableStateOf(existing?.pluginAllow ?: "") }
@@ -977,6 +979,8 @@ private fun GroupEditorDialog(
             existing?.note ?: "",
             if (existing?.enabled ?: true) "1" else "0",
             if (existing?.requireAt ?: false) "1" else "0",
+            if (existing?.voiceEnabled ?: false) "1" else "0",
+            if (existing?.memeEnabled ?: true) "1" else "0",
             if (existing?.toolsEnabled ?: true) "1" else "0",
             existing?.toolAllow ?: "",
             existing?.pluginAllow ?: "",
@@ -990,6 +994,8 @@ private fun GroupEditorDialog(
         note,
         if (enabled) "1" else "0",
         if (requireAt) "1" else "0",
+        if (voiceEnabled) "1" else "0",
+        if (memeEnabled) "1" else "0",
         if (toolsEnabled) "1" else "0",
         toolAllow,
         pluginAllow,
@@ -1026,6 +1032,8 @@ private fun GroupEditorDialog(
                     note = note.trim(),
                     enabled = enabled,
                     requireAt = requireAt,
+                    voiceEnabled = voiceEnabled,
+                    memeEnabled = memeEnabled,
                     toolsEnabled = toolsEnabled,
                     toolAllow = toolAllow.trim(),
                     pluginAllow = pluginAllow.trim(),
@@ -1091,6 +1099,8 @@ private fun GroupEditorDialog(
         Spacer(Modifier.height(Spacing.md))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, enabled, { enabled = it })
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, requireAt, { requireAt = it })
+        ToggleLine(Txt.GROUP_TOGGLE_VOICE, voiceEnabled, { voiceEnabled = it })
+        ToggleLine(Txt.GROUP_TOGGLE_MEME, memeEnabled, { memeEnabled = it })
 
         Spacer(Modifier.height(Spacing.md))
         PickRow(
