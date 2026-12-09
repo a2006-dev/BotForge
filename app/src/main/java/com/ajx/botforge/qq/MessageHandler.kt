@@ -32,6 +32,22 @@ object MessageHandler {
 
     private val MENTION = Regex("<@[^>]*>|(^|\\s)@\\S{1,24}")
 
+    private fun lockKeyOf(ev: BotClient.Event): String =
+        if (ev.scene == "group") {
+            if (ev.groupOpenId.isBlank()) "" else ev.scene + ":" + ev.groupOpenId + ":" + ev.userOpenId
+        } else {
+            AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)
+        }
+
+    private val groupSlots = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Semaphore>()
+
+    private fun groupSlotOf(groupOpenId: String): java.util.concurrent.Semaphore =
+        groupSlots.computeIfAbsent(groupOpenId) {
+            java.util.concurrent.Semaphore(GROUP_CONCURRENCY, true)
+        }
+
+    private const val GROUP_CONCURRENCY = 3
+
     private fun <T> withSessionLock(key: String, block: () -> T): T {
         val lock = sessionLocks.computeIfAbsent(key) { java.util.concurrent.locks.ReentrantLock() }
         lock.lock()
@@ -93,7 +109,7 @@ object MessageHandler {
             }
         }
 
-        return withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
+        return withSessionLock(lockKeyOf(ev)) {
             handleLocked(ctx, bot, ev, text, collected = false)
         }
     }
@@ -118,21 +134,30 @@ object MessageHandler {
             return HandleOutcome.SKIPPED
         }
 
-        if (g.enabled) {
-            val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-            if (claimed != null) {
-                ReplySender.reply(bot, ev, claimed)
-                return HandleOutcome.sent(emptyList())
-            }
-            val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-            if (told != null) {
-                ReplySender.reply(bot, ev, told)
-                return HandleOutcome.sent(emptyList())
-            }
-        }
+        val gateKey = bot.id + ":" + ev.groupOpenId
 
         runCatching { PluginHooks.onGroupMessage(ctx, bot, ev) }
             .onFailure { Logger.w("Plugin", "投递群消息事件失败：${it.message}") }
+
+        if (!g.enabled) {
+            Logger.i(
+                "GroupGate",
+                "不回 ${ev.groupOpenId} reason=group-disabled（插件已收到，AI 不说话）"
+            )
+            GroupGate.noteOutcome(gateKey, 1, GroupGate.Reason.GROUP_DISABLED)
+            return HandleOutcome.SKIPPED
+        }
+
+        val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+        if (claimed != null) {
+            ReplySender.reply(bot, ev, claimed)
+            return HandleOutcome.sent(emptyList())
+        }
+        val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
+        if (told != null) {
+            ReplySender.reply(bot, ev, told)
+            return HandleOutcome.sent(emptyList())
+        }
 
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
@@ -151,17 +176,10 @@ object MessageHandler {
             Memory.append(ctx, memKeyOf(bot, ev), "user", text, ContextBuilder.speakerName(bot, ev))
         }
 
-        if (!g.enabled) {
-            Logger.i(
-                "GroupGate",
-                "不回 ${ev.groupOpenId} reason=group-disabled（只收进上下文）"
-            )
-            return HandleOutcome.SKIPPED
-        }
-
         val atMe = ev.atMe
         if (g.requireAt && !atMe) {
             Logger.i("GroupGate", "不回 ${ev.groupOpenId} reason=require-at 只收进上下文")
+            GroupGate.noteOutcome(gateKey, 1, GroupGate.Reason.REQUIRE_AT)
             return HandleOutcome.SKIPPED
         }
 
@@ -180,15 +198,17 @@ object MessageHandler {
                 "不回 ${ev.groupOpenId} reason=${decision.reason.code}" +
                     "（${decision.reason.note}，概率 ${g.replyChanceSane}%）"
             )
+            GroupGate.noteOutcome(gateKey, 1, decision.reason)
             return HandleOutcome.SKIPPED
         }
 
-        val spacingKey = bot.id + ":" + ev.groupOpenId
+        val spacingKey = gateKey
         if (!atMe && g.batchWindowMs > 0 && GroupGate.repliedRecently(spacingKey, g.batchWindowMs)) {
             Logger.i(
                 "GroupGate",
                 "不回 ${ev.groupOpenId} reason=spacing（刚回过一句，${g.batchWindowMs}ms 内不再接）"
             )
+            GroupGate.noteOutcome(gateKey, 1, GroupGate.Reason.SPACING)
             return HandleOutcome.SKIPPED
         }
 
@@ -196,9 +216,16 @@ object MessageHandler {
             "GroupGate",
             "回 ${ev.groupOpenId} reason=${decision.reason.code}（${decision.reason.note}）"
         )
+        GroupGate.noteOutcome(gateKey, 1, decision.reason)
 
-        val outcome = withSessionLock(AskGate.sessionKey(ev.scene, ev.userOpenId, ev.groupOpenId)) {
-            handleLocked(ctx, bot, ev, text, collected = collected)
+        val slot = groupSlotOf(ev.groupOpenId)
+        slot.acquireUninterruptibly()
+        val outcome = try {
+            withSessionLock(lockKeyOf(ev)) {
+                handleLocked(ctx, bot, ev, text, collected = collected)
+            }
+        } finally {
+            slot.release()
         }
         if (outcome.replySent) GroupGate.markReplied(spacingKey)
         return outcome

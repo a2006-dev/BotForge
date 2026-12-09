@@ -13,6 +13,8 @@ object ReplySender {
 
     const val QUOTA_MAX = 5
 
+    private const val TTL_MS = 10 * 60_000L
+
     private val seqs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     private val quota = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
@@ -21,9 +23,22 @@ object ReplySender {
 
     fun quotaLeft(msgId: String): Int = (QUOTA_MAX - quotaUsed(msgId)).coerceAtLeast(0)
 
+    private val quotaAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun consumeQuota(msgId: String): Boolean {
         if (msgId.isEmpty()) return true
-        if (quota.size > 256) quota.clear()
+        val now = System.currentTimeMillis()
+        if (quota.size > 256) {
+            val it = quota.keys.iterator()
+            while (it.hasNext()) {
+                val k = it.next()
+                if (now - (quotaAt[k] ?: 0L) > TTL_MS) {
+                    it.remove()
+                    quotaAt.remove(k)
+                }
+            }
+        }
+        quotaAt[msgId] = now
         val c = quota.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger() }
         if (c.get() >= QUOTA_MAX) return false
         c.incrementAndGet()
@@ -32,10 +47,26 @@ object ReplySender {
 
     fun allocSeq(msgId: String?): Int = nextSeq(msgId)
 
+    private val seqAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun nextSeq(msgId: String?): Int {
         if (msgId.isNullOrEmpty()) return 1
-        if (seqs.size > 256) seqs.clear()
+        val now = System.currentTimeMillis()
+        if (seqs.size > 256) pruneExpired(now)
+        seqAt[msgId] = now
         return seqs.getOrPut(msgId) { java.util.concurrent.atomic.AtomicInteger(1) }.getAndIncrement()
+    }
+
+    private fun pruneExpired(now: Long) {
+        val it = seqs.keys.iterator()
+        while (it.hasNext()) {
+            val k = it.next()
+            val at = seqAt[k] ?: 0L
+            if (now - at > TTL_MS) {
+                it.remove()
+                seqAt.remove(k)
+            }
+        }
     }
 
     private val voiceWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->

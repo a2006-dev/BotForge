@@ -62,6 +62,22 @@ class BotClient(
     private val maxBackoffMs = 60_000L
     private val baseBackoffMs = 3_000L
 
+    private val seenTtlMs = 10 * 60_000L
+
+    private val batchMaxMs = 6_000L
+
+    private class Batch(
+        val firstAt: Long,
+        val events: MutableList<Event> = mutableListOf(),
+        var lastAt: Long = firstAt
+    )
+
+    private val batches = java.util.concurrent.ConcurrentHashMap<String, Batch>()
+
+    private val batchScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "group-batch-${cfg.appId}").also { it.isDaemon = true }
+    }
+
     private val seen = object : LinkedHashMap<String, Long>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
             size > 400
@@ -83,6 +99,8 @@ class BotClient(
 
         runCatching { g?.ws?.close() }
         runCatching { runThread?.interrupt() }
+        flushAllBatches()
+        runCatching { batchScheduler.shutdownNow() }
         current = null
         publish(BotConnState.STOPPED)
         Logger.i("Bot", "${cfg.name} 已停止")
@@ -367,6 +385,8 @@ class BotClient(
                     "GROUP_DEL_ROBOT" -> onGroupDelRobot(obj)
                     "FRIEND_ADD" -> onFriendAdd(obj)
                     "FRIEND_DEL" -> onFriendDel(obj)
+                    "GROUP_MSG_RECEIVE" -> onGroupMsgSwitch(obj, on = true)
+                    "GROUP_MSG_REJECT" -> onGroupMsgSwitch(obj, on = false)
                     "INTERACTION_CREATE" -> onInteractionCreate(obj)
                     else -> if (t.isNotEmpty()) Logger.i("Bot", "事件 $t（未处理）")
                 }
@@ -486,6 +506,76 @@ class BotClient(
             "Bot",
             "→ 群消息 ${content.take(40)}${if (images.isNotEmpty()) " [图${images.size}]" else ""}"
         )
+        enqueue(ev, atMe)
+    }
+
+    private fun batchWindowOf(groupOpenId: String): Long {
+        val ms = cfg.groups.firstOrNull { it.groupOpenId == groupOpenId }?.batchWindowMs ?: 0
+        return if (ms <= 0) 0L else ms.coerceAtMost(batchMaxMs.toInt()).toLong()
+    }
+
+    private fun enqueue(ev: Event, atMe: Boolean) {
+        val window = batchWindowOf(ev.groupOpenId)
+        if (window <= 0L || atMe) {
+            val pending = batches.remove(ev.groupOpenId)
+            if (pending != null) dispatchBatch(pending.events + ev) else dispatchOne(ev)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val batch = batches.compute(ev.groupOpenId) { _, cur ->
+            val b = cur ?: Batch(now)
+            synchronized(b) {
+                b.events.add(ev)
+                b.lastAt = now
+            }
+            b
+        } ?: return
+        val due = minOf(batch.lastAt + window, batch.firstAt + batchMaxMs)
+        runCatching {
+            batchScheduler.schedule(
+                { flush(ev.groupOpenId) },
+                (due - now).coerceAtLeast(0L),
+                java.util.concurrent.TimeUnit.MILLISECONDS
+            )
+        }
+    }
+
+    private fun flush(groupOpenId: String) {
+        val batch = batches.remove(groupOpenId) ?: return
+        val events = synchronized(batch) { batch.events.toList() }
+        if (events.isEmpty()) return
+        dispatchBatch(events)
+    }
+
+    private fun flushAllBatches() {
+        for (key in batches.keys.toList()) flush(key)
+    }
+
+    private fun dispatchBatch(events: List<Event>) {
+        if (events.size == 1) {
+            dispatchOne(events[0])
+            return
+        }
+        val last = events.last()
+        val merged = events
+            .filter { it.content.isNotEmpty() }
+            .joinToString("
+") { ev ->
+                if (events.count { it.userOpenId == ev.userOpenId } > 1) ev.content
+                else "${ev.userOpenId.takeLast(4)}：${ev.content}"
+            }
+        val mergedImages = events.flatMap { it.images }.distinct()
+        Logger.i("Bot", "合并 ${events.size} 条群消息后处理（${last.groupOpenId}）")
+        dispatchOne(
+            last.copy(
+                content = merged.ifEmpty { last.content },
+                images = mergedImages,
+                atMe = events.any { it.atMe }
+            )
+        )
+    }
+
+    private fun dispatchOne(ev: Event) {
         runCatching { handler(ev) }.onFailure {
             Logger.e("Bot", "处理异常：${it.message}")
         }
@@ -515,6 +605,18 @@ class BotClient(
         )
     }
 
+    private fun onGroupMsgSwitch(obj: JSONObject, on: Boolean) {
+        val d = obj.optJSONObject("d") ?: return
+        val groupOpenId = d.optString("group_openid").trim()
+        val short = groupOpenId.takeLast(6)
+        if (on) {
+            Logger.i("Bot", String.format(Txt.GROUP_ALLMSG_ON_FMT, short))
+        } else {
+            Logger.w("Bot", String.format(Txt.GROUP_ALLMSG_OFF_FMT, short))
+        }
+        runCatching { GroupRegistry.noteAllMsg(cfg.id, groupOpenId, on) }
+    }
+
     private fun onGroupAddRobot(obj: JSONObject) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid").trim()
@@ -537,7 +639,9 @@ class BotClient(
             saved = saved
         )
         Logger.i("Bot", "★ $text")
-        reportStatus(text)
+        val known = cfg.groups.any { it.groupOpenId == groupOpenId }
+        val notice = if (known) text else text + "；" + Txt.GROUP_ROBOT_ADDED_HINT
+        reportStatus(notice)
     }
 
     private fun onGroupDelRobot(obj: JSONObject) {
@@ -699,8 +803,18 @@ class BotClient(
         return isFresh(msgId)
     }
 
+    private fun pruneSeen(now: Long) {
+        synchronized(seen) {
+            val it = seen.entries.iterator()
+            while (it.hasNext()) {
+                if (now - it.next().value > seenTtlMs) it.remove()
+            }
+        }
+    }
+
     private fun isFresh(msgId: String): Boolean {
         synchronized(seen) {
+            pruneSeen(System.currentTimeMillis())
             if (seen.containsKey(msgId)) {
                 Logger.i("Bot", "重复消息，跳过")
                 return false

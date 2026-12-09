@@ -11,6 +11,12 @@ object GroupRegistry {
         UNKNOWN
     }
 
+    enum class Toggle {
+        ON,
+        OFF,
+        UNKNOWN
+    }
+
     enum class Source {
         GROUP_ADD_ROBOT,
         GROUP_DEL_ROBOT,
@@ -43,7 +49,9 @@ object GroupRegistry {
 
         val opMemberOpenId: String = "",
 
-        val alias: String = ""
+        val alias: String = "",
+
+        val allMsg: Toggle = Toggle.UNKNOWN
     ) {
         fun shortId(): String = groupOpenId.takeLast(6)
 
@@ -104,6 +112,33 @@ object GroupRegistry {
             list[idx] = updated
         } else {
             list.add(updated)
+        }
+        write(botId, list)
+        return true
+    }
+
+    fun noteAllMsg(
+        botId: String,
+        groupOpenId: String,
+        on: Boolean,
+        now: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!canRecord(botId, groupOpenId)) return false
+        val list = rawList(botId)
+        val idx = list.indexOfFirst { it.groupOpenId == groupOpenId }
+        val toggle = if (on) Toggle.ON else Toggle.OFF
+        if (idx >= 0) {
+            list[idx] = list[idx].copy(allMsg = toggle)
+        } else {
+            list.add(
+                SeenGroup(
+                    botId = botId,
+                    groupOpenId = groupOpenId,
+                    firstSeenAt = now,
+                    lastSeenAt = now,
+                    allMsg = toggle
+                )
+            )
         }
         write(botId, list)
         return true
@@ -198,7 +233,8 @@ object GroupRegistry {
             g.membership.name,
             g.source.name,
             g.opMemberOpenId,
-            g.alias.replace("|", "｜").replace("\n", " ")
+            g.alias.replace("|", "｜").replace("\n", " "),
+            g.allMsg.name
         ).joinToString("|")
 
     internal fun decode(botId: String, line: String): SeenGroup? {
@@ -219,7 +255,10 @@ object GroupRegistry {
                 Source.values().firstOrNull { it.name == name }
             } ?: Source.UNKNOWN,
             opMemberOpenId = p.getOrNull(7).orEmpty(),
-            alias = p.getOrNull(8).orEmpty()
+            alias = p.getOrNull(8).orEmpty(),
+            allMsg = p.getOrNull(9)?.let { name ->
+                Toggle.values().firstOrNull { it.name == name }
+            } ?: Toggle.UNKNOWN
         )
     }
 

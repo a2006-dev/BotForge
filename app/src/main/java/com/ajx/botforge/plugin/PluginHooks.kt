@@ -10,7 +10,7 @@ import java.util.concurrent.ArrayBlockingQueue
 object PluginHooks {
     const val EVENT_GROUP_MESSAGE = "group.message"
 
-    private const val QUEUE_SIZE = 32
+    private const val QUEUE_SIZE = 128
 
     private class Task(
         val ctx: Context,
@@ -19,6 +19,10 @@ object PluginHooks {
     )
 
     private val queue = ArrayBlockingQueue<Task>(QUEUE_SIZE)
+
+    private val overflow = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "plugin-hook-overflow").also { it.isDaemon = true }
+    }
 
     @Volatile private var worker: Thread? = null
 
@@ -46,8 +50,16 @@ object PluginHooks {
         if (ev.userOpenId.isEmpty()) return
         if (PluginRegistry.hooks(EVENT_GROUP_MESSAGE).isEmpty()) return
         ensureWorker()
-        if (!queue.offer(Task(ctx, bot, ev))) {
-            Logger.w("Plugin", "事件队列已满，丢弃一条群消息（${'$'}{ev.groupOpenId}）")
+        val task = Task(ctx, bot, ev)
+        if (queue.offer(task)) return
+        Logger.w("Plugin", "事件队列已满，转用旁路线程处理（${'$'}{ev.groupOpenId}）")
+        runCatching {
+            overflow.execute {
+                runCatching { handle(task) }
+                    .onFailure { Logger.w("Plugin", "旁路处理失败：${'$'}{it.message}") }
+            }
+        }.onFailure {
+            Logger.w("Plugin", "旁路线程不可用，丢弃一条群消息（${'$'}{ev.groupOpenId}）")
         }
     }
 

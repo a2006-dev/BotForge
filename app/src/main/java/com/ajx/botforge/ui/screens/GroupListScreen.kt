@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.QuietRange
+import com.ajx.botforge.qq.GroupGate
 import com.ajx.botforge.ui.components.BotDialog
 import com.ajx.botforge.ui.components.ConfirmDialog
 import com.ajx.botforge.ui.components.EmptyState
@@ -288,6 +289,7 @@ fun GroupListScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             ConfiguredGroupsBlock(
+                botId = botId,
                 groups = groups,
                 seen = seen,
                 rowBusy = rowBusy,
@@ -409,6 +411,7 @@ fun GroupListScreen(
 
 @Composable
 private fun ConfiguredGroupsBlock(
+    botId: String,
     groups: List<Config.GroupCfg>,
     seen: List<GroupRegistry.SeenGroup>,
     rowBusy: Map<String, Boolean>,
@@ -479,6 +482,7 @@ private fun ConfiguredGroupsBlock(
         } else {
             for (g in matched) {
                 ConfiguredGroupCard(
+                    botId = botId,
                     group = g,
                     busy = rowBusy[g.groupOpenId] == true,
                     observed = seen.firstOrNull { it.groupOpenId == g.groupOpenId },
@@ -524,6 +528,19 @@ fun replyLevelLabel(chance: Int): String = when {
     else -> Txt.GROUP_REPLY_ALL
 }
 
+fun gateReasonLabel(reason: GroupGate.Reason): String = when (reason) {
+    GroupGate.Reason.AT_ME -> Txt.GATE_REASON_AT
+    GroupGate.Reason.QUIET_HOURS -> Txt.GATE_REASON_QUIET
+    GroupGate.Reason.OTHER_MENTIONS -> Txt.GATE_REASON_OTHER_AT
+    GroupGate.Reason.SAMPLED_OUT -> Txt.GATE_REASON_SAMPLED_OUT
+    GroupGate.Reason.SAMPLED_IN -> Txt.GATE_REASON_SAMPLED_IN
+    GroupGate.Reason.ALWAYS -> Txt.GATE_REASON_ALWAYS
+    GroupGate.Reason.GROUP_DISABLED -> Txt.GATE_REASON_GROUP_OFF
+    GroupGate.Reason.REQUIRE_AT -> Txt.GATE_REASON_REQUIRE_AT
+    GroupGate.Reason.SPACING -> Txt.GATE_REASON_SPACING
+    GroupGate.Reason.MUTED -> Txt.GATE_REASON_MUTED
+}
+
 private fun inQuietRangeNow(g: Config.GroupCfg): Boolean {
     val cal = java.util.Calendar.getInstance()
     return QuietRange.contains(
@@ -555,6 +572,7 @@ fun groupToolSummary(g: Config.GroupCfg): String {
 
     @Composable
     private fun ConfiguredGroupCard(
+    botId: String,
     group: Config.GroupCfg,
     busy: Boolean,
     observed: GroupRegistry.SeenGroup?,
@@ -599,12 +617,37 @@ fun groupToolSummary(g: Config.GroupCfg): String {
         Spacer(Modifier.height(Spacing.sm))
         ToggleLine(Txt.GROUP_TOGGLE_ENABLED, group.enabled, { onToggleEnabled() }, !busy)
         ToggleLine(Txt.GROUP_TOGGLE_REQUIRE_AT, group.requireAt, { onToggleRequireAt() }, !busy)
-        Text(
-            text = groupSpeechSummary(group),
-            color = c.textMid,
-            fontSize = FontSize.caption,
-            lineHeight = LineHeight.normal
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !busy, onClick = onEdit)
+                .padding(vertical = Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = groupSpeechSummary(group),
+                color = c.textMid,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal,
+                modifier = Modifier.weight(1f)
+            )
+            Text(text = " ›", color = c.textLow, fontSize = FontSize.caption)
+        }
+
+        val lastOutcome = GroupGate.lastOutcomeOf(botId + ":" + group.groupOpenId)
+        if (lastOutcome != null) {
+            Text(
+                text = String.format(
+                    Txt.GROUP_LAST_SKIP_FMT,
+                    relativeTime(lastOutcome.at),
+                    lastOutcome.count,
+                    gateReasonLabel(lastOutcome.reason)
+                ),
+                color = c.textLow,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
         Spacer(Modifier.height(Spacing.xs))
         Text(
             text = groupToolSummary(group),
@@ -816,6 +859,20 @@ private fun DiscoveredRow(
             Text(
                 text = Txt.GROUP_MEMBERSHIP_LEFT_WARN,
                 color = c.warning,
+                fontSize = FontSize.caption,
+                lineHeight = LineHeight.normal
+            )
+        }
+
+        if (group.allMsg != GroupRegistry.Toggle.ON) {
+            Spacer(Modifier.height(Spacing.xxs))
+            Text(
+                text = if (group.allMsg == GroupRegistry.Toggle.OFF) {
+                    Txt.GROUP_ALLMSG_OFF_HINT
+                } else {
+                    Txt.GROUP_ALLMSG_UNKNOWN_HINT
+                },
+                color = if (group.allMsg == GroupRegistry.Toggle.OFF) c.warning else c.textLow,
                 fontSize = FontSize.caption,
                 lineHeight = LineHeight.normal
             )
@@ -1034,6 +1091,12 @@ private fun GroupEditorDialog(
         )
         Text(
             text = Txt.GROUP_REPLY_DESC,
+            color = c.textLow,
+            fontSize = FontSize.caption,
+            lineHeight = LineHeight.normal
+        )
+        Text(
+            text = Txt.GROUP_REPLY_AT_NOTE,
             color = c.textLow,
             fontSize = FontSize.caption,
             lineHeight = LineHeight.normal
