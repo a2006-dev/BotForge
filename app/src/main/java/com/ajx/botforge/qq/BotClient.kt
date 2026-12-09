@@ -499,7 +499,17 @@ class BotClient(
         val author = d.optJSONObject("author")?.optString("member_openid") ?: ""
         val images = parseImages(d)
 
-        if (!accept(groupOpenId, msgId, content, images.isNotEmpty())) return
+        if (msgId.isEmpty() || !isFresh(msgId)) return
+
+        // 插件先拿到每一条群消息：群未配置或未启用 AI 时，群管仍要能看到。
+        runCatching { PluginHooks.onGroupMessage(cfg, Event("group", groupOpenId, author, msgId, content, d, images, atMe)) }
+            .onFailure { Logger.w("Plugin", "投递群消息事件失败：${it.message}") }
+
+        if (content.isEmpty() && images.isEmpty()) return
+        if (cfg.groups.none { it.groupOpenId == groupOpenId }) {
+            Logger.i("Bot", "未配置的群 ${groupOpenId}，忽略")
+            return
+        }
 
         val ev = Event("group", groupOpenId, author, msgId, content, d, images, atMe)
         Logger.i(
@@ -590,33 +600,8 @@ class BotClient(
             "Bot",
             String.format(Txt.MEMBER_EVENT_ADDED_FMT, groupOpenId.takeLast(6), memberOpenId.takeLast(6))
         )
-        welcomeNewMember(groupOpenId, memberOpenId)
-    }
-
-    /**
-     * 新成员入群欢迎。
-     *
-     * 只在该群启用、且机器人开了欢迎开关时发。欢迎词里写 {at} 的位置会被换成对成员的 @，
-     * 不写 {at} 就在开头补一个，保证新人能被提到。
-     */
-    private fun welcomeNewMember(groupOpenId: String, memberOpenId: String) {
-        if (!cfg.welcomeEnabled) return
-        val group = cfg.groups.firstOrNull { it.groupOpenId == groupOpenId } ?: return
-        if (!group.enabled) return
-        val tpl = cfg.welcomeText.trim().ifEmpty { Txt.WELCOME_DEFAULT }
-        val text = if (tpl.contains(Txt.WELCOME_AT_TOKEN)) {
-            tpl.replace(Txt.WELCOME_AT_TOKEN, "@$memberOpenId ")
-        } else {
-            "@$memberOpenId $tpl"
-        }
-        runCatching {
-            val ok = QqApi.sendGroup(this, groupOpenId, text)
-            if (ok) {
-                Logger.i("Bot", "已欢迎新成员 ${memberOpenId.takeLast(6)}")
-            } else {
-                Logger.w("Bot", "欢迎消息发送失败：${memberOpenId.takeLast(6)}")
-            }
-        }.onFailure { Logger.w("Bot", "欢迎消息异常：${it.message}") }
+        runCatching { PluginHooks.onGroupMemberAdd(cfg, groupOpenId, memberOpenId) }
+            .onFailure { Logger.w("Plugin", "投递入群事件失败：${it.message}") }
     }
 
     private fun onGroupMemberRemove(obj: JSONObject) {

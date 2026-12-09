@@ -235,8 +235,12 @@ fun AppNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenLlm = { navController.navigate(Routes.MODELS) },
                     onOpenTtsAccounts = { navController.navigate(Routes.SETTINGS) },
-                    onOpenAssignment = { navController.navigate(Routes.BOTS) }
+                    onOpenAssignment = { navController.navigate(Routes.MODEL_ASSIGN) }
                 )
+            }
+
+            composable(Routes.MODEL_ASSIGN) {
+                ModelAssignScreen(onBack = { navController.popBackStack() })
             }
 
             composable(Routes.MODELS) {

@@ -76,8 +76,6 @@ fun BotEditScreen(
     var enabled by remember { mutableStateOf(true) }
     var intents by remember { mutableStateOf(Config.GROUP_INTENTS) }
     var memberEvent by remember { mutableStateOf(false) }
-    var welcomeOn by remember { mutableStateOf(false) }
-    var welcomeText by remember { mutableStateOf("") }
     var intentProbeFailed by remember { mutableStateOf(false) }
 
     var personas by remember { mutableStateOf<List<Config.Persona>>(emptyList()) }
@@ -107,8 +105,6 @@ fun BotEditScreen(
         modelId,
         if (enabled) "1" else "0",
         if (memberEvent) "1" else "0",
-        if (welcomeOn) "1" else "0",
-        welcomeText
     ).joinToString("|")
 
     val dirty = initialSnapshot != null && initialSnapshot != snapshotOf()
@@ -139,8 +135,6 @@ fun BotEditScreen(
                     enabled = b.enabled
                     intents = b.computedIntents
                     memberEvent = b.memberEventEnabled
-                    welcomeOn = b.welcomeEnabled
-                    welcomeText = b.welcomeText
                     intentProbeFailed = Config.intentProbeFailed(b.id)
                     savedId = b.id
                     savedBot = b
@@ -191,8 +185,6 @@ fun BotEditScreen(
                     intents = Config.GROUP_INTENTS or (if (memberEvent) Config.GROUP_MEMBER_INTENT else 0L),
                     groups = existing?.groups ?: emptyList(),
                     memberEventEnabled = memberEvent,
-                    welcomeEnabled = welcomeOn,
-                    welcomeText = welcomeText.trim()
                 )
                 repo.saveBot(bot)
                 savedId = id
@@ -428,30 +420,6 @@ fun BotEditScreen(
                         text = Txt.BOTEDIT_MEMBER_EVENT_WARN,
                         color = c.textMid,
                         fontSize = FontSize.caption
-                    )
-                }
-                Spacer(Modifier.height(Spacing.md))
-                ToggleRow(
-                    title = Txt.WELCOME_ENABLE,
-                    subtitle = Txt.WELCOME_SECTION,
-                    checked = welcomeOn,
-                    onCheckedChange = { v ->
-                        welcomeOn = v
-                        if (v && !memberEvent) {
-                            memberEvent = true
-                            intents = Config.GROUP_INTENTS or Config.GROUP_MEMBER_INTENT
-                        }
-                    }
-                )
-                if (welcomeOn) {
-                    Spacer(Modifier.height(Spacing.md))
-                    FormField(
-                        label = Txt.WELCOME_TEXT_LABEL,
-                        value = welcomeText,
-                        onValueChange = { welcomeText = it },
-                        placeholder = Txt.WELCOME_DEFAULT,
-                        helper = Txt.WELCOME_TEXT_HINT,
-                        singleLine = false
                     )
                 }
             }

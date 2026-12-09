@@ -1894,11 +1894,24 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val MODELHUB_ASSIGN = "功能模型分配"
 
-    const val MODELHUB_ASSIGN_STATE = "按机器人绑定"
+    const val MODELHUB_ASSIGN_STATE = "按输入类型分"
 
-    const val MODELHUB_ASSIGN_DESC = "每个机器人绑定自己的模型；学习、情绪、主动发言等旁路任务复用该机器人绑定的模型。"
+    const val MODELHUB_ASSIGN_DESC = "每个机器人可分别指定图片识别、语音理解、视频理解、工具调用用的模型；留空的跟随主模型。"
 
-    const val MODELHUB_ASSIGN_OPEN = "去机器人设置"
+    const val MODELHUB_ASSIGN_OPEN = "去分配"
+
+    const val MODELASSIGN_HINT =
+        "按输入类型分别指定模型。留空的项跟随机器人自己绑定的模型；填了就用指定的那个。"
+    const val MODELASSIGN_TITLE = "怎么用"
+    const val MODELASSIGN_NOTE =
+        "图片识别只影响带图的那一轮；文字对话、工具调用不受影响。指定的模型本身要真的支持对应输入，否则会退回到主模型。"
+    const val MODELASSIGN_NO_BOT = "还没有机器人，先去添加一个。"
+    const val MODELASSIGN_FOLLOW = "跟随主模型"
+    const val MODELASSIGN_FOLLOW_PICK = "不指定，跟随主模型"
+    const val MODELASSIGN_FOLLOW_SUB = "不单独指定"
+    const val MODELASSIGN_MISSING = "已删除的模型"
+    const val MODELASSIGN_BASE_FMT = "主模型：%s"
+    const val MODELASSIGN_BASE_NONE = "未绑定"
 
     const val MODELEDIT_SECTION_SAMPLING = "生成参数"
 
@@ -2404,11 +2417,4 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val CHAT_HISTORY_BOT = "机器人"
     const val CHAT_HISTORY_ENTER = "聊天记录"
 
-    const val WELCOME_AT_TOKEN = "{at}"
-    const val WELCOME_DEFAULT = "{at}欢迎加入本群，有问题直接问就好。"
-    const val WELCOME_SECTION = "入群欢迎"
-    const val WELCOME_ENABLE = "新成员入群时发欢迎语"
-    const val WELCOME_TEXT_LABEL = "欢迎词"
-    const val WELCOME_TEXT_HINT =
-        "写 {at} 的位置会换成对新成员的 @；不写的话会自动加在开头。欢迎词对所有已启用的群生效。"
 }

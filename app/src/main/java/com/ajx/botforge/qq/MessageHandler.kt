@@ -31,6 +31,20 @@ import kotlin.random.Random
  *
  * 只发一张图、不挂人格与历史，得到的回答只反映看图能力本身。
  */
+/**
+ * 按输入模态取专用模型。没配就回落到机器人绑定的主模型。
+ */
+private fun modelFor(
+    bot: Config.Bot,
+    models: List<Config.Model>,
+    modality: Config.Modality,
+    fallback: Config.Model
+): Config.Model {
+    val id = runCatching { Config.modalityModel(bot.id, modality) }.getOrDefault("")
+    if (id.isEmpty()) return fallback
+    return models.firstOrNull { it.id == id } ?: fallback
+}
+
 private fun describeImage(model: Config.Model, image: String): String? =
     ApiPool.chat(
         model = model,
@@ -168,9 +182,6 @@ object MessageHandler {
 
         val gateKey = bot.id + ":" + ev.groupOpenId
 
-        runCatching { PluginHooks.onGroupMessage(ctx, bot, ev) }
-            .onFailure { Logger.w("Plugin", "投递群消息事件失败：${it.message}") }
-
         if (!g.enabled) {
             Logger.i(
                 "GroupGate",
@@ -294,6 +305,9 @@ object MessageHandler {
             return HandleOutcome.SKIPPED
         }
 
+        // 按输入模态挑模型：图片走专用视觉模型，没配就用主模型。
+        val imageModel = modelFor(bot, models, Config.Modality.IMAGE, model)
+
         val kind = Intent.classify(text)
         val hint = Intent.hint(kind)
 
@@ -393,7 +407,7 @@ object MessageHandler {
         if (useAgent) {
             val r = AskGate.withSession(ev.scene, ev.userOpenId, ev.groupOpenId) {
                 AgentLoop.run(
-                    model = model,
+                    model = if (imagePayload.isNotEmpty()) imageModel else model,
                     system = sb.toString(),
                     history = history,
                     user = modelUser,
@@ -433,7 +447,8 @@ object MessageHandler {
             }
         } else {
             answer = ApiPool.chat(
-                model, sb.toString(), history, modelUser,
+                if (imagePayload.isNotEmpty()) imageModel else model,
+                sb.toString(), history, modelUser,
                 persona?.temperature ?: 0.8f,
                 persona?.maxTokens ?: model.maxTokens,
                 imagePayload
@@ -443,8 +458,8 @@ object MessageHandler {
         if (imagePayload.isNotEmpty()) {
             if (answer == null) {
                 // 接了图却给不出正文：这类网关会把图片悄悄丢掉。去掉图片重试，并记下来。
-                Logger.w("Img", "「${model.name}」带图请求没有返回正文，去掉图片重试")
-                Config.setVisionCap(model.id, "no")
+                Logger.w("Img", "「${imageModel.name}」带图请求没有返回正文，去掉图片重试")
+                Config.setVisionCap(imageModel.id, "no")
                 visionUnsupported = true
                 imagePayload = emptyList()
                 answer = ApiPool.chat(
@@ -459,20 +474,20 @@ object MessageHandler {
                 }
             } else {
                 // 有正文不代表真看了图：让模型自己说一句图里有什么。
-                val described = describeImage(model, imagePayload[0])
+                val described = describeImage(imageModel, imagePayload[0])
                 when {
                     described.isNullOrBlank() -> Logger.i(
                         "Img",
                         "「${model.name}」看图复核没有得到回答，暂不下结论"
                     )
                     looksLikeEdging(described) -> {
-                        Logger.w("Img", "「${model.name}」接图但复述不出图内容，记为看不了图")
-                        Config.setVisionCap(model.id, "no")
+                        Logger.w("Img", "「${imageModel.name}」接图但复述不出图内容，记为看不了图")
+                        Config.setVisionCap(imageModel.id, "no")
                         ReplySender.reply(bot, ev, Txt.MSG_IMAGE_NOT_SEEN)
                     }
                     else -> {
-                        Logger.i("Img", "「${model.name}」能说清图里内容，记为可看图：${described.take(30)}")
-                        Config.setVisionCap(model.id, "ok")
+                        Logger.i("Img", "「${imageModel.name}」能说清图里内容，记为可看图：${described.take(30)}")
+                        Config.setVisionCap(imageModel.id, "ok")
                     }
                 }
             }

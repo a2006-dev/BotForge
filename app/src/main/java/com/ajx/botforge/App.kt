@@ -13,6 +13,7 @@ class App : Application() {
         instance = this
         Config.init(this)
         com.ajx.botforge.plugin.PluginRegistry.init(this)
+        com.ajx.botforge.plugin.PluginHooks.install(this)
         val prefs = getSharedPreferences("botforge", MODE_PRIVATE)
         com.ajx.botforge.plugin.PluginGuard.init(prefs)
         com.ajx.botforge.data.AuthStore.init(prefs)

@@ -56,8 +56,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private const val MARKET_INDEX_URL =
-    "https://raw.githubusercontent.com/a2006-dev/BotForge-Plugins/main/index.json"
+private const val MARKET_RAW_BASE =
+    "https://raw.githubusercontent.com/a2006-dev/BotForge-Plugins/main/"
+
+/** 镜像源，按顺序回退：raw 被墙时自动换下一个。 */
+private val MARKET_MIRROR_BASES = listOf(
+    "https://cdn.jsdelivr.net/gh/a2006-dev/BotForge-Plugins@main/",
+    "https://raw.gitmirror.com/a2006-dev/BotForge-Plugins/main/",
+    "https://gh-proxy.com/" + MARKET_RAW_BASE,
+    "https://ghproxy.net/" + MARKET_RAW_BASE
+)
+
+/** 本次实际可用的源，用于把索引里的 raw 地址换到同一个源上。 */
+@Volatile private var marketBase = MARKET_RAW_BASE
 
 private const val MARKET_INDEX_API = 1
 
@@ -568,8 +579,8 @@ private fun installedVersions(packages: List<MarketPackage>): Map<String, String
     return out
 }
 
-private fun fetchMarketIndex(): String {
-    val conn = (URL(MARKET_INDEX_URL).openConnection() as HttpURLConnection).apply {
+private fun httpGet(url: String): String {
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = MARKET_TIMEOUT_MS
         readTimeout = MARKET_TIMEOUT_MS
@@ -585,6 +596,20 @@ private fun fetchMarketIndex(): String {
     } finally {
         conn.disconnect()
     }
+}
+
+private fun fetchMarketIndex(): String {
+    var last: Exception? = null
+    for (base in listOf(MARKET_RAW_BASE) + MARKET_MIRROR_BASES) {
+        try {
+            val text = httpGet(base + "index.json")
+            marketBase = base
+            return text
+        } catch (e: Exception) {
+            last = e
+        }
+    }
+    throw last ?: IOException("没有可用的索引源")
 }
 
 private fun parseMarketIndex(text: String): MarketIndex {
@@ -626,8 +651,7 @@ private fun readStringList(o: JSONObject, key: String): List<String> {
     return out
 }
 
-private fun downloadTo(url: String, dest: File): File {
-    if (url.isBlank()) throw IOException("下载地址为空")
+private fun downloadOnce(url: String, dest: File) {
     val conn = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = MARKET_TIMEOUT_MS
@@ -644,10 +668,35 @@ private fun downloadTo(url: String, dest: File): File {
             }
         }
         if (dest.length() <= 0L) throw IOException("下载到的文件为空")
-        return dest
     } finally {
         conn.disconnect()
     }
+}
+
+/**
+ * 下载插件包。索引里写的是 raw 地址，这里换到本次拉索引成功的那个源；
+ * 失败再依次试其余镜像，避免因为一个源被墙装不上。
+ */
+private fun downloadTo(url: String, dest: File): File {
+    if (url.isBlank()) throw IOException("下载地址为空")
+    val candidates = if (url.startsWith(MARKET_RAW_BASE)) {
+        val rel = url.removePrefix(MARKET_RAW_BASE)
+        val bases = listOf(marketBase, MARKET_RAW_BASE) + MARKET_MIRROR_BASES
+        bases.distinct().map { it + rel }
+    } else {
+        listOf(url)
+    }
+    var last: Exception? = null
+    for (c in candidates) {
+        try {
+            runCatching { dest.delete() }
+            downloadOnce(c, dest)
+            return dest
+        } catch (e: Exception) {
+            last = e
+        }
+    }
+    throw last ?: IOException("下载失败")
 }
 
 private fun sha256Hex(file: File): String {

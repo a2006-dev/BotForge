@@ -264,8 +264,6 @@ object Config {
 
         val memberEventEnabled: Boolean = false,
 
-        val welcomeEnabled: Boolean = false,
-        val welcomeText: String = ""
     ) {
         val computedIntents: Long
             get() = Config.GROUP_INTENTS or (if (memberEventEnabled) Config.GROUP_MEMBER_INTENT else 0L)
@@ -357,8 +355,6 @@ object Config {
                     GROUP_INTENTS or (if (memberEvent) GROUP_MEMBER_INTENT else 0L),
                     gs,
                     memberEvent,
-                    o.optBoolean("welcomeEnabled", false),
-                    o.optString("welcomeText")
                 )
             )
         }
@@ -386,8 +382,6 @@ object Config {
             o.put("enabled", b.enabled)
             o.put("intents", b.computedIntents)
             o.put("memberEvent", b.memberEventEnabled)
-            o.put("welcomeEnabled", b.welcomeEnabled)
-            o.put("welcomeText", b.welcomeText)
             val ga = JSONArray()
             b.groups.forEach { g ->
                 val go = JSONObject()
@@ -775,6 +769,33 @@ object Config {
     var ttsModelId: String
         get() = sp.getString("tts_model_id", "breeze-tts-2") ?: "breeze-tts-2"
         set(v) = sp.edit().putString("tts_model_id", v.trim()).apply()
+
+    /**
+     * 按输入模态分配模型。
+     *
+     * 一项留空就回到该机器人绑定的主模型；填了才用专用模型。
+     * 这样能用的模型可以只管文本，看图、看视频交给真正支持的模型。
+     */
+    enum class Modality(val key: String, val label: String) {
+        TEXT("chat", "文本对话"),
+        IMAGE("image", "图片识别"),
+        AUDIO("audio", "语音理解"),
+        VIDEO("video", "视频理解"),
+        TOOL("tool", "工具调用"),
+        VISION_OCR("ocr", "图片转文字")
+    }
+
+    fun modalityModel(botId: String, modality: Modality): String =
+        sp.getString("modality_" + modality.key + "_" + botId, "") ?: ""
+
+    fun setModalityModel(botId: String, modality: Modality, modelId: String) {
+        val v = modelId.trim()
+        if (v.isEmpty()) {
+            sp.edit().remove("modality_" + modality.key + "_" + botId).apply()
+        } else {
+            sp.edit().putString("modality_" + modality.key + "_" + botId, v).apply()
+        }
+    }
 
     var creditAutoClaim: Boolean
         get() = sp.getBoolean("credit_auto_claim", true)

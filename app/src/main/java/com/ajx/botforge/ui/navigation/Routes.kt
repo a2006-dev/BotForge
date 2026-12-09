@@ -15,6 +15,7 @@ object Routes {
     const val MODEL_HUB = "models/hub"
     const val MODELS = "models"
     const val MODEL_EDIT = "models/edit"
+    const val MODEL_ASSIGN = "models/assign"
     const val LOGS = "logs"
     const val SETTINGS = "settings"
     const val TTS_LOGIN = "settings/tts-login"
