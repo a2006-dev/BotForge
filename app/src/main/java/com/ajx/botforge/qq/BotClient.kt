@@ -84,6 +84,12 @@ class BotClient(
             size > 400
     }
 
+    /** 已按艾特处理过的消息 id，同样用 LRU，防止同一条 @ 事件重复回。 */
+    private val atSeen = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
+            size > 200
+    }
+
     fun start() {
         if (running) return
         running = true
@@ -500,7 +506,7 @@ class BotClient(
         val author = d.optJSONObject("author")?.optString("member_openid") ?: ""
         val images = parseImages(d)
 
-        if (msgId.isEmpty() || !isFresh(msgId)) return
+        if (msgId.isEmpty() || !isFresh(msgId, atMe)) return
 
         // 插件先拿到每一条群消息：群未配置或未启用 AI 时，群管仍要能看到。
         runCatching { PluginHooks.onGroupMessage(cfg, Event("group", groupOpenId, author, msgId, content, d, images, atMe)) }
@@ -515,7 +521,8 @@ class BotClient(
         val ev = Event("group", groupOpenId, author, msgId, content, d, images, atMe)
         Logger.i(
             "Bot",
-            "→ 群消息 ${content.take(40)}${if (images.isNotEmpty()) " [图${images.size}]" else ""}"
+            "→ 群消息${if (atMe) "（艾特）" else ""} ${content.take(40)}" +
+                (if (images.isNotEmpty()) " [图${images.size}]" else "")
         )
         enqueue(ev, atMe)
     }
@@ -821,17 +828,33 @@ class BotClient(
             while (it.hasNext()) {
                 if (now - it.next().value > seenTtlMs) it.remove()
             }
+            val at = atSeen.entries.iterator()
+            while (at.hasNext()) {
+                if (now - at.next().value > seenTtlMs) at.remove()
+            }
         }
     }
 
-    private fun isFresh(msgId: String): Boolean {
+    /**
+     * 同一条 @ 消息 QQ 会同时推 GROUP_AT_MESSAGE_CREATE 和 GROUP_MESSAGE_CREATE，id 相同。
+     * 先到的普通消息若把 id 占住，真正的 @ 事件就会被当成重复丢掉，
+     * 结果开了「只回复艾特」之后永远不会回。带 atMe 的那份必须放行一次。
+     */
+    private fun isFresh(msgId: String, atMe: Boolean): Boolean {
         synchronized(seen) {
             pruneSeen(System.currentTimeMillis())
-            if (seen.containsKey(msgId)) {
+            val known = seen[msgId]
+            if (known != null) {
+                if (atMe && !atSeen.contains(msgId)) {
+                    atSeen[msgId] = System.currentTimeMillis()
+                    Logger.i("Bot", "该消息的 @ 事件后到，按艾特处理")
+                    return true
+                }
                 Logger.i("Bot", "重复消息，跳过")
                 return false
             }
             seen[msgId] = System.currentTimeMillis()
+            if (atMe) atSeen[msgId] = System.currentTimeMillis()
         }
         return true
     }
