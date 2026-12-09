@@ -424,7 +424,7 @@ private fun ConfiguredGroupsBlock(
     onDelete: (Config.GroupCfg) -> Unit,
     onRelease: (Config.GroupCfg) -> Unit,
     onOpenMembers: (String) -> Unit,
-    onOpenHistory: (String, String) -> Unit = { _, _ -> },
+    onOpenHistory: (Config.GroupCfg) -> Unit = {},
     onToggleEnabled: (Config.GroupCfg) -> Unit,
     onToggleRequireAt: (Config.GroupCfg) -> Unit
 ) {
@@ -490,7 +490,7 @@ private fun ConfiguredGroupsBlock(
                     busy = rowBusy[g.groupOpenId] == true,
                     observed = seen.firstOrNull { it.groupOpenId == g.groupOpenId },
                     onOpenMembers = { onOpenMembers(g.groupOpenId) },
-                    onOpenHistory = { onOpenHistory(g.groupOpenId, g.note) },
+                    onOpenHistory = { onOpenHistory(g) },
                     onEdit = { onEdit(g) },
                     onDelete = { onDelete(g) },
                     onRelease = { onRelease(g) },
