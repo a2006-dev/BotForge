@@ -22,6 +22,8 @@ import com.ajx.botforge.ui.screens.CapabilitiesScreen
 import com.ajx.botforge.ui.screens.DashboardScreen
 import com.ajx.botforge.ui.screens.ExtensionDetailScreen
 import com.ajx.botforge.ui.screens.ExtensionHubScreen
+import com.ajx.botforge.ui.text.Txt
+import com.ajx.botforge.ui.screens.ChatHistoryScreen
 import com.ajx.botforge.ui.screens.FriendListScreen
 import com.ajx.botforge.ui.screens.GroupListScreen
 import com.ajx.botforge.ui.screens.GroupMembersScreen
@@ -118,6 +120,9 @@ fun AppNavHost(
                     },
                     onOpenFriends = {
                         navController.navigate(Routes.botFriends(botId))
+                    },
+                    onOpenHistory = { gid, name ->
+                        navController.navigate(Routes.chatHistory(botId, "group", gid, name))
                     }
                 )
             }
@@ -153,6 +158,33 @@ fun AppNavHost(
             ) { entry ->
                 FriendListScreen(
                     botId = entry.arguments?.getString("botId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onOpenHistory = { uid, name ->
+                        navController.navigate(
+                            Routes.chatHistory(
+                                entry.arguments?.getString("botId").orEmpty(),
+                                "c2c", uid, name
+                            )
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = "${Routes.CHAT_HISTORY}?botId={botId}&scene={scene}&targetId={targetId}&title={title}",
+                arguments = listOf(
+                    navArgument("botId") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("scene") { type = NavType.StringType; defaultValue = "group" },
+                    navArgument("targetId") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" }
+                )
+            ) { entry ->
+                val args = entry.arguments
+                ChatHistoryScreen(
+                    botId = args?.getString("botId").orEmpty(),
+                    scene = args?.getString("scene").orEmpty().ifEmpty { "group" },
+                    targetId = args?.getString("targetId").orEmpty(),
+                    title = args?.getString("title").orEmpty().ifEmpty { Txt.CHAT_HISTORY_ENTER },
                     onBack = { navController.popBackStack() }
                 )
             }

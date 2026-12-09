@@ -56,7 +56,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun FriendListScreen(
     botId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenHistory: (String, String) -> Unit = { _, _ -> }
 ) {
     val c = botColors
     val scope = rememberCoroutineScope()
@@ -187,7 +188,11 @@ fun FriendListScreen(
                     contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
                 ) {
                     items(shown, key = { it.userOpenId }) { f ->
-                        FriendCard(friend = f, onRemove = { pendingRemove = f })
+                        FriendCard(
+                            friend = f,
+                            onRemove = { pendingRemove = f },
+                            onOpenHistory = { onOpenHistory(f.userOpenId, f.displayName()) }
+                        )
                         Spacer(Modifier.height(Spacing.sm))
                     }
                 }
@@ -219,7 +224,8 @@ fun FriendListScreen(
 @Composable
 private fun FriendCard(
     friend: FriendRegistry.SeenFriend,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onOpenHistory: () -> Unit
 ) {
     val c = botColors
     Column(
@@ -288,6 +294,8 @@ private fun FriendCard(
 
         Spacer(Modifier.height(Spacing.sm))
         SmallButton(text = Txt.FRIEND_REMOVE_ACTION, onClick = onRemove)
+        Spacer(Modifier.height(Spacing.xs))
+        SmallButton(text = Txt.CHAT_HISTORY_ENTER, onClick = onOpenHistory)
     }
 }
 

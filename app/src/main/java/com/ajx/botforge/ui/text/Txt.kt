@@ -2396,4 +2396,19 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
         "（当前模型看不了图，我先把图片放在一边了。想让我看图的话，换一个支持图片输入的模型试试。）"
     const val PROMPT_IMAGE_NOTE_FMT =
         "【看图要求】用户发了 %d 张图片，请结合图片内容回答，说到图里的具体东西，别只说“我看到一张图片”。"
+
+    const val CHAT_HISTORY_COUNT_FMT = "%d 条对话"
+    const val CHAT_HISTORY_EMPTY = "还没有和机器人聊过"
+    const val CHAT_HISTORY_LOADING = "读取中…"
+    const val CHAT_HISTORY_SOMEONE = "对方"
+    const val CHAT_HISTORY_BOT = "机器人"
+    const val CHAT_HISTORY_ENTER = "聊天记录"
+
+    const val WELCOME_AT_TOKEN = "{at}"
+    const val WELCOME_DEFAULT = "{at}欢迎加入本群，有问题直接问就好。"
+    const val WELCOME_SECTION = "入群欢迎"
+    const val WELCOME_ENABLE = "新成员入群时发欢迎语"
+    const val WELCOME_TEXT_LABEL = "欢迎词"
+    const val WELCOME_TEXT_HINT =
+        "写 {at} 的位置会换成对新成员的 @；不写的话会自动加在开头。欢迎词对所有已启用的群生效。"
 }

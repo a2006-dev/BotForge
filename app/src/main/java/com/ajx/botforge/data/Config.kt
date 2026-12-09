@@ -262,7 +262,10 @@ object Config {
         val intents: Long = 1L shl 25,
         val groups: List<GroupCfg> = emptyList(),
 
-        val memberEventEnabled: Boolean = false
+        val memberEventEnabled: Boolean = false,
+
+        val welcomeEnabled: Boolean = false,
+        val welcomeText: String = ""
     ) {
         val computedIntents: Long
             get() = Config.GROUP_INTENTS or (if (memberEventEnabled) Config.GROUP_MEMBER_INTENT else 0L)
@@ -353,7 +356,9 @@ object Config {
                     o.optBoolean("enabled", true),
                     GROUP_INTENTS or (if (memberEvent) GROUP_MEMBER_INTENT else 0L),
                     gs,
-                    memberEvent
+                    memberEvent,
+                    o.optBoolean("welcomeEnabled", false),
+                    o.optString("welcomeText")
                 )
             )
         }
@@ -381,6 +386,8 @@ object Config {
             o.put("enabled", b.enabled)
             o.put("intents", b.computedIntents)
             o.put("memberEvent", b.memberEventEnabled)
+            o.put("welcomeEnabled", b.welcomeEnabled)
+            o.put("welcomeText", b.welcomeText)
             val ga = JSONArray()
             b.groups.forEach { g ->
                 val go = JSONObject()

@@ -590,6 +590,33 @@ class BotClient(
             "Bot",
             String.format(Txt.MEMBER_EVENT_ADDED_FMT, groupOpenId.takeLast(6), memberOpenId.takeLast(6))
         )
+        welcomeNewMember(groupOpenId, memberOpenId)
+    }
+
+    /**
+     * 新成员入群欢迎。
+     *
+     * 只在该群启用、且机器人开了欢迎开关时发。欢迎词里写 {at} 的位置会被换成对成员的 @，
+     * 不写 {at} 就在开头补一个，保证新人能被提到。
+     */
+    private fun welcomeNewMember(groupOpenId: String, memberOpenId: String) {
+        if (!cfg.welcomeEnabled) return
+        val group = cfg.groups.firstOrNull { it.groupOpenId == groupOpenId } ?: return
+        if (!group.enabled) return
+        val tpl = cfg.welcomeText.trim().ifEmpty { Txt.WELCOME_DEFAULT }
+        val text = if (tpl.contains(Txt.WELCOME_AT_TOKEN)) {
+            tpl.replace(Txt.WELCOME_AT_TOKEN, "@$memberOpenId ")
+        } else {
+            "@$memberOpenId $tpl"
+        }
+        runCatching {
+            val ok = QqApi.sendGroup(this, groupOpenId, text)
+            if (ok) {
+                Logger.i("Bot", "已欢迎新成员 ${memberOpenId.takeLast(6)}")
+            } else {
+                Logger.w("Bot", "欢迎消息发送失败：${memberOpenId.takeLast(6)}")
+            }
+        }.onFailure { Logger.w("Bot", "欢迎消息异常：${it.message}") }
     }
 
     private fun onGroupMemberRemove(obj: JSONObject) {

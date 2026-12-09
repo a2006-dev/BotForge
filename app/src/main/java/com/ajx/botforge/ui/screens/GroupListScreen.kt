@@ -75,6 +75,7 @@ fun GroupListScreen(
     botId: String,
     onBack: () -> Unit,
     onOpenMembers: (String) -> Unit = {},
+    onOpenHistory: (String, String) -> Unit = { _, _ -> },
     onOpenFriends: () -> Unit = {}
 ) {
     val c = botColors
@@ -306,6 +307,7 @@ fun GroupListScreen(
                 onDelete = { pendingDelete = it },
                 onRelease = { pendingRelease = it },
                 onOpenMembers = { onOpenMembers(it) },
+                onOpenHistory = { onOpenHistory(it.groupOpenId, it.note) },
                 onToggleEnabled = { saveConfig(it.copy(enabled = !it.enabled)) },
                 onToggleRequireAt = { saveConfig(it.copy(requireAt = !it.requireAt)) }
             )
@@ -577,6 +579,7 @@ fun groupToolSummary(g: Config.GroupCfg): String {
     busy: Boolean,
     observed: GroupRegistry.SeenGroup?,
     onOpenMembers: () -> Unit,
+    onOpenHistory: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onRelease: () -> Unit,
@@ -680,6 +683,7 @@ fun groupToolSummary(g: Config.GroupCfg): String {
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.sm)) {
             SmallButton(text = Txt.EDIT, enabled = !busy, onClick = onEdit)
             SmallButton(text = Txt.MEMBER_ENTER, enabled = !busy, onClick = onOpenMembers)
+            SmallButton(text = Txt.CHAT_HISTORY_ENTER, enabled = !busy, onClick = onOpenHistory)
             SmallButton(text = Txt.DELETE, enabled = !busy, onClick = onDelete)
             SmallButton(
                 text = Txt.GROUP_REMOVE_ACTION,

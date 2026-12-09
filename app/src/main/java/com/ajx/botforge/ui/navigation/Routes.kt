@@ -7,6 +7,7 @@ object Routes {
     const val BOT_GROUPS = "bots/groups"
     const val BOT_GROUP_MEMBERS = "bots/groups/members"
     const val BOT_FRIENDS = "bots/friends"
+    const val CHAT_HISTORY = "bots/history"
     const val PERSONAS = "personas"
     const val PERSONA_EDIT = "personas/edit"
 
@@ -47,6 +48,11 @@ object Routes {
         "$BOT_GROUP_MEMBERS?botId=$botId&groupOpenId=$groupOpenId"
 
     fun botFriends(botId: String): String = "$BOT_FRIENDS?botId=$botId"
+
+    /** 群聊传 groupOpenId，私聊传 userOpenId；title 用会话名字。 */
+    fun chatHistory(botId: String, scene: String, targetId: String, title: String): String =
+        "$CHAT_HISTORY?botId=$botId&scene=$scene&targetId=${java.net.URLEncoder.encode(targetId, "UTF-8")}" +
+            "&title=${java.net.URLEncoder.encode(title, "UTF-8")}"
 
     fun personaEdit(id: String? = null): String =
         if (id.isNullOrEmpty()) PERSONA_EDIT else "$PERSONA_EDIT?id=$id"
