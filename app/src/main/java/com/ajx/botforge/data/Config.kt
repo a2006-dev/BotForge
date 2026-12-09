@@ -484,7 +484,18 @@ object Config {
         val maxTokens: Int = 400,
         val pool: List<PoolEntry> = emptyList(),
 
-        val thinking: String = "default"
+        val thinking: String = "default",
+
+        val temperature: String = "",
+        val topP: String = "",
+        val topK: String = "",
+        val presencePenalty: String = "",
+        val frequencyPenalty: String = "",
+        val seed: String = "",
+        val stop: String = "",
+        val anthropicVersion: String = "",
+        val extraHeaders: String = "",
+        val extraBody: String = ""
     )
 
     fun loadModels(): MutableList<Model> = when (val r = loadModelsResult()) {
@@ -513,7 +524,17 @@ object Config {
                     o.optInt("timeout", 120),
                     o.optInt("maxTokens", 400),
                     readPool(o.optJSONArray("pool"), o.optString("id")),
-                    o.optString("thinking", "default")
+                    o.optString("thinking", "default"),
+                    o.optString("temperature", ""),
+                    o.optString("topP", ""),
+                    o.optString("topK", ""),
+                    o.optString("presencePenalty", ""),
+                    o.optString("frequencyPenalty", ""),
+                    o.optString("seed", ""),
+                    o.optString("stop", ""),
+                    o.optString("anthropicVersion", ""),
+                    o.optString("extraHeaders", ""),
+                    o.optString("extraBody", "")
                 )
             )
         }
@@ -537,6 +558,16 @@ object Config {
             o.put("model", m.model); o.put("type", m.type)
             o.put("timeout", m.timeout); o.put("maxTokens", m.maxTokens)
             o.put("thinking", m.thinking)
+            o.put("temperature", m.temperature)
+            o.put("topP", m.topP)
+            o.put("topK", m.topK)
+            o.put("presencePenalty", m.presencePenalty)
+            o.put("frequencyPenalty", m.frequencyPenalty)
+            o.put("seed", m.seed)
+            o.put("stop", m.stop)
+            o.put("anthropicVersion", m.anthropicVersion)
+            o.put("extraHeaders", m.extraHeaders)
+            o.put("extraBody", m.extraBody)
             o.put("pool", writePool(m.pool, m.id))
             arr.put(o)
         }

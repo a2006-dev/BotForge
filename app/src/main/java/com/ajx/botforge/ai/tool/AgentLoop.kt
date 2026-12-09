@@ -497,10 +497,14 @@ object AgentLoop {
         val body = JSONObject()
             .put("model", model.model)
             .put("messages", msgs)
-            .put("temperature", temperature.toDouble())
             .put("max_tokens", maxTokens)
             .put("stream", false)
+        com.ajx.botforge.ai.RequestShape.applyOpenAi(body, model, temperature)
         applyThinking(body, model)
+        com.ajx.botforge.ai.RequestShape.merge(
+            body,
+            com.ajx.botforge.ai.RequestShape.extraBody(model.extraBody)
+        )
         if (tools != null && tools.length() > 0) {
             body.put("tools", tools)
             body.put("tool_choice", "auto")
@@ -515,6 +519,9 @@ object AgentLoop {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Authorization", "Bearer ${model.apiKey}")
                 setRequestProperty("Accept", "application/json")
+                com.ajx.botforge.ai.RequestShape.headers(model.extraHeaders).forEach { (k, v) ->
+                    setRequestProperty(k, v)
+                }
             }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

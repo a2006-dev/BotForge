@@ -28,6 +28,7 @@ import com.ajx.botforge.ui.screens.GroupMembersScreen
 import com.ajx.botforge.ui.screens.LogScreen
 import com.ajx.botforge.ui.screens.MemoryScreen
 import com.ajx.botforge.ui.screens.ModelEditScreen
+import com.ajx.botforge.ui.screens.ModelHubScreen
 import com.ajx.botforge.ui.screens.ModelListScreen
 import com.ajx.botforge.ui.screens.LearnedProfileScreen
 import com.ajx.botforge.ui.screens.PersonaEditScreen
@@ -64,7 +65,7 @@ fun AppNavHost(
             composable(Routes.DASHBOARD) {
                 DashboardScreen(
                     onOpenBots = { navController.navigate(Routes.BOTS) },
-                    onOpenModels = { navController.navigate(Routes.MODELS) },
+                    onOpenModels = { navController.navigate(Routes.MODEL_HUB) },
                     onOpenLogs = { navController.navigate(Routes.LOGS) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
@@ -197,6 +198,15 @@ fun AppNavHost(
                 )
             }
 
+            composable(Routes.MODEL_HUB) {
+                ModelHubScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLlm = { navController.navigate(Routes.MODELS) },
+                    onOpenTtsAccounts = { navController.navigate(Routes.SETTINGS) },
+                    onOpenAssignment = { navController.navigate(Routes.BOTS) }
+                )
+            }
+
             composable(Routes.MODELS) {
                 ModelListScreen(
                     onBack = { navController.popBackStack() },
@@ -235,7 +245,7 @@ fun AppNavHost(
                     onOpenToolPackages = { navController.navigate(Routes.TOOL_PACKAGES) },
                     onOpenCapabilities = { navController.navigate(Routes.CAPABILITIES) },
                     onOpenPersonas = { navController.navigate(Routes.PERSONAS) },
-                    onOpenModels = { navController.navigate(Routes.MODELS) },
+                    onOpenModels = { navController.navigate(Routes.MODEL_HUB) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenTerminal = { navController.navigate(Routes.TERMINAL) },
                     onOpenTokenStats = { navController.navigate(Routes.TOKEN_STATS) },

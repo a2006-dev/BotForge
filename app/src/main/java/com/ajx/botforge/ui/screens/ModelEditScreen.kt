@@ -83,7 +83,11 @@ private val THINKING_OPTIONS = listOf(
 )
 
 private fun probeSignature(m: Config.Model): String =
-    listOf(m.baseUrl, m.model, m.type, m.timeout.toString(), m.maxTokens.toString(), m.thinking).joinToString("|")
+    listOf(
+        m.baseUrl, m.model, m.type, m.timeout.toString(), m.maxTokens.toString(), m.thinking,
+        m.temperature, m.topP, m.topK, m.presencePenalty, m.frequencyPenalty,
+        m.seed, m.stop, m.anthropicVersion, m.extraHeaders, m.extraBody
+    ).joinToString("|")
 
 private fun clockOf(at: Long): String =
     if (at <= 0L) "—" else SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(at))
@@ -110,6 +114,16 @@ fun ModelEditScreen(
     var timeout by remember { mutableStateOf("120") }
     var maxTokens by remember { mutableStateOf("400") }
     var thinking by remember { mutableStateOf("default") }
+    var temperature by remember { mutableStateOf("") }
+    var topP by remember { mutableStateOf("") }
+    var topK by remember { mutableStateOf("") }
+    var presencePenalty by remember { mutableStateOf("") }
+    var frequencyPenalty by remember { mutableStateOf("") }
+    var seed by remember { mutableStateOf("") }
+    var stopWords by remember { mutableStateOf("") }
+    var anthropicVersion by remember { mutableStateOf("") }
+    var extraHeaders by remember { mutableStateOf("") }
+    var extraBody by remember { mutableStateOf("") }
 
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ModelProbe.PingResult?>(null) }
@@ -129,7 +143,14 @@ fun ModelEditScreen(
     var pool by remember { mutableStateOf<List<Config.PoolEntry>>(emptyList()) }
     var resetTick by remember { mutableStateOf(0) }
 
-    var advancedExpanded by remember { mutableStateOf(false) }
+    var apiOpen by remember { mutableStateOf(true) }
+    var testOpen by remember { mutableStateOf(false) }
+    var protocolOpen by remember { mutableStateOf(false) }
+    var paramsOpen by remember { mutableStateOf(false) }
+    var samplingOpen by remember { mutableStateOf(false) }
+    var thinkingOpen by remember { mutableStateOf(false) }
+    var requestOpen by remember { mutableStateOf(false) }
+    var poolOpen by remember { mutableStateOf(false) }
 
     var initialSnapshot by remember { mutableStateOf<String?>(null) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
@@ -150,6 +171,16 @@ fun ModelEditScreen(
             timeout,
             maxTokens,
             thinking,
+            temperature,
+            topP,
+            topK,
+            presencePenalty,
+            frequencyPenalty,
+            seed,
+            stopWords,
+            anthropicVersion,
+            extraHeaders,
+            extraBody,
             poolPart
         ).joinToString("|")
     }
@@ -180,6 +211,16 @@ fun ModelEditScreen(
                     timeout = m.timeout.toString()
                     maxTokens = m.maxTokens.toString()
                     thinking = m.thinking
+                    temperature = m.temperature
+                    topP = m.topP
+                    topK = m.topK
+                    presencePenalty = m.presencePenalty
+                    frequencyPenalty = m.frequencyPenalty
+                    seed = m.seed
+                    stopWords = m.stop
+                    anthropicVersion = m.anthropicVersion
+                    extraHeaders = m.extraHeaders
+                    extraBody = m.extraBody
                     pool = m.pool
                 }
             } catch (e: Exception) {
@@ -208,7 +249,17 @@ fun ModelEditScreen(
         timeout = (timeout.toIntOrNull() ?: 120).coerceIn(5, 600),
         maxTokens = (maxTokens.toIntOrNull() ?: 400).coerceIn(32, 32000),
         pool = pool,
-        thinking = thinking
+        thinking = thinking,
+        temperature = temperature.trim(),
+        topP = topP.trim(),
+        topK = topK.trim(),
+        presencePenalty = presencePenalty.trim(),
+        frequencyPenalty = frequencyPenalty.trim(),
+        seed = seed.trim(),
+        stop = stopWords.trim(),
+        anthropicVersion = anthropicVersion.trim(),
+        extraHeaders = extraHeaders.trim(),
+        extraBody = extraBody.trim()
     )
 
     val sig = probeSignature(draftModel())
@@ -332,7 +383,17 @@ fun ModelEditScreen(
                         timeout = (timeout.toIntOrNull() ?: 120).coerceIn(5, 600),
                         maxTokens = (maxTokens.toIntOrNull() ?: 400).coerceIn(32, 32000),
                         pool = pool,
-                        thinking = thinking
+                        thinking = thinking,
+                        temperature = temperature.trim(),
+                        topP = topP.trim(),
+                        topK = topK.trim(),
+                        presencePenalty = presencePenalty.trim(),
+                        frequencyPenalty = frequencyPenalty.trim(),
+                        seed = seed.trim(),
+                        stop = stopWords.trim(),
+                        anthropicVersion = anthropicVersion.trim(),
+                        extraHeaders = extraHeaders.trim(),
+                        extraBody = extraBody.trim()
                     )
                 )
                 saving = false
@@ -364,402 +425,537 @@ fun ModelEditScreen(
                 Spacer(Modifier.height(Spacing.md))
             }
 
-            SectionHeader(Txt.MODELEDIT_SECTION_API)
-            Spacer(Modifier.height(Spacing.sm))
-            FormField(
-                label = Txt.MODELEDIT_NAME_LABEL,
-                value = name,
-                onValueChange = { name = it },
-                placeholder = Txt.MODEL_NAME_PLACEHOLDER
-            )
-            Spacer(Modifier.height(Spacing.md))
-            FormField(
-                label = Txt.MODEL_BASEURL_LABEL,
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
-                placeholder = "http://127.0.0.1:7863/v1",
-                keyboardType = KeyboardType.Uri,
-                helper = Txt.FIELD_BASEURL_HELP
-            )
-            Spacer(Modifier.height(Spacing.md))
-            PasswordField(
-                label = Txt.MODEL_APIKEY_LABEL,
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                placeholder = if (hasKey) Txt.MODEL_KEY_KEEP else Txt.NOT_SET,
-                helper = Txt.MODELEDIT_APIKEY_HELP
-            )
-            Spacer(Modifier.height(Spacing.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusBadge(
-                    text = if (hasKey) Txt.MODEL_KEY_SAVED else Txt.MODEL_KEY_MISSING,
-                    tone = if (hasKey) StatusTone.Success else StatusTone.Warning
-                )
-                if (hasKey) {
-                    Spacer(Modifier.width(Spacing.sm))
-                    TextButton(
-                        text = if (clearingKey) Txt.LOADING else Txt.MODELEDIT_KEY_CLEAR,
-                        color = c.danger,
-                        enabled = !clearingKey,
-                        onClick = { if (!clearingKey) showClearKey = true }
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_API,
+                open = apiOpen,
+                onToggle = { apiOpen = !apiOpen }
+            ) {
+                    FormField(
+                        label = Txt.MODELEDIT_NAME_LABEL,
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = Txt.MODEL_NAME_PLACEHOLDER
                     )
-                }
-            }
-            if (hasKey) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = Txt.MODEL_KEY_KEEP,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-            }
-            Spacer(Modifier.height(Spacing.md))
-            FormField(
-                label = Txt.MODELEDIT_MODEL_LABEL,
-                value = model,
-                onValueChange = { model = it },
-                placeholder = "deepseek-flash",
-                helper = Txt.FIELD_MODEL_HELP
-            )
-            if (modelNameBad) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = String.format(
-                        Locale.US,
-                        Txt.MODEL_NAME_UNKNOWN_FMT,
-                        model.trim(),
-                        fetched.joinToString("、") { it.id }
-                    ),
-                    color = c.danger,
-                    fontSize = FontSize.caption,
-                    lineHeight = LineHeight.normal
-                )
-            } else if (modelNameKnown == true && model.isNotBlank()) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = Txt.MODEL_NAME_CHECKED,
-                    color = c.success,
-                    fontSize = FontSize.caption
-                )
-            } else if (modelNameKnown == null && model.any { it.isUpperCase() }) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = Txt.MODEL_NAME_SKIPPED,
-                    color = c.textLow,
-                    fontSize = FontSize.caption,
-                    lineHeight = LineHeight.normal
-                )
-            }
-            Spacer(Modifier.height(Spacing.sm))
-            TextButton(
-                text = if (fetching) Txt.MP_FETCHING else Txt.MP_FETCH_BTN,
-                onClick = { if (!fetching) doFetch() },
-                color = c.brand
-            )
-            if (fetchMsg != null) {
-                Spacer(Modifier.height(Spacing.xs))
-                StatusBadge(
-                    text = fetchMsg!!,
-                    tone = if (fetched.isEmpty()) StatusTone.Warning else StatusTone.Success
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = String.format(Locale.US, Txt.MODELEDIT_FETCHED_AT_FMT, clockOf(fetchedAt)),
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-                if (fetchStale) {
-                    Spacer(Modifier.height(Spacing.xxs))
-                    Text(
-                        text = Txt.MODELEDIT_FETCH_STALE,
-                        color = c.warning,
-                        fontSize = FontSize.caption,
-                        lineHeight = LineHeight.normal
+                    Spacer(Modifier.height(Spacing.md))
+                    FormField(
+                        label = Txt.MODEL_BASEURL_LABEL,
+                        value = baseUrl,
+                        onValueChange = { baseUrl = it },
+                        placeholder = "http://127.0.0.1:7863/v1",
+                        keyboardType = KeyboardType.Uri,
+                        helper = Txt.FIELD_BASEURL_HELP
                     )
-                }
-            }
-            if (showPicker && fetched.isNotEmpty()) {
-                Spacer(Modifier.height(Spacing.sm))
-                Text(
-                    text = Txt.MP_PICK_HINT_ID,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                for (info in fetched) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                model = info.id
-                                showPicker = false
-                            }
-                            .padding(vertical = Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = info.id,
-                            color = if (info.id == model) c.brand else c.textHigh,
-                            fontSize = FontSize.caption,
-                            fontWeight = if (info.id == model) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.weight(1f)
+                    Spacer(Modifier.height(Spacing.md))
+                    PasswordField(
+                        label = Txt.MODEL_APIKEY_LABEL,
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        placeholder = if (hasKey) Txt.MODEL_KEY_KEEP else Txt.NOT_SET,
+                        helper = Txt.MODELEDIT_APIKEY_HELP
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusBadge(
+                            text = if (hasKey) Txt.MODEL_KEY_SAVED else Txt.MODEL_KEY_MISSING,
+                            tone = if (hasKey) StatusTone.Success else StatusTone.Warning
                         )
-                        if (info.display != info.id) {
+                        if (hasKey) {
+                            Spacer(Modifier.width(Spacing.sm))
+                            TextButton(
+                                text = if (clearingKey) Txt.LOADING else Txt.MODELEDIT_KEY_CLEAR,
+                                color = c.danger,
+                                enabled = !clearingKey,
+                                onClick = { if (!clearingKey) showClearKey = true }
+                            )
+                        }
+                    }
+                    if (hasKey) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = Txt.MODEL_KEY_KEEP,
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.md))
+                    FormField(
+                        label = Txt.MODELEDIT_MODEL_LABEL,
+                        value = model,
+                        onValueChange = { model = it },
+                        placeholder = "deepseek-flash",
+                        helper = Txt.FIELD_MODEL_HELP
+                    )
+                    if (modelNameBad) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                Txt.MODEL_NAME_UNKNOWN_FMT,
+                                model.trim(),
+                                fetched.joinToString("、") { it.id }
+                            ),
+                            color = c.danger,
+                            fontSize = FontSize.caption,
+                            lineHeight = LineHeight.normal
+                        )
+                    } else if (modelNameKnown == true && model.isNotBlank()) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = Txt.MODEL_NAME_CHECKED,
+                            color = c.success,
+                            fontSize = FontSize.caption
+                        )
+                    } else if (modelNameKnown == null && model.any { it.isUpperCase() }) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = Txt.MODEL_NAME_SKIPPED,
+                            color = c.textLow,
+                            fontSize = FontSize.caption,
+                            lineHeight = LineHeight.normal
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.sm))
+                    TextButton(
+                        text = if (fetching) Txt.MP_FETCHING else Txt.MP_FETCH_BTN,
+                        onClick = { if (!fetching) doFetch() },
+                        color = c.brand
+                    )
+                    if (fetchMsg != null) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        StatusBadge(
+                            text = fetchMsg!!,
+                            tone = if (fetched.isEmpty()) StatusTone.Warning else StatusTone.Success
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = String.format(Locale.US, Txt.MODELEDIT_FETCHED_AT_FMT, clockOf(fetchedAt)),
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+                        if (fetchStale) {
+                            Spacer(Modifier.height(Spacing.xxs))
                             Text(
-                                text = info.display,
+                                text = Txt.MODELEDIT_FETCH_STALE,
+                                color = c.warning,
+                                fontSize = FontSize.caption,
+                                lineHeight = LineHeight.normal
+                            )
+                        }
+                    }
+                    if (showPicker && fetched.isNotEmpty()) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            text = Txt.MP_PICK_HINT_ID,
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        for (info in fetched) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        model = info.id
+                                        showPicker = false
+                                    }
+                                    .padding(vertical = Spacing.sm),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = info.id,
+                                    color = if (info.id == model) c.brand else c.textHigh,
+                                    fontSize = FontSize.caption,
+                                    fontWeight = if (info.id == model) FontWeight.Medium else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (info.display != info.id) {
+                                    Text(
+                                        text = info.display,
+                                        color = c.textLow,
+                                        fontSize = FontSize.caption
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+            }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_TEST,
+                open = testOpen,
+                onToggle = { testOpen = !testOpen }
+            ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            text = if (testing) Txt.MP_TESTING else Txt.MP_TEST_BTN,
+                            onClick = { if (!testing) doTest() },
+                            color = c.brand
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        testResult?.let { r ->
+                            StatusBadge(
+                                text = r.message,
+                                tone = when {
+                                    testStale -> StatusTone.Neutral
+                                    r.ok -> StatusTone.Success
+                                    else -> StatusTone.Danger
+                                }
+                            )
+                        }
+                    }
+                    if (testResult != null) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                Txt.MODELEDIT_TESTED_AT_FMT,
+                                clockOf(testedAt),
+                                testedSignature
+                            ),
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+                        if (testStale) {
+                            Spacer(Modifier.height(Spacing.xxs))
+                            Text(
+                                text = Txt.MODELEDIT_TEST_STALE,
+                                color = c.warning,
+                                fontSize = FontSize.caption,
+                                lineHeight = LineHeight.normal
+                            )
+                        }
+                    }
+
+                        Text(
+                            text = Txt.MODELEDIT_ADVANCED_HINT,
+                            color = c.textLow,
+                            fontSize = FontSize.caption
+                        )
+            }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_PROTOCOL,
+                open = protocolOpen,
+                onToggle = { protocolOpen = !protocolOpen }
+            ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            for ((value, label) in MODEL_TYPES) {
+                                TypeChip(
+                                    label = label,
+                                    selected = type == value,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { type = value }
+                                )
+                            }
+                        }
+                        if (type == "anthropic") {
+                            Spacer(Modifier.height(Spacing.sm))
+                            StatusBadge(
+                                text = Txt.MODELEDIT_ANTHROPIC_NO_TOOL,
+                                tone = StatusTone.Warning
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                text = Txt.MODELEDIT_ANTHROPIC_TOOL_OFF,
                                 color = c.textLow,
                                 fontSize = FontSize.caption
                             )
                         }
-                    }
-                }
             }
-
-            Spacer(Modifier.height(Spacing.lg))
-            SectionHeader(Txt.MODELEDIT_SECTION_TEST)
-            Spacer(Modifier.height(Spacing.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    text = if (testing) Txt.MP_TESTING else Txt.MP_TEST_BTN,
-                    onClick = { if (!testing) doTest() },
-                    color = c.brand
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                testResult?.let { r ->
-                    StatusBadge(
-                        text = r.message,
-                        tone = when {
-                            testStale -> StatusTone.Neutral
-                            r.ok -> StatusTone.Success
-                            else -> StatusTone.Danger
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_PARAMS,
+                open = paramsOpen,
+                onToggle = { paramsOpen = !paramsOpen }
+            ) {
+                        FormField(
+                            label = Txt.MODELEDIT_TIMEOUT_LABEL,
+                            value = timeout,
+                            onValueChange = { timeout = it.filter { c -> c.isDigit() } },
+                            placeholder = "120",
+                            keyboardType = KeyboardType.Number
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = "maxTokens",
+                            value = maxTokens,
+                            onValueChange = { maxTokens = it.filter { c -> c.isDigit() } },
+                            placeholder = "400",
+                            keyboardType = KeyboardType.Number
+                        )
+            }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_SAMPLING,
+                open = samplingOpen,
+                onToggle = { samplingOpen = !samplingOpen }
+            ) {
+                        Text(
+                            text = Txt.MODELEDIT_SAMPLING_HINT,
+                            color = c.textLow,
+                            fontSize = FontSize.caption,
+                            lineHeight = LineHeight.normal
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_TEMPERATURE,
+                            value = temperature,
+                            onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_TEMPERATURE_HELP,
+                            keyboardType = KeyboardType.Decimal
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_TOP_P,
+                            value = topP,
+                            onValueChange = { topP = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_TOP_P_HELP,
+                            keyboardType = KeyboardType.Decimal
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_TOP_K,
+                            value = topK,
+                            onValueChange = { topK = it.filter { ch -> ch.isDigit() } },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_TOP_K_HELP,
+                            keyboardType = KeyboardType.Number
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_PRESENCE,
+                            value = presencePenalty,
+                            onValueChange = {
+                                presencePenalty = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' }
+                            },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_PRESENCE_HELP,
+                            keyboardType = KeyboardType.Decimal
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_FREQUENCY,
+                            value = frequencyPenalty,
+                            onValueChange = {
+                                frequencyPenalty = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' }
+                            },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_FREQUENCY_HELP,
+                            keyboardType = KeyboardType.Decimal
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_SEED,
+                            value = seed,
+                            onValueChange = { seed = it.filter { ch -> ch.isDigit() } },
+                            placeholder = Txt.MODELEDIT_SAMPLING_TEMPERATURE_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_SEED_HELP,
+                            keyboardType = KeyboardType.Number
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_SAMPLING_STOP,
+                            value = stopWords,
+                            onValueChange = { stopWords = it },
+                            placeholder = Txt.MODELEDIT_SAMPLING_STOP_PH,
+                            helper = Txt.MODELEDIT_SAMPLING_STOP_HELP,
+                            singleLine = false
+                        )
+            }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_THINKING_LABEL,
+                open = thinkingOpen,
+                onToggle = { thinkingOpen = !thinkingOpen }
+            ) {
+                        Text(
+                            text = Txt.MODELEDIT_THINKING_LABEL,
+                            color = c.textHigh,
+                            fontSize = FontSize.body
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = Txt.MODELEDIT_THINKING_HINT,
+                            color = c.textLow,
+                            fontSize = FontSize.caption,
+                            lineHeight = LineHeight.normal
+                        )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            for ((value, label) in THINKING_OPTIONS) {
+                                TypeChip(
+                                    label = label,
+                                    selected = thinking == value,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { thinking = value }
+                                )
+                            }
                         }
-                    )
-                }
+                        if (type == "anthropic") {
+                            Spacer(Modifier.height(Spacing.md))
+                            FormField(
+                                label = Txt.MODELEDIT_ANTHROPIC_VERSION_LABEL,
+                                value = anthropicVersion,
+                                onValueChange = { anthropicVersion = it.trim() },
+                                placeholder = "2023-06-01",
+                                helper = Txt.MODELEDIT_ANTHROPIC_VERSION_HELP
+                            )
+                        }
             }
-            if (testResult != null) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = String.format(
-                        Locale.US,
-                        Txt.MODELEDIT_TESTED_AT_FMT,
-                        clockOf(testedAt),
-                        testedSignature
-                    ),
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-                if (testStale) {
-                    Spacer(Modifier.height(Spacing.xxs))
-                    Text(
-                        text = Txt.MODELEDIT_TEST_STALE,
-                        color = c.warning,
-                        fontSize = FontSize.caption,
-                        lineHeight = LineHeight.normal
-                    )
-                }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MODELEDIT_SECTION_REQUEST,
+                open = requestOpen,
+                onToggle = { requestOpen = !requestOpen }
+            ) {
+                        FormField(
+                            label = Txt.MODELEDIT_HEADERS_LABEL,
+                            value = extraHeaders,
+                            onValueChange = { extraHeaders = it },
+                            placeholder = Txt.MODELEDIT_HEADERS_PH,
+                            helper = Txt.MODELEDIT_HEADERS_HELP,
+                            singleLine = false
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        FormField(
+                            label = Txt.MODELEDIT_BODY_LABEL,
+                            value = extraBody,
+                            onValueChange = { extraBody = it },
+                            placeholder = Txt.MODELEDIT_BODY_PH,
+                            helper = Txt.MODELEDIT_BODY_HELP,
+                            singleLine = false
+                        )
             }
-
-            AdvancedHeader(
-                expanded = advancedExpanded,
-                onToggle = { advancedExpanded = !advancedExpanded }
-            )
-            if (advancedExpanded) {
-                Text(
-                    text = Txt.MODELEDIT_ADVANCED_HINT,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-                Spacer(Modifier.height(Spacing.lg))
-                SectionHeader(Txt.MODELEDIT_SECTION_PROTOCOL)
-                Spacer(Modifier.height(Spacing.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    for ((value, label) in MODEL_TYPES) {
-                        TypeChip(
-                            label = label,
-                            selected = type == value,
-                            modifier = Modifier.weight(1f),
-                            onClick = { type = value }
+            Spacer(Modifier.height(Spacing.md))
+            GroupCard(
+                title = Txt.MP_SECTION_POOL,
+                open = poolOpen,
+                onToggle = { poolOpen = !poolOpen }
+            ) {
+                        Text(
+                            text = Txt.MP_POOL_HINT,
+                            color = c.textLow,
+                            fontSize = FontSize.caption
                         )
-                    }
-                }
-                if (type == "anthropic") {
-                    Spacer(Modifier.height(Spacing.sm))
-                    StatusBadge(
-                        text = Txt.MODELEDIT_ANTHROPIC_NO_TOOL,
-                        tone = StatusTone.Warning
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
-                    Text(
-                        text = Txt.MODELEDIT_ANTHROPIC_TOOL_OFF,
-                        color = c.textLow,
-                        fontSize = FontSize.caption
-                    )
-                }
-                Spacer(Modifier.height(Spacing.lg))
-                SectionHeader(Txt.MODELEDIT_SECTION_PARAMS)
-                Spacer(Modifier.height(Spacing.sm))
-                FormField(
-                    label = Txt.MODELEDIT_TIMEOUT_LABEL,
-                    value = timeout,
-                    onValueChange = { timeout = it.filter { c -> c.isDigit() } },
-                    placeholder = "120",
-                    keyboardType = KeyboardType.Number
-                )
-                Spacer(Modifier.height(Spacing.md))
-                FormField(
-                    label = "maxTokens",
-                    value = maxTokens,
-                    onValueChange = { maxTokens = it.filter { c -> c.isDigit() } },
-                    placeholder = "400",
-                    keyboardType = KeyboardType.Number
-                )
-                Spacer(Modifier.height(Spacing.lg))
-                Text(
-                    text = Txt.MODELEDIT_THINKING_LABEL,
-                    color = c.textHigh,
-                    fontSize = FontSize.body
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = Txt.MODELEDIT_THINKING_HINT,
-                    color = c.textLow,
-                    fontSize = FontSize.caption,
-                    lineHeight = LineHeight.normal
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    for ((value, label) in THINKING_OPTIONS) {
-                        TypeChip(
-                            label = label,
-                            selected = thinking == value,
-                            modifier = Modifier.weight(1f),
-                            onClick = { thinking = value }
+                        Spacer(Modifier.height(Spacing.xs))
+                        TextButton(
+                            text = Txt.MP_POOL_RESET,
+                            color = c.brand,
+                            onClick = {
+                                ApiPool.reset(if (modelId.isNotEmpty()) modelId else "draft")
+                                resetTick++
+                            }
                         )
-                    }
-                }
-                Spacer(Modifier.height(Spacing.lg))
-                SectionHeader(Txt.MP_SECTION_POOL)
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = Txt.MP_POOL_HINT,
-                    color = c.textLow,
-                    fontSize = FontSize.caption
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                TextButton(
-                    text = Txt.MP_POOL_RESET,
-                    color = c.brand,
-                    onClick = {
-                        ApiPool.reset(if (modelId.isNotEmpty()) modelId else "draft")
-                        resetTick++
-                    }
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.bg2, RoundedCornerShape(Radius.sm))
-                        .padding(Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = Txt.MP_POOL_MAIN,
-                        color = c.textHigh,
-                        fontSize = FontSize.caption,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = model.ifBlank { "—" },
-                        color = c.textLow,
-                        fontSize = FontSize.caption
-                    )
-                }
-                Spacer(Modifier.height(Spacing.sm))
-                if (pool.isEmpty()) {
-                    Text(
-                        text = Txt.MP_POOL_EMPTY,
-                        color = c.textLow,
-                        fontSize = FontSize.caption
-                    )
-                }
-                for ((index, entry) in pool.withIndex()) {
-                    val eid = entry.id
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Spacing.sm)
-                            .background(c.bg2, RoundedCornerShape(Radius.sm))
-                            .padding(Spacing.sm)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(c.bg2, RoundedCornerShape(Radius.sm))
+                                .padding(Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "#${index + 1}  " + (entry.note.ifBlank { Txt.MP_POOL_ADD }),
+                                text = Txt.MP_POOL_MAIN,
                                 color = c.textHigh,
                                 fontSize = FontSize.caption,
                                 modifier = Modifier.weight(1f)
                             )
-                            val fails = ApiPool.failCount(
-                                if (modelId.isNotEmpty()) modelId else "draft", eid
-                            ) + resetTick * 0
-                            StatusBadge(
-                                text = if (fails == 0) Txt.MP_POOL_HEALTHY else "${Txt.MP_POOL_FAILS} $fails",
-                                tone = if (fails == 0) StatusTone.Success else StatusTone.Warning
-                            )
-                            Spacer(Modifier.width(Spacing.sm))
-                            TextButton(
-                                text = Txt.MP_POOL_DEL,
-                                color = c.danger,
-                                onClick = { pool = pool.filterNot { it.id == eid } }
+                            Text(
+                                text = model.ifBlank { "—" },
+                                color = c.textLow,
+                                fontSize = FontSize.caption
                             )
                         }
-                        Spacer(Modifier.height(Spacing.xs))
-                        PoolField(
-                            label = Txt.MP_POOL_KEY,
-                            value = entry.apiKey,
-                            placeholder = Txt.MP_POOL_INHERIT,
-                            onChange = { v ->
-                                pool = pool.map { if (it.id == eid) it.copy(apiKey = v) else it }
+                        Spacer(Modifier.height(Spacing.sm))
+                        if (pool.isEmpty()) {
+                            Text(
+                                text = Txt.MP_POOL_EMPTY,
+                                color = c.textLow,
+                                fontSize = FontSize.caption
+                            )
+                        }
+                        for ((index, entry) in pool.withIndex()) {
+                            val eid = entry.id
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = Spacing.sm)
+                                    .background(c.bg2, RoundedCornerShape(Radius.sm))
+                                    .padding(Spacing.sm)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "#${index + 1}  " + (entry.note.ifBlank { Txt.MP_POOL_ADD }),
+                                        color = c.textHigh,
+                                        fontSize = FontSize.caption,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    val fails = ApiPool.failCount(
+                                        if (modelId.isNotEmpty()) modelId else "draft", eid
+                                    ) + resetTick * 0
+                                    StatusBadge(
+                                        text = if (fails == 0) Txt.MP_POOL_HEALTHY else "${Txt.MP_POOL_FAILS} $fails",
+                                        tone = if (fails == 0) StatusTone.Success else StatusTone.Warning
+                                    )
+                                    Spacer(Modifier.width(Spacing.sm))
+                                    TextButton(
+                                        text = Txt.MP_POOL_DEL,
+                                        color = c.danger,
+                                        onClick = { pool = pool.filterNot { it.id == eid } }
+                                    )
+                                }
+                                Spacer(Modifier.height(Spacing.xs))
+                                PoolField(
+                                    label = Txt.MP_POOL_KEY,
+                                    value = entry.apiKey,
+                                    placeholder = Txt.MP_POOL_INHERIT,
+                                    onChange = { v ->
+                                        pool = pool.map { if (it.id == eid) it.copy(apiKey = v) else it }
+                                    }
+                                )
+                                Spacer(Modifier.height(Spacing.xs))
+                                PoolField(
+                                    label = Txt.MP_POOL_BASEURL,
+                                    value = entry.baseUrl,
+                                    placeholder = Txt.MP_POOL_INHERIT,
+                                    onChange = { v ->
+                                        pool = pool.map { if (it.id == eid) it.copy(baseUrl = v) else it }
+                                    }
+                                )
+                                Spacer(Modifier.height(Spacing.xs))
+                                PoolField(
+                                    label = Txt.MP_POOL_MODEL,
+                                    value = entry.model,
+                                    placeholder = Txt.MP_POOL_INHERIT,
+                                    onChange = { v ->
+                                        pool = pool.map { if (it.id == eid) it.copy(model = v) else it }
+                                    }
+                                )
+                                Spacer(Modifier.height(Spacing.xs))
+                                PoolField(
+                                    label = Txt.MP_POOL_NOTE,
+                                    value = entry.note,
+                                    placeholder = Txt.MP_POOL_INHERIT,
+                                    onChange = { v ->
+                                        pool = pool.map { if (it.id == eid) it.copy(note = v) else it }
+                                    }
+                                )
+                            }
+                        }
+                        TextButton(
+                            text = Txt.MP_POOL_ADD,
+                            color = c.brand,
+                            onClick = {
+                                pool = pool + Config.PoolEntry(
+                                    id = "p" + System.currentTimeMillis().toString().takeLast(6)
+                                )
                             }
                         )
-                        Spacer(Modifier.height(Spacing.xs))
-                        PoolField(
-                            label = Txt.MP_POOL_BASEURL,
-                            value = entry.baseUrl,
-                            placeholder = Txt.MP_POOL_INHERIT,
-                            onChange = { v ->
-                                pool = pool.map { if (it.id == eid) it.copy(baseUrl = v) else it }
-                            }
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        PoolField(
-                            label = Txt.MP_POOL_MODEL,
-                            value = entry.model,
-                            placeholder = Txt.MP_POOL_INHERIT,
-                            onChange = { v ->
-                                pool = pool.map { if (it.id == eid) it.copy(model = v) else it }
-                            }
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        PoolField(
-                            label = Txt.MP_POOL_NOTE,
-                            value = entry.note,
-                            placeholder = Txt.MP_POOL_INHERIT,
-                            onChange = { v ->
-                                pool = pool.map { if (it.id == eid) it.copy(note = v) else it }
-                            }
-                        )
-                    }
-                }
-                TextButton(
-                    text = Txt.MP_POOL_ADD,
-                    color = c.brand,
-                    onClick = {
-                        pool = pool + Config.PoolEntry(
-                            id = "p" + System.currentTimeMillis().toString().takeLast(6)
-                        )
-                    }
-                )
             }
+
 
             Spacer(Modifier.height(Spacing.xl))
             PrimaryButton(
@@ -827,6 +1023,64 @@ fun ModelEditScreen(
             },
             onDismiss = { showLeaveConfirm = false }
         )
+    }
+}
+
+@Composable
+private fun GroupCard(
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val c = botColors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.bg2, RoundedCornerShape(Radius.lg))
+            .border(Sizes.hairline, c.line, RoundedCornerShape(Radius.lg))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .semantics {
+                    stateDescription = if (open) {
+                        Txt.MODELEDIT_ADVANCED_STATE_EXPANDED
+                    } else {
+                        Txt.MODELEDIT_ADVANCED_STATE_COLLAPSED
+                    }
+                }
+                .padding(horizontal = Spacing.md, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = c.textHigh,
+                fontSize = FontSize.body,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = c.textMid,
+                modifier = Modifier.size(Sizes.icon)
+            )
+        }
+        if (open) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Sizes.hairline)
+                    .background(c.line)
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)
+            ) {
+                content()
+            }
+        }
     }
 }
 

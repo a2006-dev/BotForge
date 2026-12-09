@@ -91,6 +91,16 @@ object ConfigBundle {
             .put("timeout", m.timeout)
             .put("maxTokens", m.maxTokens)
             .put("thinking", m.thinking)
+            .put("temperature", m.temperature)
+            .put("topP", m.topP)
+            .put("topK", m.topK)
+            .put("presencePenalty", m.presencePenalty)
+            .put("frequencyPenalty", m.frequencyPenalty)
+            .put("seed", m.seed)
+            .put("stop", m.stop)
+            .put("anthropicVersion", m.anthropicVersion)
+            .put("extraHeaders", m.extraHeaders)
+            .put("extraBody", m.extraBody)
             .put("pool", pool)
     }
 
@@ -234,7 +244,17 @@ object ConfigBundle {
                         timeout = o.optInt("timeout", 120),
                         maxTokens = o.optInt("maxTokens", 400),
                         pool = readPool(o.optJSONArray("pool")),
-                        thinking = o.optString("thinking", "default")
+                        thinking = o.optString("thinking", "default"),
+                        temperature = o.optString("temperature", ""),
+                        topP = o.optString("topP", ""),
+                        topK = o.optString("topK", ""),
+                        presencePenalty = o.optString("presencePenalty", ""),
+                        frequencyPenalty = o.optString("frequencyPenalty", ""),
+                        seed = o.optString("seed", ""),
+                        stop = o.optString("stop", ""),
+                        anthropicVersion = o.optString("anthropicVersion", ""),
+                        extraHeaders = o.optString("extraHeaders", ""),
+                        extraBody = o.optString("extraBody", "")
                     )
                 )
                 modelIds.add(freshId)

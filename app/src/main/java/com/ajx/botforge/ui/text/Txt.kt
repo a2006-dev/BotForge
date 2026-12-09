@@ -1868,6 +1868,94 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val MODELEDIT_ADVANCED_HINT = "协议类型、超时、maxTokens、思考模式与 API 池仅在需要时调整；日常使用保持默认即可。"
 
+    const val MODELHUB_TITLE = "模型与 AI"
+
+    const val MODELHUB_LLM = "LLM 供应商"
+
+    const val MODELHUB_LLM_FMT = "已配置 %d 个模型"
+
+    const val MODELHUB_LLM_EMPTY = "还没有模型，点右侧「+ 添加」新建一个。"
+
+    const val MODELHUB_ADD = "+ 添加"
+
+    const val MODELHUB_TTS = "TTS 供应商"
+
+    const val MODELHUB_TTS_FMT = "已启用 %d 个云端账号"
+
+    const val MODELHUB_TTS_LOCAL = "当前使用本地合成"
+
+    const val MODELHUB_TTS_HINT = "具体音色、指令和账号密钥在设置页的语音回复分组里调整。"
+
+    const val MODELHUB_STT = "STT 供应商"
+
+    const val MODELHUB_STT_STATE = "未接入"
+
+    const val MODELHUB_STT_HINT = "现在只接收文字；语音消息里的音频还没有送去做识别，所以这里没有可填的供应商。"
+
+    const val MODELHUB_ASSIGN = "功能模型分配"
+
+    const val MODELHUB_ASSIGN_STATE = "按机器人绑定"
+
+    const val MODELHUB_ASSIGN_DESC = "每个机器人绑定自己的模型；学习、情绪、主动发言等旁路任务复用该机器人绑定的模型。"
+
+    const val MODELHUB_ASSIGN_OPEN = "去机器人设置"
+
+    const val MODELEDIT_SECTION_SAMPLING = "生成参数"
+
+    const val MODELEDIT_SAMPLING_HINT =
+        "留空的项不会写进请求，由服务端按厂商默认值处理。填了才覆盖，不会把空值当成 0 发出去。"
+
+    const val MODELEDIT_SAMPLING_TEMPERATURE = "温度 temperature"
+
+    const val MODELEDIT_SAMPLING_TEMPERATURE_PH = "留空＝跟随角色设定"
+
+    const val MODELEDIT_SAMPLING_TEMPERATURE_HELP = "0～2。越低越稳定、越高越发散。"
+
+    const val MODELEDIT_SAMPLING_TOP_P = "top_p"
+
+    const val MODELEDIT_SAMPLING_TOP_P_HELP = "核采样，0～1。一般与温度二选一，同时填没有意义。"
+
+    const val MODELEDIT_SAMPLING_TOP_K = "top_k（仅 Anthropic）"
+
+    const val MODELEDIT_SAMPLING_TOP_K_HELP = "只保留概率最高的前 K 个词，OpenAI 兼容协议不读这一项。"
+
+    const val MODELEDIT_SAMPLING_PRESENCE = "presence_penalty"
+
+    const val MODELEDIT_SAMPLING_PRESENCE_HELP = "-2～2，正值鼓励谈新话题。"
+
+    const val MODELEDIT_SAMPLING_FREQUENCY = "frequency_penalty"
+
+    const val MODELEDIT_SAMPLING_FREQUENCY_HELP = "-2～2，正值抑制重复用词。"
+
+    const val MODELEDIT_SAMPLING_SEED = "seed"
+
+    const val MODELEDIT_SAMPLING_SEED_HELP = "固定随机种子便于复现，服务端不一定支持。"
+
+    const val MODELEDIT_SAMPLING_STOP = "停止词"
+
+    const val MODELEDIT_SAMPLING_STOP_PH = "逗号或换行分隔"
+
+    const val MODELEDIT_SAMPLING_STOP_HELP = "遇到这些词就停住，按逗号或换行拆开。"
+
+    const val MODELEDIT_SECTION_REQUEST = "请求定制"
+
+    const val MODELEDIT_HEADERS_LABEL = "自定义请求头"
+
+    const val MODELEDIT_HEADERS_PH = "X-Foo: bar"
+
+    const val MODELEDIT_HEADERS_HELP = "每行一个「名称: 值」，可用于加第三方网关要求的分组或渠道头。"
+
+    const val MODELEDIT_BODY_LABEL = "附加请求体（JSON）"
+
+    const val MODELEDIT_BODY_PH = "{\"reasoning_effort\": \"high\"}"
+
+    const val MODELEDIT_BODY_HELP =
+        "直接合并进请求体，能覆盖上面所有字段。格式不对就忽略并在日志里留一条。"
+
+    const val MODELEDIT_ANTHROPIC_VERSION_LABEL = "anthropic-version"
+
+    const val MODELEDIT_ANTHROPIC_VERSION_HELP = "留空用 2023-06-01。"
+
     const val LOG_CLEAR_VIEW = "清空当前视图"
     const val LOG_CLEAR_SCOPE_HINT = "「清空当前视图」仅移除内存中的当前记录，磁盘存档不受影响"
     const val LOG_CLEAR_DISK = "清空磁盘存档"

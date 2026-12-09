@@ -11,6 +11,7 @@ object Routes {
     const val PERSONA_EDIT = "personas/edit"
 
     const val PERSONA_LEARNED = "personas/learned"
+    const val MODEL_HUB = "models/hub"
     const val MODELS = "models"
     const val MODEL_EDIT = "models/edit"
     const val LOGS = "logs"

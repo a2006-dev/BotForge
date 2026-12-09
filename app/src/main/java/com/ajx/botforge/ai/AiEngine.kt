@@ -154,10 +154,11 @@ object AiEngine {
         val body = JSONObject()
             .put("model", model.model)
             .put("messages", msgs)
-            .put("temperature", temperature.toDouble())
             .put("max_tokens", maxTokens)
             .put("stream", false)
+        RequestShape.applyOpenAi(body, model, temperature)
         applyThinking(body, model)
+        RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -168,6 +169,9 @@ object AiEngine {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Authorization", "Bearer ${model.apiKey}")
                 setRequestProperty("Accept", "application/json")
+                RequestShape.headers(model.extraHeaders).forEach { (k, v) ->
+                    setRequestProperty(k, v)
+                }
             }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -234,7 +238,10 @@ object AiEngine {
             tools = specs,
             toolChoice = toolChoice
         )
-        val body = toJson(bodyMap) as JSONObject
+        val mutableBody = bodyMap.toMutableMap()
+        RequestShape.applyAnthropic(mutableBody, model, temperature.toDouble())
+        val body = toJson(mutableBody) as JSONObject
+        RequestShape.merge(body, RequestShape.extraBody(model.extraBody))
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -244,7 +251,13 @@ object AiEngine {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-api-key", model.apiKey)
-                setRequestProperty("anthropic-version", "2023-06-01")
+                setRequestProperty(
+                    "anthropic-version",
+                    RequestShape.anthropicVersion(model, "2023-06-01")
+                )
+                RequestShape.headers(model.extraHeaders).forEach { (k, v) ->
+                    setRequestProperty(k, v)
+                }
             }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
