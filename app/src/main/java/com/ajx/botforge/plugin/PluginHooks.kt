@@ -115,7 +115,6 @@ object PluginHooks {
         // 群消息的权限已经在 BotClient 侧判过；事件钩子不再二次拦，
         // 否则配了钩子的群会因为插件白名单没配而静默失效。
         if (task.event == EVENT_GROUP_MESSAGE) {
-            if (!PluginGuard.groupEnabled) return
             if (!PluginGuard.allowedGroups().contains(group)) return
         }
 
