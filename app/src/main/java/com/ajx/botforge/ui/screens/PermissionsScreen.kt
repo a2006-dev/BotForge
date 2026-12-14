@@ -206,7 +206,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
                             text = Txt.PERM_CODE_COPY,
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                clipboard.setText(AnnotatedString(AuthStore.bindCommand(code)))
+                                clipboard.setText(AnnotatedString(code))
                             }
                         )
                     }

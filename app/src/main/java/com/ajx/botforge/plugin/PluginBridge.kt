@@ -3,6 +3,8 @@ package com.ajx.botforge.plugin
 import android.content.Context
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.Logger
+import com.ajx.botforge.data.MemberRegistry
+import com.ajx.botforge.data.MemberResolver
 import com.ajx.botforge.pkg.PermissionTag
 import com.ajx.botforge.qq.QqApi
 import org.json.JSONArray
@@ -18,7 +20,7 @@ object PluginBridge {
 
     const val ENV_HELPER = "BF_BRIDGE_SH"
 
-    const val VERSION = 1
+    const val VERSION = PluginContract.VERSION
 
     private const val POLL_MS = 30L
 
@@ -28,25 +30,7 @@ object PluginBridge {
 
     private const val RES_PREFIX = "res."
 
-    val ACTIONS: List<String> = listOf(
-        "bot.info",
-        "reply.text",
-        "reply.card",
-        "reply.image",
-        "group.kick",
-        "group.mute",
-        "group.unmute",
-        "group.recall",
-        "group.join_list",
-        "group.join_review",
-        "device.info",
-        "device.time",
-        "device.location",
-        "device.permissions",
-        "device.settings",
-        "plugin.list",
-        "plugin.invoke"
-    )
+    val ACTIONS: List<String> = PluginContract.actionNames()
 
     class Ctx(
         val bot: Config.Bot?,
@@ -56,7 +40,8 @@ object PluginBridge {
         val messageId: String = "",
         val text: String = "",
         val appContext: Context,
-        val images: List<String> = emptyList()
+        val images: List<String> = emptyList(),
+        val event: String = ""
     )
 
     fun dirOf(hostDir: File): File = File(hostDir, DIR_NAME)
@@ -124,7 +109,12 @@ object PluginBridge {
                 if (!f.name.startsWith(REQ_PREFIX) || !f.name.endsWith(".json")) continue
                 val seq = f.name.removePrefix(REQ_PREFIX).removeSuffix(".json")
                 if (seq.isEmpty() || seq.any { it !in '0'..'9' }) continue
-                val raw = if (f.length() > MAX_REQ_BYTES) "" else runCatching {
+                // 写入方先写 req.<n>.json.tmp 再原子改名，正常情况这里读不到半截文件。
+                // 仍保留一道防线：长度为 0 说明对方没走原子写入，等下一轮而不是删掉，
+                // 否则会把「正在写」的请求当成空请求，回一个「请求为空或过大」。
+                val size = f.length()
+                if (size == 0L) continue
+                val raw = if (size > MAX_REQ_BYTES) "" else runCatching {
                     f.readText(Charsets.UTF_8)
                 }.getOrDefault("")
                 f.delete()
@@ -156,19 +146,8 @@ object PluginBridge {
         }
     }
 
-    private fun requiredPermission(action: String): PermissionTag? = when (action) {
-        "group.kick",
-        "group.mute",
-        "group.unmute",
-        "group.recall",
-        "group.join_review",
-        "device.info",
-        "device.time",
-        "device.location",
-        "device.permissions",
-        "device.settings" -> PermissionTag.SENSITIVE_DATA
-        else -> null
-    }
+    private fun requiredPermission(action: String): PermissionTag? =
+        PluginContract.permissionOf(action)
 
     private fun declaredPermissions(hostDir: File): Set<PermissionTag> {
         val spec = runCatching {
@@ -224,6 +203,41 @@ object PluginBridge {
                 "reply.text" -> replyText(bot, ctx, args)
                 "reply.card" -> replyCard(bot, ctx, args)
                 "reply.image" -> replyImage(bot, ctx, args)
+                "member.find" -> {
+                    needGroup(ctx)
+                    memberFind(ctx, args)
+                }
+                "member.nick" -> {
+                    needGroup(ctx)
+                    val bot = ctx.bot ?: throw IllegalStateException("当前没有关联的机器人")
+                    val wrote = MemberResolver.syncNicks(bot, ctx.groupOpenId)
+                    val why = MemberResolver.nickUnavailableReason()
+                    if (wrote) {
+                        JSONObject().put("ok", true).put("synced", true).toString()
+                    } else {
+                        throw IllegalStateException(
+                            if (why.isNotEmpty()) why else "没有拿到任何昵称，成员表可能还是空的。"
+                        )
+                    }
+                }
+                "group.kick_name" -> {
+                    needGroup(ctx)
+                    val bot = ctx.bot ?: throw IllegalStateException("当前没有关联的机器人")
+                    val (ids, bad) = resolveNames(bot, ctx, args.optString("names"))
+                    if (bad.isNotEmpty()) throw IllegalStateException(bad.joinToString("；"))
+                    okOf(QqApi.kickGroupMembers(bot, ctx.groupOpenId, ids.joinToString(",")))
+                }
+                "group.mute_name" -> {
+                    needGroup(ctx)
+                    val bot = ctx.bot ?: throw IllegalStateException("当前没有关联的机器人")
+                    val (ids, bad) = resolveNames(bot, ctx, args.optString("names"))
+                    if (bad.isNotEmpty()) throw IllegalStateException(bad.joinToString("；"))
+                    okOf(
+                        QqApi.muteGroupMembers(
+                            bot, ctx.groupOpenId, ids.joinToString(","), args.optLong("seconds", 600L)
+                        )
+                    )
+                }
                 "group.kick" -> {
                     needGroup(ctx)
                     okOf(QqApi.kickGroupMembers(bot, ctx.groupOpenId, args.optString("members")))
@@ -284,8 +298,61 @@ object PluginBridge {
         .put("messageId", ctx.messageId)
         .put("text", ctx.text)
         .put("images", JSONArray(ctx.images))
+        .put("event", ctx.event)
         .put("actions", JSONArray(ACTIONS))
         .put("bridgeVersion", VERSION)
+        .put("framework", PluginContract.describe())
+
+    private fun memberFind(ctx: Ctx, args: JSONObject): String {
+        val bot = ctx.bot ?: throw IllegalStateException("当前没有关联的机器人")
+        val q = args.optString("name").trim()
+        if (q.isEmpty()) throw IllegalStateException("name 不能为空")
+        MemberResolver.syncNicks(bot, ctx.groupOpenId)
+        val hits = MemberRegistry.findByName(bot.id, ctx.groupOpenId, q)
+        if (hits.isEmpty()) {
+            val why = MemberResolver.nickUnavailableReason()
+            throw IllegalStateException(
+                if (why.isNotEmpty()) "没找到「$q」。$why" else "没找到「$q」。"
+            )
+        }
+        val arr = JSONArray()
+        for (m in hits.distinctBy { it.memberOpenId }.take(10)) {
+            arr.put(
+                JSONObject()
+                    .put("openid", m.memberOpenId)
+                    .put("name", m.displayName())
+                    .put("note", m.note)
+                    .put("nick", m.nick)
+                    .put("messages", m.messageCount)
+            )
+        }
+        return JSONObject().put("query", q).put("count", arr.length()).put("members", arr)
+            .toString()
+    }
+
+    /**
+     * 把名字列表解析成 openid。
+     *
+     * 重名和找不到都直接失败并说明原因，不替调用方挑一个：
+     * 禁言、踢人不可撤销，猜错就是把无辜的人踢了。
+     */
+    private fun resolveNames(bot: Config.Bot, ctx: Ctx, raw: String): Pair<List<String>, List<String>> {
+        val names = raw.split(",", "，", " ", "、")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (names.isEmpty()) throw IllegalStateException("没有给出要操作的人")
+        val ids = mutableListOf<String>()
+        val bad = mutableListOf<String>()
+        for (n in names) {
+            when (val r = MemberResolver.resolve(bot, ctx.groupOpenId, n, allowSync = true)) {
+                is MemberResolver.Result.Found -> ids.add(r.memberOpenId)
+                is MemberResolver.Result.Ambiguous ->
+                    bad.add("「$n」有多个同名成员：" + r.candidates.joinToString("、") + "，请改用 openid")
+                is MemberResolver.Result.Missing -> bad.add("「$n」：" + r.reason)
+            }
+        }
+        return ids to bad
+    }
 
     private fun needGroup(ctx: Ctx) {
         if (ctx.scene != "group" || ctx.groupOpenId.isEmpty()) {

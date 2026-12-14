@@ -118,6 +118,12 @@ object SelfIntro {
         return s
     }
 
+    /**
+     * 记下发言者名字，返回「刚做了什么」这件事本身，不返回给用户看的话。
+     *
+     * 措辞交给 AI：框架只负责把备注名写进 MemberRegistry，然后告诉模型这条事实，
+     * 由模型按人设和当前语气决定怎么回应。这样就不会出现「不管上下文，永远同一句」。
+     */
     fun apply(
         botId: String,
         groupOpenId: String,
@@ -132,6 +138,6 @@ object SelfIntro {
         }
         if (!ok) return null
         Logger.i("Alias", "remember speaker alias, chars=" + name.length)
-        return String.format(Txt.ALIAS_OK_FMT, name)
+        return String.format(Txt.PROMPT_FACT_ALIAS_FMT, name)
     }
 }

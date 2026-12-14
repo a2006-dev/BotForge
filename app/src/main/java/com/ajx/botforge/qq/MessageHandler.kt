@@ -141,11 +141,9 @@ object MessageHandler {
         ev: BotClient.Event,
         text: String
     ): HandleOutcome {
-        val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-        if (claimed != null) {
-            ReplySender.reply(bot, ev, claimed)
-            return HandleOutcome.sent(emptyList())
-        }
+        // 框架只执行动作并记下事实，措辞交给 AI。不再有「关键词 → 固定文案」的旁路。
+        val facts = ArrayList<String>(2)
+        OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)?.let { facts.add(it) }
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
 
@@ -156,7 +154,7 @@ object MessageHandler {
         }
 
         return withSessionLock(lockKeyOf(ev)) {
-            handleLocked(ctx, bot, ev, text, collected = false)
+            handleLocked(ctx, bot, ev, text, collected = false, facts = facts)
         }
     }
 
@@ -191,16 +189,10 @@ object MessageHandler {
             return HandleOutcome.SKIPPED
         }
 
-        val claimed = OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-        if (claimed != null) {
-            ReplySender.reply(bot, ev, claimed)
-            return HandleOutcome.sent(emptyList())
-        }
-        val told = SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)
-        if (told != null) {
-            ReplySender.reply(bot, ev, told)
-            return HandleOutcome.sent(emptyList())
-        }
+        // 同上：只记录事实，不抢在 AI 前面替它说话。
+        val facts = ArrayList<String>(2)
+        OwnerClaim.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)?.let { facts.add(it) }
+        SelfIntro.apply(bot.id, ev.groupOpenId, ev.userOpenId, text)?.let { facts.add(it) }
 
         if (CommandDispatcher.handleCommand(ctx, bot, ev, text)) return HandleOutcome.SKIPPED
         if (text.isEmpty() && ev.images.isEmpty()) return HandleOutcome.SKIPPED
@@ -265,7 +257,7 @@ object MessageHandler {
         slot.acquireUninterruptibly()
         val outcome = try {
             withSessionLock(lockKeyOf(ev)) {
-                handleLocked(ctx, bot, ev, text, collected = collected)
+                handleLocked(ctx, bot, ev, text, collected = collected, facts = facts)
             }
         } finally {
             slot.release()
@@ -279,7 +271,8 @@ object MessageHandler {
         bot: Config.Bot,
         ev: BotClient.Event,
         text: String,
-        collected: Boolean
+        collected: Boolean,
+        facts: List<String> = emptyList()
     ): HandleOutcome {
         val personasResult = Config.loadPersonasResult()
         val modelsResult = Config.loadModelsResult()
@@ -384,7 +377,10 @@ object MessageHandler {
             if (moodNow.isEmpty()) Txt.MOOD_LOG_NONE_FMT else String.format(Txt.MOOD_LOG_INJECT_FMT, moodNow)
         )
         val sb = StringBuilder(
-            ContextBuilder.systemPrompt(ctx, bot, persona, ev, tools, hint, moodNow)
+            ContextBuilder.systemPrompt(
+                ctx, bot, persona, ev, tools, hint, moodNow,
+                fact = facts.joinToString("\n")
+            )
         )
         if (imagePayload.isNotEmpty()) {
             sb.append("\n\n").append(String.format(Txt.PROMPT_IMAGE_NOTE_FMT, imagePayload.size))
@@ -473,7 +469,9 @@ object MessageHandler {
                 if (answer == null) {
                     Logger.w("Msg", "去掉图片后仍然没有返回")
                 } else {
-                    ReplySender.reply(bot, ev, Txt.MSG_IMAGE_NOT_SEEN)
+                    // 已经拿到正文，就让模型这一句作为回答。
+                    // 这里再追加一句固定文案，等于同一条消息回两次，而且措辞和上下文无关。
+                    Logger.i("Img", "已按纯文字作答，不再附加固定提示")
                 }
             } else {
                 // 有正文不代表真看了图：让模型自己说一句图里有什么。
@@ -486,7 +484,7 @@ object MessageHandler {
                     looksLikeEdging(described) -> {
                         Logger.w("Img", "「${imageModel.name}」接图但复述不出图内容，记为看不了图")
                         Config.setVisionCap(imageModel.id, "no")
-                        ReplySender.reply(bot, ev, Txt.MSG_IMAGE_NOT_SEEN)
+                        // 只更新能力判定，不替模型说话：本轮回答已经由模型给出。
                     }
                     else -> {
                         Logger.i("Img", "「${imageModel.name}」能说清图里内容，记为可看图：${described.take(30)}")

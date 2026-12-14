@@ -47,7 +47,8 @@ object PluginRunner {
             paramValues = emptyList(),
             context = context,
             bridge = bridge,
-            extraEnvs = pairs
+            extraEnvs = pairs,
+            event = event
         )
     }
 
@@ -80,17 +81,20 @@ object PluginRunner {
         paramValues: List<Pair<String, String>>,
         context: Context?,
         bridge: PluginBridge.Ctx?,
-        extraEnvs: List<Pair<String, String>> = emptyList()
+        extraEnvs: List<Pair<String, String>> = emptyList(),
+        event: String = ""
     ): Result {
         val script = File(host.dir, entry)
         if (!script.exists()) return Result(false, "入口脚本不存在：$entry")
         if (!script.isFile) return Result(false, "入口不是文件：$entry")
 
         if (host.runtime == Runtime.PROOT) {
-            return runInProot(context, host, timeoutSec, script, args, paramValues, bridge, extraEnvs)
+            return runInProot(
+                context, host, timeoutSec, script, args, paramValues, bridge, extraEnvs, event
+            )
         }
         return runWithSystemSh(
-            host, tag, timeoutSec, script, args, paramValues, context, bridge, extraEnvs
+            host, tag, timeoutSec, script, args, paramValues, context, bridge, extraEnvs, event
         )
     }
 
@@ -103,7 +107,8 @@ object PluginRunner {
         paramValues: List<Pair<String, String>>,
         context: Context?,
         bridge: PluginBridge.Ctx?,
-        extraEnvs: List<Pair<String, String>> = emptyList()
+        extraEnvs: List<Pair<String, String>> = emptyList(),
+        event: String = ""
     ): Result {
         val bridgeDir = if (bridge != null && context != null) {
             PluginBridge.prepare(context, host.dir)
@@ -120,7 +125,8 @@ object PluginRunner {
             val pb = ProcessBuilder(listOf("/system/bin/sh", script.absolutePath) + args)
             pb.directory(host.dir)
             pb.redirectErrorStream(true)
-            val base = envPairs(host, args, paramValues, host.dir.absolutePath) + extraEnvs
+            val base =
+                envPairs(host, args, paramValues, host.dir.absolutePath, event) + extraEnvs
             val pairs = if (bridgeDir != null) base + PluginBridge.env(host.dir) else base
             for ((k, v) in pairs) {
                 pb.environment()[k] = v
@@ -177,7 +183,8 @@ object PluginRunner {
         args: List<String>,
         paramValues: List<Pair<String, String>>,
         bridge: PluginBridge.Ctx?,
-        extraEnvs: List<Pair<String, String>> = emptyList()
+        extraEnvs: List<Pair<String, String>> = emptyList(),
+        event: String = ""
     ): Result {
         if (context == null) {
             return Result(false, "该包声明 runtime=proot，但调用方没有传入上下文，无法启动容器。")
@@ -201,7 +208,9 @@ object PluginRunner {
         }
 
         val command = buildString {
-            for ((k, v) in envPairs(host, args, paramValues, guestDir) + guestBridge + extraEnvs) {
+            val envs =
+                envPairs(host, args, paramValues, guestDir, event) + guestBridge + extraEnvs
+            for ((k, v) in envs) {
                 append("export ").append(k).append('=').append(shellQuote(v)).append('\n')
             }
             append("bash ").append(shellQuote(guestScript))
@@ -307,12 +316,18 @@ object PluginRunner {
         host: CommandHost,
         args: List<String>,
         paramValues: List<Pair<String, String>>,
-        pluginDirPath: String
+        pluginDirPath: String,
+        event: String = ""
     ): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>(4 + paramValues.size)
+        val out = ArrayList<Pair<String, String>>(8 + paramValues.size)
         out.add("BF_PLUGIN_DIR" to pluginDirPath)
         out.add("BF_PLUGIN_ID" to host.id)
         out.add("BF_ARGS" to args.joinToString(" "))
+        // 框架自描述：动作清单、参数边界、副作用、事件字段都在里面。
+        // 插件不用猜自己跑在什么环境、能调什么，也不用把清单硬编码在脚本里。
+        out.add("BF_FRAMEWORK" to PluginContract.describeJson())
+        out.add("BF_CONTRACT_VERSION" to PluginContract.VERSION.toString())
+        if (event.isNotEmpty()) out.add("BF_EVENT" to event)
         for ((rawKey, v) in paramValues) {
             if (!isEnvKey(rawKey)) continue
             out.add("BF_PARAM_$rawKey" to v)
@@ -321,7 +336,68 @@ object PluginRunner {
             if (!isEnvKey(k)) continue
             out.add("BF_CFG_$k" to v)
         }
+        // 已配置的模型清单（不含密钥），给插件做选择用。
+        out.add("BF_MODELS" to modelsJson())
+        // 只把「被插件选中的那一个」的完整凭据注入进来。
+        // 插件声明了 source=models 的字段，其值就是模型 id；没有就不注入。
+        selectedModel(host.id)?.let { m ->
+            out.add("BF_MODEL_ID" to m.id)
+            out.add("BF_MODEL_NAME" to m.name)
+            out.add("BF_MODEL_BASE_URL" to m.baseUrl)
+            out.add("BF_MODEL_API_KEY" to m.apiKey)
+            out.add("BF_MODEL_NAME_IN_API" to m.model)
+            out.add("BF_MODEL_TYPE" to m.type)
+        }
         return out
+    }
+
+    /**
+     * 把 App 里的模型压成一行 JSON 给插件用。
+     *
+     * 不带 apiKey：完整凭据只按需注入被选中的那一个，不把全部密钥摊给每个脚本。
+     */
+    private fun modelsJson(): String {
+        val arr = org.json.JSONArray()
+        for (m in loadModelsSafe()) {
+            arr.put(
+                org.json.JSONObject()
+                    .put("id", m.id)
+                    .put("name", m.name)
+                    .put("model", m.model)
+                    .put("type", m.type)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun loadModelsSafe(): List<com.ajx.botforge.data.Config.Model> =
+        runCatching { com.ajx.botforge.data.Config.loadModels().toList() }.getOrDefault(emptyList())
+
+    /**
+     * 找出这个插件选中的模型。
+     *
+     * 判断依据是清单里声明了 source=models 的配置项，它的当前值存的是模型 id。
+     * 这样「界面里选的」和「AI 改的」是同一个值，不需要再存第二份。
+     */
+    private fun selectedModel(pluginId: String): com.ajx.botforge.data.Config.Model? {
+        // v1（plugin.json）和 v2（manifest.json）两种清单都可能声明模型来源。
+        val v1 = runCatching {
+            com.ajx.botforge.plugin.PluginRegistry.all()
+                .firstOrNull { it.id == pluginId }
+                ?.config
+                ?.firstOrNull { it.source == com.ajx.botforge.plugin.PluginConfigField.SOURCE_MODELS }
+                ?.name
+        }.getOrNull()
+        val v2 = runCatching {
+            com.ajx.botforge.plugin.PluginRegistry.specOf(pluginId)
+                ?.config
+                ?.firstOrNull { it.source == com.ajx.botforge.pkg.PackageConfigField.SOURCE_MODELS }
+                ?.name
+        }.getOrNull()
+        val key = v1 ?: v2 ?: return null
+        val id = PackagePrefs.packageConfig(pluginId)[key].orEmpty()
+        if (id.isEmpty()) return null
+        return loadModelsSafe().firstOrNull { it.id == id }
     }
 
     private fun paramPairs(values: Map<String, String>): List<Pair<String, String>> {

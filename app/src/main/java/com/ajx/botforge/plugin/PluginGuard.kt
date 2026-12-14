@@ -50,7 +50,7 @@ object PluginGuard {
                 .toSet()
         }.getOrDefault(emptySet())
 
-    /** 是否至少有一个群开启了插件（只读，供 /whoami 展示） */
+    /** 是否至少有一个群开启了插件（只读） */
     val groupEnabled: Boolean
         get() = allowedGroups().isNotEmpty()
 

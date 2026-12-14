@@ -198,7 +198,6 @@ object AuthStore {
             .apply()
     }
 
-    fun bindCommand(code: String): String = "/绑定主人 " + code.trim().uppercase()
 
     fun mask(openId: String): String {
         if (openId.length <= 10) return openId

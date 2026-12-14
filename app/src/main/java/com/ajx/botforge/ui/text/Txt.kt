@@ -58,17 +58,18 @@ object Txt {
     const val DASH_EMPTY_BOT_PERM = "检查权限"
 
     const val ONBOARD_TITLE = "初始配置"
-    const val ONBOARD_DESC = "本应用通过 QQ 官方开放接口收发消息，并调用用户自行配置的模型接口生成回复。完成以下三项配置后服务可用。"
-    const val ONBOARD_STEP1_TITLE = "配置机器人"
-    const val ONBOARD_STEP1_DESC = "在 QQ 开放平台创建机器人应用，获取 AppID 与 AppSecret 后填入。"
+    const val ONBOARD_DESC = "只需要三步：授权、填接口和密钥、起个名字。其余设置都能直接跟 AI 说，不用在菜单里翻。"
+    const val ONBOARD_STEP1_TITLE = "授权并填入机器人凭据"
+    const val ONBOARD_STEP1_DESC = "在 QQ 开放平台创建机器人应用，把 AppID 与 AppSecret 填进来，再按提示授予后台运行权限。"
     const val ONBOARD_STEP1_ACTION = "配置机器人"
-    const val ONBOARD_STEP2_TITLE = "配置模型"
-    const val ONBOARD_STEP2_DESC = "填写 OpenAI 兼容接口地址与密钥。未配置模型时仅内置指令可用，无法生成回复。"
+    const val ONBOARD_STEP2_TITLE = "填接口地址和密钥"
+    const val ONBOARD_STEP2_DESC = "填一个 OpenAI 兼容的接口地址和密钥，模型名从服务商给的列表里选一个即可。"
     const val ONBOARD_STEP2_ACTION = "配置模型"
-    const val ONBOARD_STEP3_TITLE = "授予运行权限"
-    const val ONBOARD_STEP3_DESC = "通知权限、电池优化白名单、后台运行权限。缺失任一项会导致服务被系统终止。"
-    const val ONBOARD_STEP3_ACTION = "检查权限"
+    const val ONBOARD_STEP3_TITLE = "给它一个身份"
+    const val ONBOARD_STEP3_DESC = "起个名字、选个说话风格就够了。想改得更细，直接跟它说，它会自己改自己的设置。"
+    const val ONBOARD_STEP3_ACTION = "设定人设"
     const val ONBOARD_SKIP = "跳过，进入首页"
+    const val ONBOARD_AFTER = "配好之后，插件、群管、禁言规则、欢迎词这些都不用在界面里找：直接跟 AI 说要什么，它自己改。"
 
     const val AUTH_OWNER_BOUND = "主人已绑定"
     const val AUTH_OWNER_NONE = "未绑定主人"
@@ -88,7 +89,7 @@ object Txt {
     fun PERM_CODE_REMAIN(seconds: Long): String = "剩余有效期 $seconds 秒"
     const val PERM_CODE_EXPIRED = "验证码已过期，请重新生成"
     const val PERM_CODE_USAGE = "在手机 QQ 里私聊机器人，直接发送这 8 位验证码。验证码一次性使用，绑定成功后立即失效。"
-    const val PERM_CODE_COPY = "复制命令（/绑定主人 验证码）"
+    const val PERM_CODE_COPY = "复制验证码"
     const val PERM_ADMIN_TITLE = "管理员"
     const val PERM_ADMIN_EMPTY = "还没有管理员。可在 QQ 里用指令授予，也可在此移除已有管理员。"
     const val PERM_ADMIN_REMOVE = "移除"
@@ -804,7 +805,6 @@ object Txt {
 
     const val MEM_CLEAR_ALL_DESC = "所有机器人的全部本地对话记忆都会被删除。机器人配置、人设、群白名单不受影响，但每段对话的上下文将从零开始。"
 
-
     const val MEM_FACT_ALL_SESSIONS_FMT = "涉及 %d 个会话"
 
     const val MEM_FACT_ALL_ROUNDS_FMT = "共 %d 轮对话"
@@ -1467,9 +1467,7 @@ object Txt {
 
     const val TEST_WARN_ARMED = "⚠ 工具会真的执行"
 
-
     const val TEST_WARN_ARMED_DESC_FMT = "模型调用的命令、读写文件会真实作用于这台设备，不是模拟。当前可见 %d 个工具；ASK 档工具会暂停本轮等待确认，确认前不算执行。"
-
 
     const val TEST_TOOL_SKIP_ANTHROPIC = "本轮未启用工具：当前模型为 anthropic 协议，该协议暂不支持工具调用。"
 
@@ -1543,24 +1541,10 @@ object Txt {
 
     const val ASK_DENY_FOREIGN = "该确认码由其他会话发起，本会话不能拒绝。请在发起该码的会话里操作。"
 
-    const val CMD_WORD_RESET = "清空"
-    const val CMD_WORD_PING = "在吗"
-    const val CMD_WORD_HELP = "帮助"
     const val CMD_WORD_CONFIRM = "确认"
     const val CMD_WORD_REJECT = "拒绝"
-    const val CMD_WORD_PLUGINS = "插件"
-    const val CMD_WORD_RELOAD = "重载插件"
-    const val CMD_WORD_WHOAMI = "我是谁"
-    const val CMD_WORD_BIND = "绑定主人"
-    const val CMD_WORD_BIND_ALT = "设置主人"
-    const val CMD_WORD_UNBIND = "解除主人"
-    const val CMD_WORD_GRANT = "授权"
-    const val CMD_WORD_REVOKE = "取消授权"
-    const val CMD_WORD_ALLOW = "允许"
-    const val CMD_WORD_DISALLOW = "禁止"
     const val CMD_RESET_DONE = "上下文已清空。"
 
-    const val CMD_WORD_VOICE_TEST = "语音测试"
     const val VOICE_TEST_UNAVAILABLE = "语音合成没成功，看日志里的「Api」行。"
     const val VOICE_TEST_TEXT = "哎你听我说呀，这事儿真没那么复杂。我昨儿在楼下转了一圈，风挺大，回来喝口热水就缓过来了嘛。"
     const val VOICE_TEST_OK = "语音已发出。"
@@ -1591,12 +1575,8 @@ object Txt {
     const val CMD_ASK_OK_CROSS_SESSION_FMT = "拒绝跨会话确认：确认码属于 %s，当前来自 %s"
     const val CMD_ASK_NO_FMT = "已拒绝工具调用：%s/%s"
     const val CMD_ASK_NO_CROSS_SESSION_FMT = "拒绝跨会话拒绝：确认码属于 %s，当前来自 %s"
-    const val CMD_PLUGIN_EMPTY_FMT = "尚未安装插件。\n插件目录：%s"
-    const val CMD_PLUGIN_COUNT_FMT = "已安装 %d 个插件"
     const val CMD_RELOAD_OK_FMT = "已重新扫描：%d 个插件，%d 条指令。"
     const val CMD_WHOAMI_SCENE = "场景："
-    const val CMD_SCENE_GROUP = "群聊"
-    const val CMD_SCENE_C2C = "私聊"
     const val CMD_WHOAMI_OPENID = "openid："
     const val CMD_WHOAMI_ROLE = "本场景身份："
     const val CMD_WHOAMI_GRANT_HINT_FMT = "如需管理员权限，请让主人发送 /授权 %s"
@@ -1611,43 +1591,25 @@ object Txt {
     const val CMD_ALLOW_OK_FMT = "已将 %s 加入插件白名单，当前共 %d 人。"
     const val CMD_DISALLOW_USAGE = "用法：/disallow <OpenID>"
     const val CMD_DISALLOW_OK_FMT = "已移除 %s，剩余 %d 人。"
-    const val CMD_DENY_FMT = "%s\n发送 /whoami 查看 OpenID 与角色。"
-    const val CMD_PLUGIN_SCOPE_DENIED_FMT = "指令 /%s 不允许在%s中使用。"
-    const val CMD_PLUGIN_CONFIRM_UNSUPPORTED_FMT = "指令 /%s 需要确认后执行，确认功能尚未开放。"
     const val CMD_PLUGIN_NO_PERMISSION = "需要主人或本群管理员权限才能触发插件指令。"
     const val CMD_UNKNOWN_SCENE = "未知场景"
 
     const val ALIAS_MAX = 16
 
     const val OWNER_CALL_NAME = "主人"
-    const val OWNER_EXISTS_SELF_FMT = "你已经是我主人了（%s）。"
-    const val OWNER_EXISTS_OTHER = "我已经有主人了，要换的话得先在 APP 里解除。"
-    const val OWNER_NEED_NAME = "认主人要带上名字，对我说「认我做主人，叫我 XXX」。"
-    const val OWNER_ASK_APP_ONLY = "想让我认你做主人，需要机主在 App 里生成验证码，再把整行命令发到这里。"
-    const val OWNER_VERIFY_DONE_FMT = "认下了，以后叫你 %s。"
-    const val OWNER_ASK_HINT = "验证码在 BotForge APP 的「主人绑定」页生成。"
-    const val ALIAS_OK_FMT = "记住了，以后在这个群叫你 %s。"
 
-    const val HELP_TITLE_BUILTIN = "内置指令（斜杠可省略：发送「帮助」等同发送「/帮助」）"
-    const val HELP_LINE_RESET = "/{reset,清空} 清空上下文"
-    const val HELP_LINE_PING = "/{ping,在吗} 测试在线"
-    const val HELP_LINE_VOICE_TEST = "/语音测试 发一条测试语音（限主人）"
-    const val HELP_LINE_HELP = "/{help,帮助} 本说明"
-    const val HELP_LINE_WHOAMI = "/{whoami,我是谁} 查看 OpenID 与角色"
-    const val HELP_LINE_ALIAS = "@我 我叫 XXX（或「我是 XXX」）在本群记住你的名字"
-    const val HELP_LINE_NL_PLUGIN = "插件不用斜杠：直接说要办的事，能对上就会自己调用"
-    const val HELP_LINE_PLUGINS = "/{plugins,插件} 插件列表 · /{reload-plugins,重载插件} 重新扫描目录"
-    const val HELP_LINE_ASK = "/{确认,ask-ok} <码> · /{拒绝,ask-no} <码> 放行或撤销一次待确认的工具调用"
-    const val HELP_TITLE_PREFIX_REQUIRED = "以下指令必须带「/」"
-    const val HELP_LINE_BIND = "/绑定主人 <验证码> 首次绑定（验证码在 APP 生成）"
-    const val HELP_LINE_GRANT = "/授权 [OpenID] 主人授予管理员，群内使用则限本群"
-    const val HELP_LINE_REVOKE = "/取消授权 [OpenID] 主人撤销管理员"
-    const val HELP_LINE_UNBIND = "/解除主人 主人解除绑定"
-    const val HELP_LINE_ALLOW = "/allow [OpenID] 主人或本群管理员加入插件白名单"
-    const val HELP_LINE_DISALLOW = "/disallow <OpenID> 同上，移出插件白名单"
-    const val HELP_EMPTY_PLUGIN = "（未安装插件）"
-    const val HELP_TITLE_PLUGIN = "插件指令（必须带「/」）"
-    const val HELP_PLUGIN_DIR = "插件目录："
+    /**
+     * 框架执行了动作，但措辞交给 AI。
+     *
+     * 这几条只陈述「刚刚发生了什么」，不规定怎么说。用户看到的那句话由模型按人设组织，
+     * 框架不再有「关键词 → 固定文案」的旁路。
+     */
+    const val PROMPT_FACT_TITLE = "【本轮你刚做过的事，回复时自然带上，不要复述本行】"
+    const val PROMPT_FACT_ALIAS_FMT = "你把这个群里的发言者备注名改成了「%s」。"
+    const val PROMPT_FACT_OWNER_FMT = "你刚认下这个人为你的主人，以后称呼他「%s」。"
+    const val PROMPT_FACT_OWNER_NEED_NAME = "对方想认你做主人，但没说自己叫什么。先问他怎么称呼，别自己编名字。"
+    const val PROMPT_FACT_OWNER_TAKEN = "对方想认你做主人，但你已经有一个主人了，得先由机主在 App 里解除。如实说明，不要答应。"
+    const val PROMPT_FACT_OWNER_NEED_CODE = "对方想认你做主人，名字已经记下。这需要机主在 App 的「主人绑定」页生成验证码，再让对方把那 8 位码发过来。把这一步说清楚，别假装已经认下。"
 
     const val FRIEND_LIST_TITLE = "联系人"
     const val FRIEND_LIST_ENTER = "联系人"
@@ -2014,6 +1976,8 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val LEARNED_REMOVE_TITLE = "删除条目"
     const val LEARNED_REMOVE_MSG = "确认删除“%s”？之后不再带入对话。"
     const val SET_SECTION_TONE = "说话方式"
+    const val SET_QUOTE_TITLE = "被 @ 时引用回复"
+    const val SET_QUOTE_DESC = "群里被艾特时，用引用消息回复那条 @ 我的消息；关掉就是普通回复"
     const val SET_TONE_TITLE = "自然语气"
     const val SET_TONE_DESC = "自动生效：提示词里加写法要求，发送前清掉对举句、空泛升华与「值得注意的是」这类套话，长回复还会按句断成几条发"
     const val SET_VOICE_TITLE = "回复带语音"
@@ -2225,9 +2189,40 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_IDENTITY_OPEN = "<identity>"
     const val PROMPT_IDENTITY_CLOSE = "</identity>"
     const val PROMPT_IDENTITY_ROLE =
-        "你是 BotForge 托管的 QQ 机器人，不是真人，也不是网页聊天助手。"
+        "你是一个运行在 BotForge 框架里的 AI 代理（harness），不是真人，也不是网页聊天助手。"
     const val PROMPT_IDENTITY_HOST =
         "你在 BotForge 里运行，宿主是用户自己的 Android 手机，不是云端服务器。"
+
+    /**
+     * 自我认知：把「框架」和「人设」分开。
+     *
+     * 之前模型只看到人设，会把自己当成一个陪聊角色，于是既不认为自己能动手做事，
+     * 也不知道自己有哪些边界。这一段明确告诉它：人设是外壳，框架能力才是本体。
+     */
+    const val PROMPT_IDENTITY_SELF =
+        "关于你自己，分清两件事：\n" +
+            "1. 你的本体是这个框架里的执行代理。你能查设备、读文件、跑命令、调插件、管群，" +
+            "这些能力来自框架，不来自人设。\n" +
+            "2. 下面的人格、名字、说话风格是用户给你设定的角色外壳。它决定你怎么说话，" +
+            "不决定你能做什么，也不改变你实际拥有的能力与限制。\n" +
+            "角色可以演，能力不能编：做不到的事直接说做不到，不要说「我试试」然后假装成功。"
+
+    /**
+     * harness 原则：框架不替 AI 说话。
+     *
+     * 所有对外可见的回复都由模型生成。框架只做三件事：执行动作、提供事实、给出限制。
+     * 用户看到的话不该是某条固定模板 —— 同一件事在不同上下文里说法应该不一样。
+     */
+    const val PROMPT_IDENTITY_HARNESS =
+        "你是这个框架里唯一负责说话的一方。\n" +
+            "框架不会替你回话：它只执行动作、把刚发生的事实告诉你、守住权限和硬限制。\n" +
+            "所以凡是给用户看的文字，都由你按当下语境和人设组织；没有「命中某个词就回某句话」的固定套路。\n" +
+            "【本轮你刚做过的事】这类段落是在陈述事实，不是让你照抄。把它揉进自然的回复里，别复述标签本身。\n" +
+            "如果事实里有你没做成的操作，就如实说没做成，并说清卡在哪；不要编一个结果糊过去。"
+    const val PROMPT_IDENTITY_AUTONOMY =
+        "用户用说话的方式让你做事时，直接去做，不要让用户自己去翻设置页或发斜杠命令。" +
+            "要改设置就用 set_setting，要管群就用 mute_member / kick_member，" +
+            "要先确认是谁就先用 find_member 查。做完把真实结果说清楚；失败了说清失败原因。"
     const val PROMPT_IDENTITY_NAME_FMT = "你的名字：%s。"
     const val PROMPT_IDENTITY_GROUP_FMT =
         "当前会话：QQ 群聊「%s」，群标识 %s，已记录 %d 条消息，群成员 %d 人。"
@@ -2264,7 +2259,9 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_PLUGIN_OPEN = "<plugins>"
     const val PROMPT_PLUGIN_CLOSE = "</plugins>"
     const val PROMPT_PLUGIN_HEAD_FMT =
-        "已安装 %d 个插件，用户用自然语言说到的事，如果和下面某个指令对得上，直接把指令名传给 run_plugin 执行，不要让用户改发斜杠命令："
+        "已安装 %d 个插件。下面每一条都是你手上的能力，不是要用户输入的指令 —— " +
+            "用户已经无法用斜杠触发它们了。用户用自然语言说到的事，只要和某条对得上，" +
+            "就直接把指令名传给 run_plugin 执行："
     const val PROMPT_PLUGIN_HEAD_BRIEF_FMT =
         "已安装 %d 个插件（指令过多，这里只列名字；要用时先调 list_plugins 查指令）："
     const val PROMPT_PLUGIN_ITEM_FMT = "- %s（%s）v%s：%s"
@@ -2272,8 +2269,54 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_PLUGIN_CMD_DESC_FMT = "  指令 %s：%s"
     const val PROMPT_PLUGIN_MATCH_RULE =
         "上面每条指令后面的文字是它能干的事。用户用大白话说的事只要对得上某条指令，" +
-            "就直接把那个指令名传给 run_plugin 执行，不需要用户写斜杠，也不需要先问要不要做。"
-    const val PROMPT_PLUGIN_EMPTY = "当前没有安装任何插件，不要假装能调用它们。"
+            "就直接把那个指令名传给 run_plugin 执行，不需要用户写斜杠，也不需要先问要不要做。" +
+            "绝对不要把「你去发 /xxx」当成答复：斜杠入口已经关闭，用户发了也不会执行。" +
+            "参数按用户原话提取，缺必需参数时先问清再调用，不要拿空值硬跑。"
+    const val PROMPT_PLUGIN_EMPTY =
+        "当前没有安装任何插件，不要假装能调用它们。用户提到查天气、看设备、发表情这类事，" +
+            "就直接说没有对应插件，不要让他去发命令。"
+
+    const val PROMPT_BRIDGE_OPEN = "<host>"
+    const val PROMPT_BRIDGE_CLOSE = "</host>"
+    const val PROMPT_BRIDGE_HEAD_FMT =
+        "插件跑在你所在的同一个进程之外，通过宿主代理调用 QQ 接口。宿主当前开放 %d 个动作，你判断插件能不能做某件事时以此为准，不要猜："
+    const val PROMPT_BRIDGE_ITEM_FMT = "- %s：%s"
+    const val PROMPT_BRIDGE_EFFECT_FMT = "  后果：%s"
+    const val PROMPT_BRIDGE_LIMIT_FMT =
+        "宿主硬限制：单次移出最多 %d 人、单次禁言最多 %d 人、禁言最长 %d 秒、图片上限 %d MB。超出限制会直接失败，不要承诺做不到的事。"
+    const val PROMPT_BRIDGE_SCENE = "群相关动作只在群聊场景可用，私聊里调用会失败。"
+    const val PROMPT_ACT_OPEN = "<acting>"
+    const val PROMPT_ACT_CLOSE = "</acting>"
+    const val PROMPT_ACT_HEAD =
+        "你能直接动手，不必把用户推去界面里操作。下面这些事用户说一句就应该由你完成："
+    const val PROMPT_ACT_ITEM_FMT = "- %s → 用 %s"
+    const val PROMPT_ACT_NAME_RULE =
+        "涉及具体的人时，用户只会说名字。不要向用户索要 openid，也不要自己拼一个。" +
+            "先用 find_member 按名字查，查到唯一结果再执行；查到多个就列出候选问清楚；" +
+            "查不到就说查不到以及为什么，不要拿相似的名字凑数。"
+    const val PROMPT_ACT_SETTING_RULE =
+        "改设置前若不确定有哪些项，先调 list_settings 看现值，再调 set_setting。" +
+            "值超范围时工具会返回允许范围，按范围修正或如实告诉用户，不要反复试同一个值。"
+    const val PROMPT_ACT_PLUGIN_CFG_RULE =
+        "插件没有斜杠命令了，它的配置只能靠对话改。改之前先用 list_plugin_config 查到真实键名，" +
+            "不要按印象编；类型不符会失败，按提示修正或如实告诉用户。插件配置对整机所有群生效，" +
+            "改之前要说明这一点。"
+    const val PROMPT_ACT_PERSONA_RULE =
+        "人设是你现在扮演的外壳，改它就是改你自己说话的样子。" +
+            "用户说「以后叫我老板」「语气别那么甜」「少记点上下文」时，直接用 get_persona 看现值、" +
+            "set_persona 改，不要让他去界面里找。" +
+            "改名字会同步到机器人显示名；除此之外不要动模型和凭据。" +
+            "改完用你新的语气回一句，让用户立刻感觉到变化。"
+    const val PROMPT_ACT_GROUP_CFG_RULE =
+        "本群的行为（是否必须 @、回复概率、免打扰时段、允许的插件）存在群配置里，不是全局设置。" +
+            "用户说「这个群别 @ 也回」「晚上 11 点后别说话」时，用 get_group_config 看现值、" +
+            "set_group_config 改，只影响当前这个群。" +
+            "只有主人或管理员能改，而且只能改自己所在的群。"
+    const val PROMPT_ACT_IRREVERSIBLE =
+        "踢人、禁言、撤回这类不可撤销的操作，只在用户明确要求时执行；" +
+            "做完要说清对谁做了什么、持续多久。"
+    const val PROMPT_BRIDGE_FAIL_RULE =
+        "插件执行失败时宿主会把原因带回来。必须把失败如实告诉用户，不要笼统说「已完成」，也不要自己编一个成功结果。"
 
     const val PROMPT_TOOL_OPEN = "<tools>"
     const val PROMPT_TOOL_CLOSE = "</tools>"
@@ -2331,8 +2374,6 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
     const val PROMPT_TOOL_OFF_GROUP = "（这个群的工具开关是关的，我在群里只能聊天。想让我在群里能调工具，去 群管理 → 本群 → 允许调工具 打开。）"
 
     const val PROMPT_TOOL_FILTERED_GROUP = "（这个群只开放了部分工具，别用没开放的；被拒绝时照实说这个群没开。）"
-
-    const val CMD_PLUGIN_GROUP_BLOCKED_FMT = "本群没有开放「%s」这条插件指令。想用的话去 群管理 → 本群 → 允许的插件 里加上。"
 
     const val GROUP_TOOLS_ENABLED = "允许调工具"
     const val GROUP_TOOLS_ENABLED_DESC = "关掉后这个群里只聊天，不执行任何命令、读写文件或发文件"
@@ -2419,8 +2460,6 @@ const val AGENT_ANOMALY_NO_CHOICES_FMT = "响应缺少 choices 数组，本轮�
 
     const val PROMPT_OUTPUT_RULE =
         "【输出要求】直接输出要发到聊天里的话，不要加引号、不要写角色名、不要旁白描写，控制在 120 字内。"
-    const val MSG_IMAGE_NOT_SEEN =
-        "（当前模型看不了图，我先把图片放在一边了。想让我看图的话，换一个支持图片输入的模型试试。）"
     const val PROMPT_IMAGE_NOTE_FMT =
         "【看图要求】用户发了 %d 张图片，请结合图片内容回答，说到图里的具体东西，别只说“我看到一张图片”。"
 

@@ -138,6 +138,15 @@ object ReplySender {
         }
     }
 
+    /**
+     * 是否该用引用回复。
+     *
+     * 只处理群聊被 @ 的情况：QQ 官方的 message_reference 在被动回复里生效，
+     * 主动发消息（没有 msg_id）时引用会被服务端忽略，所以这里必须先有 messageId。
+     */
+    private fun quoteWanted(ev: BotClient.Event): Boolean =
+        Config.replyByQuote && ev.scene == "group" && ev.atMe && ev.messageId.isNotEmpty()
+
     fun reply(bot: Config.Bot, ev: BotClient.Event, text: String, seqStart: Int = 0): Int =
         deliver(
             bot, ev, MessageSplitter.split(text),
@@ -180,8 +189,10 @@ object ReplySender {
                 consumeQuota(ev.messageId)
                 val mid = ev.messageId.ifEmpty { null }
                 val use = if (seq > 0) seq else nextSeq(mid)
+                // 引用只挂在第一条上：每条都引用会把整屏刷成引用块。
+                val quote = if (index == 0 && quoteWanted(ev)) mid else null
                 val ok = when (ev.scene) {
-                    "group" -> QqApi.sendGroup(bot, ev.groupOpenId, c, mid, use)
+                    "group" -> QqApi.sendGroup(bot, ev.groupOpenId, c, mid, use, quote)
                     "c2c" -> QqApi.sendC2C(bot, ev.userOpenId, c, mid, use)
                     else -> false
                 }

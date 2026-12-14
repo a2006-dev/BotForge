@@ -683,6 +683,11 @@ object Config {
         get() = sp.getBoolean("natural_tone", true)
         set(v) = sp.edit().putBoolean("natural_tone", v).apply()
 
+    /** 群里被 @ 时，用引用消息回复那条 @ 我的消息。 */
+    var replyByQuote: Boolean
+        get() = sp.getBoolean("reply_by_quote", true)
+        set(v) = sp.edit().putBoolean("reply_by_quote", v).apply()
+
     var voiceReplyEnabled: Boolean
         get() = sp.getBoolean("voice_reply_enabled", false)
         set(v) = sp.edit().putBoolean("voice_reply_enabled", v).apply()

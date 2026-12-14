@@ -52,7 +52,8 @@ object QqApi {
         groupOpenId: String,
         content: String,
         msgId: String? = null,
-        seq: Int = 1
+        seq: Int = 1,
+        quoteId: String? = null
     ): Boolean {
         val body = JSONObject().apply {
             put("content", content)
@@ -60,6 +61,14 @@ object QqApi {
             if (msgId != null) {
                 put("msg_id", msgId)
                 put("msg_seq", seq)
+            }
+            // 引用回复：把被引用的那条消息挂到 message_reference 上。
+            // ignore_message_reference_error 让原消息被撤回/过期时退化成普通回复，而不是整条发不出去。
+            if (quoteId != null) {
+                put("message_reference", JSONObject().apply {
+                    put("message_id", quoteId)
+                    put("ignore_message_reference_error", true)
+                })
             }
         }.toString()
 
@@ -109,8 +118,9 @@ object QqApi {
         groupOpenId: String,
         content: String,
         msgId: String?,
-        seq: Int
-    ): Boolean = sendGroup(sessionOf(bot), groupOpenId, content, msgId, seq)
+        seq: Int,
+        quoteId: String? = null
+    ): Boolean = sendGroup(sessionOf(bot), groupOpenId, content, msgId, seq, quoteId)
 
     fun sendC2C(bot: com.ajx.botforge.data.Config.Bot, userOpenId: String, content: String): Boolean =
         sendC2C(sessionOf(bot), userOpenId, content)
@@ -558,6 +568,49 @@ object QqApi {
         if (!ok) Logger.w("Api", "$method $path -> ${r.code} ${r.text.take(160)}")
         return CallResult(ok, r.code, r.text)
     }
+
+    /**
+     * 拉取群成员列表。
+     *
+     * 官方这个接口会返回 username（用户昵称），是唯一能拿到「openid → 昵称」的途径。
+     * 但它目前是内邀能力，非白名单机器人会收到 11253，此时返回失败原因而不是空列表，
+     * 让调用方能明确告诉用户「拿不到昵称」而不是假装没有成员。
+     */
+    fun listGroupMembers(
+        bot: com.ajx.botforge.data.Config.Bot,
+        groupOpenId: String,
+        cursor: String = ""
+    ): MemberListResult {
+        val path = "/v2/groups/$groupOpenId/members"
+        val query = if (cursor.isEmpty()) "" else "?cursor=" + java.net.URLEncoder.encode(cursor, "UTF-8")
+        val r = apiCall(bot, "GET", path + query, "")
+        if (!r.ok) {
+            val reason = if (r.code == 11253) {
+                "QQ 未对这个机器人开放「获取群成员列表」接口（11253），拿不到昵称。"
+            } else {
+                r.describe()
+            }
+            return MemberListResult(false, emptyList(), "", reason)
+        }
+        val obj = runCatching { org.json.JSONObject(r.body) }.getOrNull()
+            ?: return MemberListResult(false, emptyList(), "", "成员列表返回的不是合法 JSON")
+        val arr = obj.optJSONArray("members") ?: org.json.JSONArray()
+        val out = ArrayList<Pair<String, String>>(arr.length())
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            val oid = m.optString("member_openid").trim()
+            if (oid.isEmpty()) continue
+            out.add(oid to m.optString("username").trim())
+        }
+        return MemberListResult(true, out, obj.optString("next_cursor"), "")
+    }
+
+    data class MemberListResult(
+        val ok: Boolean,
+        val members: List<Pair<String, String>>,
+        val nextCursor: String,
+        val error: String
+    )
 
     fun kickGroupMembers(
         bot: com.ajx.botforge.data.Config.Bot,

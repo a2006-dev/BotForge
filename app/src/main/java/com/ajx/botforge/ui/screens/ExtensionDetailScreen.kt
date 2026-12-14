@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ajx.botforge.ai.tool.PackagePrefs
+import com.ajx.botforge.data.Config
 import com.ajx.botforge.plugin.BfpackImporter
 import com.ajx.botforge.plugin.PackageCommandBridge
 import com.ajx.botforge.plugin.PluginConfigField
@@ -956,7 +957,23 @@ private fun ConfigFieldRow(pluginId: String, field: ExtConfigField) {
                 )
             }
             PluginConfigField.TYPE_SELECT -> {
-                if (field.options.isEmpty()) {
+                if (field.source == PluginConfigField.SOURCE_MODELS) {
+                    // 直接用 App 里已配好的模型，用户不用再抄地址和 Key。
+                    val models = remember { Config.loadModels() }
+                    ConfigSelectRow(
+                        value = modelLabelOf(models, value),
+                        options = models.map { it.name.ifBlank { it.model } },
+                        onPick = { picked ->
+                            val m = models.firstOrNull { it.name.ifBlank { it.model } == picked }
+                            if (m != null) {
+                                value = m.id
+                                // 选中即写全，省掉后面还要逐项手填。
+                                PackagePrefs.setPackageConfig(pluginId, field.name, m.id)
+                                applyModelTo(pluginId, m)
+                            }
+                        }
+                    )
+                } else if (field.options.isEmpty()) {
                     ConfigInputRow(
                         value = value,
                         placeholderText = field.default,
@@ -1049,6 +1066,33 @@ private fun ConfigInputRow(
 }
 
 @Composable
+/**
+ * 把选中的模型摊进插件配置。
+ *
+ * 插件只需要读自己的 BF_CFG_*，不用知道模型是从哪来的；
+ * 这里写的是同一份配置，所以「界面选」和「跟 AI 说换模型」改的是同一个值。
+ */
+private fun applyModelTo(pluginId: String, m: Config.Model) {
+    val p = PackagePrefs.packageConfig(pluginId)
+    fun putIfDeclared(key: String, v: String) {
+        if (!p.containsKey(key)) return
+        PackagePrefs.setPackageConfig(pluginId, key, v)
+    }
+    // 只覆盖插件确实声明过的键，避免往别人的配置里塞无关字段。
+    putIfDeclared("LLM_BASE_URL", m.baseUrl)
+    putIfDeclared("LLM_API_KEY", m.apiKey)
+    putIfDeclared("LLM_MODEL", m.model)
+    putIfDeclared("LLM_TIMEOUT", m.timeout.toString())
+    putIfDeclared("LLM_MAX_TOKENS", m.maxTokens.toString())
+}
+
+/** 界面上显示模型名，但存的是 id：id 改了名字也不会失效。 */
+private fun modelLabelOf(models: List<Config.Model>, id: String): String {
+    if (id.isBlank()) return ""
+    val hit = models.firstOrNull { it.id == id } ?: return id
+    return hit.name.ifBlank { hit.model }
+}
+
 private fun ConfigSelectRow(
     value: String,
     options: List<String>,
@@ -1138,7 +1182,8 @@ private fun loadDetail(pluginId: String): ExtDetail? {
                     default = f.default,
                     required = f.required,
                     hint = f.hint,
-                    options = f.options
+                    options = f.options,
+                    source = f.source
                 )
             )
         }
@@ -1197,7 +1242,8 @@ private fun loadDetail(pluginId: String): ExtDetail? {
                 default = f.default,
                 required = f.required,
                 hint = f.hint,
-                options = f.options
+                options = f.options,
+                source = f.source
             )
         )
     }
@@ -1286,7 +1332,8 @@ private data class ExtConfigField(
     val default: String,
     val required: Boolean,
     val hint: String,
-    val options: List<String>
+    val options: List<String>,
+    val source: String = ""
 )
 
 private data class ExtPerm(

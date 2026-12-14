@@ -522,6 +522,29 @@ class BotClient(
         return ""
     }
 
+    private val AT_PLACEHOLDER = Regex("<@!?([^>]{1,64})>")
+
+    /**
+     * 把正文里的 <@openid> 换成昵称。
+     *
+     * 昵称来源是本地成员表（由群成员列表接口补全），查不到就退回 openid 尾号。
+     * 不追求一次就准：接口没开白名单时确实没有昵称，但至少不能把整串 openid 丢给模型。
+     */
+    private fun resolveMentions(groupOpenId: String, text: String): String {
+        if (text.isEmpty() || !text.contains("<@")) return text
+        return AT_PLACEHOLDER.replace(text) { m ->
+            val oid = m.groupValues[1].trim()
+            if (oid.isEmpty()) return@replace "@"
+            val name = runCatching {
+                com.ajx.botforge.data.MemberRegistry
+                    .member(cfg.id, groupOpenId, oid)?.displayName()
+            }.getOrNull()
+            val shown = name?.takeIf { it.isNotBlank() }
+                ?: ("成员" + oid.takeLast(6))
+            "@" + shown
+        }
+    }
+
     private fun onGroupMessage(obj: JSONObject, atMeEvent: Boolean) {
         val d = obj.optJSONObject("d") ?: return
         val groupOpenId = d.optString("group_openid")
@@ -532,8 +555,12 @@ class BotClient(
         // 把 @ 本机器人的占位符号去掉，模型不该看到 <@openid>
         val stripped = if (mine.isEmpty()) rawContent.trim()
             else rawContent.replace("<@" + mine + ">", "").trim()
+        // 剩下的 @ 是群里其他人。官方在正文里同样只给 <@openid>，
+        // 直接交给模型它就只认识一串 id，既说不清是谁也照着 id 编回复。
+        // 这里换成昵称，查不到才退回尾号，保证模型看到的永远是人能读的称呼。
+        val named = resolveMentions(groupOpenId, stripped)
         // 只发了一个 @ 时正文会被清空，这里补一句，否则后面会当成空消息丢掉。
-        val content = if (stripped.isEmpty() && atMe) Txt.MSG_AT_ONLY else stripped
+        val content = if (named.isEmpty() && atMe) Txt.MSG_AT_ONLY else named
         val author = d.optJSONObject("author")?.optString("member_openid") ?: ""
         val images = parseImages(d)
 
@@ -614,9 +641,12 @@ class BotClient(
                 else "${ev.userOpenId.takeLast(4)}：${ev.content}"
             }
         val mergedImages = events.flatMap { it.images }.distinct()
+        // 引用回复要挂在「@ 我那条」上，而合并后的 messageId 原本取批次最后一条。
+        // 如果 @ 我的不是最后一条，就会引用错消息，所以优先取带 atMe 的那条。
+        val anchor = events.lastOrNull { it.atMe } ?: last
         Logger.i("Bot", "合并 ${events.size} 条群消息后处理（${last.groupOpenId}）")
         dispatchOne(
-            last.copy(
+            anchor.copy(
                 content = merged.ifEmpty { last.content },
                 images = mergedImages,
                 atMe = events.any { it.atMe }

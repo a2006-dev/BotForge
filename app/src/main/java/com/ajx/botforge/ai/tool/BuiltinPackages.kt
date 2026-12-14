@@ -82,6 +82,84 @@ object BuiltinPackages {
         )
     )
 
+    fun groupPackage() = ToolPackage(
+        id = "group",
+        displayName = "群管理",
+        description = "直接按名字管群：查人、禁言、移出群、刷新昵称表，" +
+            "以及调整本群的机器人行为（是否必须 @、回复概率、免打扰时段等）。" +
+            "不需要用户提供 openid，也不需要用户去发斜杠命令。",
+        category = "群聊",
+        defs = listOf(
+            ToolDef(
+                GroupAdminTools.WhoIsTool,
+                ToolPermission.ALLOW,
+                "只读：按名字查群成员，返回 openid 与称呼"
+            ),
+            ToolDef(
+                GroupAdminTools.SyncNicksTool,
+                ToolPermission.ALLOW,
+                "只读：向 QQ 拉一次群成员列表来补昵称。" +
+                    "该接口需要开放平台白名单，未开放时会失败并说明原因"
+            ),
+            ToolDef(
+                GroupConfigTool.GetTool,
+                ToolPermission.ALLOW,
+                "只读：查看本群的机器人配置（启用、必须 @、回复概率、免打扰时段等）。限主人或管理员。"
+            ),
+            ToolDef(
+                GroupConfigTool.SetTool,
+                ToolPermission.ALLOW,
+                "修改本群的机器人配置并立即生效。限主人或管理员，只能改当前群。"
+            ),
+            ToolDef(
+                GroupAdminTools.MuteTool,
+                ToolPermission.ASK,
+                "禁言群成员，默认需确认。按名字指定，重名时不猜、直接失败。\n" +
+                    "影响：被禁言的人在这段时间内不能发言，到期自动解除。\n" +
+                    "要求：机器人必须是群管理员，且开放平台已开通禁言接口。"
+            ),
+            ToolDef(
+                GroupAdminTools.KickTool,
+                ToolPermission.ASK,
+                "把群成员移出群，默认需确认。按名字指定，重名时不猜、直接失败。\n" +
+                    "影响：不可撤销，被移出的人会看到提示，需要重新申请入群。\n" +
+                    "要求：机器人必须是群管理员。"
+            ),
+        )
+    )
+
+    fun settingsPackage() = ToolPackage(
+        id = "settings",
+        displayName = "设置",
+        description = "让用户用说话的方式改设置和改自己的人设，不用去设置页翻。" +
+            "只开放白名单内的项，敏感凭据不在这条路径上。",
+        category = "基础",
+        defs = listOf(
+            ToolDef(
+                SettingsTool.ListTool,
+                ToolPermission.ALLOW,
+                "只读：列出可改设置项与现值"
+            ),
+            ToolDef(
+                SettingsTool.SetTool,
+                ToolPermission.ASK,
+                "修改一项设置并立即生效，默认需确认。\n" +
+                    "只接受白名单内的 key，超出取值范围的请求会失败并返回允许范围。\n" +
+                    "不包含模型密钥、令牌、机器人凭据这类敏感项，它们不在这条路径上。"
+            ),
+            ToolDef(
+                PersonaTool.GetTool,
+                ToolPermission.ALLOW,
+                "只读：查看当前人设（名字、称呼、语气、记忆深度）。限主人。"
+            ),
+            ToolDef(
+                PersonaTool.SetTool,
+                ToolPermission.ALLOW,
+                "改当前人设并立即生效：名字、称呼、语气、人设正文、记忆开关与深度、温度。限主人。"
+            ),
+        )
+    )
+
     fun pluginPackage() = ToolPackage(
         id = "plugin",
         displayName = "插件",
@@ -98,13 +176,27 @@ object BuiltinPackages {
                 ToolPermission.ALLOW,
                 "执行第三方插件脚本，脚本拥有本应用的读写权限。" +
                     "执行前按当前会话的身份校验白名单与群权限，" +
-                    "与直接发斜杠命令同一套规则；声明了需要确认的指令不会在这里跑。"
+                    "与插件执行同一套权限规则；声明了需要确认的指令不会在这里跑。"
+            ),
+            ToolDef(
+                PluginConfigTool.ListTool,
+                ToolPermission.ALLOW,
+                "只读：列出插件声明的配置项与当前值。限主人。"
+            ),
+            ToolDef(
+                PluginConfigTool.SetTool,
+                ToolPermission.ASK,
+                "修改一项插件配置并立即生效，默认需确认。\n" +
+                    "影响：改动对整机所有群生效，不是只影响当前群。\n" +
+                    "限制：只有主人能改；键名与类型取自插件清单，写错会失败并说明原因。"
             ),
         )
     )
     fun all(): List<ToolPackage> = listOf(
         corePackage(),
         devicePackage(),
+        groupPackage(),
+        settingsPackage(),
         systemPackage(),
         pluginPackage(),
     )

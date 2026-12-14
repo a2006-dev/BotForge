@@ -99,6 +99,7 @@ fun SettingsScreen(
     var moodEnabled by remember { mutableStateOf(true) }
     var moodSendImage by remember { mutableStateOf(true) }
     var naturalTone by remember { mutableStateOf(true) }
+    var replyByQuote by remember { mutableStateOf(true) }
     var voiceReply by remember { mutableStateOf(false) }
     var voiceChars by remember { mutableIntStateOf(40) }
     var ttsBackend by remember { mutableStateOf("local") }
@@ -155,6 +156,7 @@ fun SettingsScreen(
         moodEnabled = Config.moodEnabled
         moodSendImage = Config.moodSendImage
         naturalTone = Config.naturalTone
+        replyByQuote = Config.replyByQuote
         voiceReply = Config.voiceReplyEnabled
         voiceChars = Config.voiceReplyMaxChars
         ttsBackend = Config.ttsBackend
@@ -518,6 +520,16 @@ fun SettingsScreen(
                     onCheckedChange = { v ->
                         naturalTone = v
                         Config.naturalTone = v
+                    }
+                )
+                SettingDivider()
+                ToggleRow(
+                    title = Txt.SET_QUOTE_TITLE,
+                    subtitle = Txt.SET_QUOTE_DESC,
+                    checked = replyByQuote,
+                    onCheckedChange = { v ->
+                        replyByQuote = v
+                        Config.replyByQuote = v
                     }
                 )
                 SettingDivider()

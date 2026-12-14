@@ -11,6 +11,7 @@ import com.ajx.botforge.data.AuthStore
 import com.ajx.botforge.data.Config
 import com.ajx.botforge.data.GroupRegistry
 import com.ajx.botforge.data.MemberRegistry
+import com.ajx.botforge.plugin.PluginContract
 import com.ajx.botforge.plugin.PluginGuard
 import com.ajx.botforge.plugin.PluginRegistry
 import com.ajx.botforge.ui.text.Txt
@@ -93,10 +94,12 @@ object ContextBuilder {
         ev: BotClient.Event,
         tools: List<Tool>,
         hint: String,
-        mood: String = ""
+        mood: String = "",
+        fact: String = ""
     ): String {
         val blocks = ArrayList<String>(8)
         blocks.add(identity(bot, ev))
+        blocks.add(Txt.PROMPT_IDENTITY_HARNESS)
         blocks.add(permissions(roleLabel(ev), tools.isNotEmpty()))
         if (tools.isNotEmpty()) {
             blocks.add(toolList(tools))
@@ -105,6 +108,8 @@ object ContextBuilder {
                 (groupCfg.toolAllow.trim().isNotEmpty() || groupCfg.pluginAllow.trim().isNotEmpty())
             if (filtered) blocks.add(Txt.PROMPT_TOOL_FILTERED_GROUP)
             blocks.add(pluginList(ev, bot))
+            blocks.add(hostBlock())
+            blocks.add(actBlock(tools))
         }
         blocks.add(dataPaths(ctx))
         blocks.add(personaBlock(persona))
@@ -123,6 +128,9 @@ object ContextBuilder {
                 )
             )
         }
+        if (fact.isNotBlank()) {
+            blocks.add(Txt.PROMPT_FACT_TITLE + "\n" + fact)
+        }
         blocks.add(Txt.PROMPT_OUTPUT_RULE)
         if (Config.moodEnabled) blocks.add(Mood.block(mood))
         return blocks.joinToString("\n\n")
@@ -133,6 +141,7 @@ object ContextBuilder {
         sb.append(Txt.PROMPT_IDENTITY_OPEN).append('\n')
         sb.append(Txt.PROMPT_IDENTITY_ROLE).append('\n')
         sb.append(Txt.PROMPT_IDENTITY_HOST).append('\n')
+        sb.append(Txt.PROMPT_IDENTITY_SELF).append('\n')
         if (bot != null) {
             sb.append(String.format(Txt.PROMPT_IDENTITY_NAME_FMT, safe(bot.name.ifBlank { bot.id }, 60)))
                 .append('\n')
@@ -320,6 +329,118 @@ object ContextBuilder {
         }
         if (groups.isNotEmpty()) sb.append(Txt.PROMPT_PLUGIN_MATCH_RULE).append('\n')
         sb.append(Txt.PROMPT_PLUGIN_CLOSE)
+        return sb.toString()
+    }
+
+    /**
+     * 宿主能力块。
+     *
+     * 模型此前只知道「有哪些插件指令」，不知道自己手里握着什么动作、这些动作的上限与后果。
+     * 于是它会答应做不到的事，或者在插件已经失败时仍然汇报成功。
+     * 这里把契约里的动作、后果、硬限制一次性摊开，边界由框架给出而不是让模型猜。
+     */
+    /**
+     * 行动指引。
+     *
+     * 只列当前真的挂载了的工具，没挂的不提 —— 否则模型会去调一个不存在的名字，
+     * 然后为了圆场编造结果。这段的作用是把「用户说一句话 → 你该用哪个工具」直接对上。
+     */
+    fun actBlock(tools: List<Tool>): String {
+        val names = tools.map { it.name }.toSet()
+        val pairs = ArrayList<Pair<String, String>>(6)
+        if ("find_member" in names) {
+            pairs.add("想知道某个名字对应谁、要确认重名" to "find_member")
+        }
+        if ("sync_member_nicks" in names) {
+            pairs.add("按名字认不出成员时刷新昵称表" to "sync_member_nicks")
+        }
+        if ("mute_member" in names) {
+            pairs.add("禁言某人，例如「把小明禁言十分钟」" to "mute_member")
+        }
+        if ("kick_member" in names) {
+            pairs.add("把某人移出群，例如「把小明踢了」" to "kick_member")
+        }
+        if ("list_settings" in names) {
+            pairs.add("想知道现在有哪些设置、现值是多少" to "list_settings")
+        }
+        if ("set_setting" in names) {
+            pairs.add("改应用设置，例如「把联网搜索关了」" to "set_setting")
+        }
+        if ("set_group_config" in names) {
+            pairs.add("改本群的行为，例如「这个群别 @ 也回」「回复概率调到 30」" to "set_group_config")
+        }
+        if ("get_group_config" in names) {
+            pairs.add("想知道本群现在怎么配的" to "get_group_config")
+        }
+        if ("set_persona" in names) {
+            pairs.add("改你自己的人设，例如「以后叫我老板」「语气冷淡点」「记忆留短些」" to "set_persona")
+        }
+        if ("get_persona" in names) {
+            pairs.add("想知道自己现在是什么人设" to "get_persona")
+        }
+        if ("list_plugin_config" in names) {
+            pairs.add("想知道某个插件现在怎么配的、能调哪些项" to "list_plugin_config")
+        }
+        if ("set_plugin_config" in names) {
+            pairs.add("改插件配置，例如「群管禁言改成 30 分钟」" to "set_plugin_config")
+        }
+        if (pairs.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_ACT_OPEN).append('\n')
+        sb.append(Txt.PROMPT_ACT_HEAD).append('\n')
+        for ((what, tool) in pairs) {
+            sb.append(String.format(Txt.PROMPT_ACT_ITEM_FMT, what, tool)).append('\n')
+        }
+        sb.append(Txt.PROMPT_IDENTITY_AUTONOMY).append('\n')
+        if ("find_member" in names) sb.append(Txt.PROMPT_ACT_NAME_RULE).append('\n')
+        if ("set_setting" in names) sb.append(Txt.PROMPT_ACT_SETTING_RULE).append('\n')
+        if ("set_plugin_config" in names) {
+            sb.append(Txt.PROMPT_ACT_PLUGIN_CFG_RULE).append('\n')
+        }
+        if ("set_group_config" in names) sb.append(Txt.PROMPT_ACT_GROUP_CFG_RULE).append('\n')
+        if ("set_persona" in names) sb.append(Txt.PROMPT_ACT_PERSONA_RULE).append('\n')
+        if ("mute_member" in names || "kick_member" in names) {
+            sb.append(Txt.PROMPT_ACT_IRREVERSIBLE).append('\n')
+        }
+        sb.append(Txt.PROMPT_ACT_CLOSE)
+        return sb.toString()
+    }
+
+    fun hostBlock(): String {
+        val actions = PluginContract.actionNames()
+        if (actions.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.append(Txt.PROMPT_BRIDGE_OPEN).append('\n')
+        sb.append(String.format(Txt.PROMPT_BRIDGE_HEAD_FMT, actions.size)).append('\n')
+        for (a in PluginContract.describe().getJSONArray("actions")) {
+            val o = a as? org.json.JSONObject ?: continue
+            val name = o.optString("name")
+            if (name.isEmpty()) continue
+            sb.append(
+                String.format(
+                    Txt.PROMPT_BRIDGE_ITEM_FMT,
+                    safe(name, 32),
+                    safe(o.optString("summary"), 120)
+                )
+            ).append('\n')
+            val effects = o.optString("effects")
+            if (effects.isNotEmpty()) {
+                sb.append(String.format(Txt.PROMPT_BRIDGE_EFFECT_FMT, safe(effects, 160)))
+                    .append('\n')
+            }
+        }
+        sb.append(
+            String.format(
+                Txt.PROMPT_BRIDGE_LIMIT_FMT,
+                PluginContract.MAX_KICK_PER_CALL,
+                PluginContract.MAX_MUTE_PER_CALL,
+                PluginContract.MAX_MUTE_SECONDS,
+                PluginContract.MAX_IMAGE_BYTES / (1024 * 1024)
+            )
+        ).append('\n')
+        sb.append(Txt.PROMPT_BRIDGE_SCENE).append('\n')
+        sb.append(Txt.PROMPT_BRIDGE_FAIL_RULE).append('\n')
+        sb.append(Txt.PROMPT_BRIDGE_CLOSE)
         return sb.toString()
     }
 

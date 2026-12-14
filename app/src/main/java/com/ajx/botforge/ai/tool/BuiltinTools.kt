@@ -416,8 +416,9 @@ object BuiltinTools {
                 ?: return ToolResult.fail("没有名为 $name 的指令", "可先调用 list_plugins 查看。")
             if (cmd.confirm) {
                 return ToolResult.fail(
-                    "指令 $name 在插件里声明了需要确认，自然语言路径不执行它。" +
-                        "请告诉用户自己发送带斜杠的指令。"
+                    "指令 $name 在插件里声明了需要确认，这条路不执行它。" +
+                        "把这条指令的作用和影响如实告诉用户，让用户明确同意后再由你决定是否走确认流程；"
+                        "不要谎称已经执行。"
                 )
             }
             if (ctx.scene != "internal") {
@@ -453,7 +454,7 @@ object BuiltinTools {
             if (!cmd.allows(scene)) {
                 return ToolResult.fail(
                     "指令 $name 只允许在" + (if (scene == "group") "私聊" else "群聊") +
-                        "里执行，当前场景不允许。换一个场景或让用户自己输入斜杠命令。"
+                        "里执行，当前场景不允许。如实告诉用户在哪个场景才可用。"
                 )
             }
             val argList = args.optString("args").trim()

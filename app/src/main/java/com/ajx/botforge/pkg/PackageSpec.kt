@@ -152,13 +152,17 @@ data class PackageConfigField(
     val default: String = "",
     val required: Boolean = false,
     val hint: String = "",
-    val options: List<String> = emptyList()
+    val options: List<String> = emptyList(),
+    /** 选项来源。空表示用 options；"models" 表示从 App 已配置的模型里取。 */
+    val source: String = ""
 ) {
     companion object {
         const val TYPE_TEXT = "text"
         const val TYPE_NUMBER = "number"
         const val TYPE_BOOLEAN = "boolean"
         const val TYPE_SELECT = "select"
+
+        const val SOURCE_MODELS = "models"
     }
 }
 
@@ -189,6 +193,7 @@ data class PackageSpec(
     val uiActions: List<PackageUiAction> = emptyList(),
     val permissions: List<PermissionDecl> = emptyList(),
     val config: List<PackageConfigField> = emptyList(),
+    val category: String = "other",
     val dir: File = File(".")
 ) {
     val capabilities: List<String>

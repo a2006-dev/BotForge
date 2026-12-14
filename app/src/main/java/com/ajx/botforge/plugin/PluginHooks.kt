@@ -8,9 +8,9 @@ import com.ajx.botforge.qq.ContextBuilder
 import java.util.concurrent.ArrayBlockingQueue
 
 object PluginHooks {
-    const val EVENT_GROUP_MESSAGE = "group.message"
+    const val EVENT_GROUP_MESSAGE = PluginContract.EVENT_GROUP_MESSAGE
 
-    const val EVENT_GROUP_MEMBER_ADD = "group.member.add"
+    const val EVENT_GROUP_MEMBER_ADD = PluginContract.EVENT_GROUP_MEMBER_ADD
 
     private const val QUEUE_SIZE = 128
 
@@ -94,6 +94,21 @@ object PluginHooks {
         submit(Task(ctx, bot, ev, EVENT_GROUP_MEMBER_ADD))
     }
 
+    /**
+     * 取一个能给人看的称呼。
+     *
+     * 昵称来自群成员列表接口，可能为空（该接口是内邀能力），
+     * 所以这里必须能退回 openid 尾号，不能返回空串让插件拼出「禁言了 」这种残句。
+     */
+    private fun userNameOf(bot: Config.Bot, groupOpenId: String, userOpenId: String): String {
+        if (userOpenId.isEmpty()) return ""
+        val m = runCatching {
+            com.ajx.botforge.data.MemberRegistry.member(bot.id, groupOpenId, userOpenId)
+        }.getOrNull()
+        if (m != null) return m.displayName()
+        return "成员 " + userOpenId.takeLast(6)
+    }
+
     private fun submit(task: Task) {
         if (PluginRegistry.hooks(task.event).isEmpty()) return
         ensureWorker()
@@ -129,15 +144,24 @@ object PluginHooks {
             messageId = ev.messageId,
             text = ev.content,
             appContext = task.ctx,
-            images = ev.images
+            images = ev.images,
+            event = task.event
         )
 
+        // 这些 key 会被 runHook 加 BF_ 前缀注入成环境变量。
+        // 补全到契约里声明过的字段，插件才能不看文档就知道当前在哪、是谁、说了什么。
         val extra = mapOf(
             "EVENT" to task.event,
             "TEXT" to ev.content,
             "MSG_ID" to ev.messageId,
             "GROUP" to group,
             "USER" to ev.userOpenId,
+            "SCENE" to ev.scene,
+            "BOT_ID" to (task.bot.appId),
+            "BOT_NAME" to task.bot.name,
+            // 说话人的称呼：备注优先，其次 QQ 昵称，都没有才退回 openid 尾号。
+            // 插件里做提示语时直接用它，不用自己截 openid。
+            "USER_NAME" to userNameOf(task.bot, group, ev.userOpenId),
             "IMAGES" to ev.images.joinToString(" "),
             "IMAGE_COUNT" to ev.images.size.toString()
         )

@@ -143,6 +143,7 @@ object PackageManifestReader {
             license = json.optString("license", ""),
             releaseDate = json.optString("releaseDate").trim(),
             updatedDate = json.optString("updatedDate").trim(),
+            category = com.ajx.botforge.plugin.Category.normalize(json.optString("category", "")),
             runtime = runtime,
             origin = Origin.V2,
             commands = commands,
@@ -345,7 +346,8 @@ object PackageManifestReader {
                     default = o.optString("default", ""),
                     required = o.optBoolean("required", false),
                     hint = o.optString("hint", ""),
-                    options = opts
+                    options = opts,
+                    source = o.optString("source", "")
                 )
             )
         }
