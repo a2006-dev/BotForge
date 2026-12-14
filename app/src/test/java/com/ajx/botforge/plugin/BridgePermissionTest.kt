@@ -1,5 +1,6 @@
 package com.ajx.botforge.plugin
 
+import com.ajx.botforge.pkg.PermissionTag
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,23 +35,20 @@ class BridgePermissionTest {
 
     @Test
     fun `会动别人或读设备状态的 action 都要权限`() {
-        val s = bridge()
-        val start = s.indexOf("private fun requiredPermission")
-        assertTrue("缺少 requiredPermission", start >= 0)
-        val body = s.substring(start, minOf(start + 700, s.length))
+        // 直接断言行为：动作到权限的映射已统一到 PluginContract，
+        // 判定结果与实现放在哪个文件无关。
         listOf(
-            "\"group.kick\"",
-            "\"group.mute\"",
-            "\"group.recall\"",
-            "\"group.join_review\"",
-            "\"device.info\""
+            "group.kick",
+            "group.mute",
+            "group.recall",
+            "group.join_review",
+            "device.info"
         ).forEach { action ->
-            assertTrue("action $action 没有映射到权限", body.contains(action))
+            assertTrue(
+                "action $action 没有映射到权限",
+                PluginContract.permissionOf(action) == PermissionTag.SENSITIVE_DATA
+            )
         }
-        assertTrue(
-            "这些 action 需要 sensitive_data 权限",
-            body.contains("PermissionTag.SENSITIVE_DATA")
-        )
     }
 
     @Test
