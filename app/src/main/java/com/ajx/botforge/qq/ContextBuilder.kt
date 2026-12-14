@@ -412,8 +412,9 @@ object ContextBuilder {
         val sb = StringBuilder()
         sb.append(Txt.PROMPT_BRIDGE_OPEN).append('\n')
         sb.append(String.format(Txt.PROMPT_BRIDGE_HEAD_FMT, actions.size)).append('\n')
-        for (a in PluginContract.describe().getJSONArray("actions")) {
-            val o = a as? org.json.JSONObject ?: continue
+        val actArr = PluginContract.describe().getJSONArray("actions")
+        for (i in 0 until actArr.length()) {
+            val o = actArr.optJSONObject(i) ?: continue
             val name = o.optString("name")
             if (name.isEmpty()) continue
             sb.append(

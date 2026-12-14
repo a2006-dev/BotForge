@@ -1093,6 +1093,7 @@ private fun modelLabelOf(models: List<Config.Model>, id: String): String {
     return hit.name.ifBlank { hit.model }
 }
 
+@Composable
 private fun ConfigSelectRow(
     value: String,
     options: List<String>,
