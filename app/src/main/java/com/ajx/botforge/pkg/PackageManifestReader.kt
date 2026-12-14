@@ -346,8 +346,7 @@ object PackageManifestReader {
                     default = o.optString("default", ""),
                     required = o.optBoolean("required", false),
                     hint = o.optString("hint", ""),
-                    options = opts,
-                    source = o.optString("source", "")
+                    options = opts
                 )
             )
         }

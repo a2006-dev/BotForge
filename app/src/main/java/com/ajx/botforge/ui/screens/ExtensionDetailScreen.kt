@@ -1065,12 +1065,11 @@ private fun ConfigInputRow(
     )
 }
 
-@Composable
 /**
  * 把选中的模型摊进插件配置。
  *
  * 插件只需要读自己的 BF_CFG_*，不用知道模型是从哪来的；
- * 这里写的是同一份配置，所以「界面选」和「跟 AI 说换模型」改的是同一个值。
+ * 这里写的是同一份配置，那么「界面选」和「跟 AI 说换模型」改的是同一个值。
  */
 private fun applyModelTo(pluginId: String, m: Config.Model) {
     val p = PackagePrefs.packageConfig(pluginId)
