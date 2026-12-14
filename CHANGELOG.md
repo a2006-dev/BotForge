@@ -10,6 +10,21 @@
 
 ---
 
+## [1.16.9]
+
+`versionCode 104`。
+
+### 变更
+
+- **移除回复产出前的模型复审。** `AnswerReview.postCheck` 在每条不含工具调用的回复上
+  都同步调用一次主模型，无任何预筛选，闲聊与创作亦然，使单条回复的延迟与 token 翻倍。
+  其判定标准一（断言无工具支撑的环境事实）与标准二（计划与假设放行）已由
+  `AgentLoop.claimsExecution` / `claimsFacts` 覆盖，且工具失败后 `failureNotice`
+  会追加逐项说明约束，复审未提供不可替代的拦截。报文剥除由 `ProtocolLeak` 与
+  `MessageHandler` 承担，与复审无关。入口层的 `preCheck` 保留：其仅在
+  `needsEnvFacts` 命中环境词表时发起调用。`Evidence` 与 `DETAIL_LIMIT` 保留，
+  收尾轮的编造检测仍依赖工具证据集合。
+
 ## [1.16.7]
 
 `versionCode 102`。

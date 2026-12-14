@@ -90,15 +90,6 @@ class AgentLoopTailGuardTest {
     }
 
     @Test
-    fun `复审驳回时必须给出可调用的工具名`() {
-        val src = readAgentLoop()
-        assertTrue(
-            "驳回后要让模型这一轮真的去调工具，得把工具名塞进提示",
-            src.contains("POST_REVIEW_SYSTEM,") && src.contains("toolMap.keys.joinToString")
-        )
-    }
-
-    @Test
     fun `收尾轮仍然带着工具定义`() {
         val src = readAgentLoop()
         val m = Regex("""(?:private|internal)\s+fun\s+callOnce\(""").find(src)

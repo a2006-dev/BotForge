@@ -43,9 +43,4 @@ class AnswerReviewTest {
         assertEquals(false, AgentLoop.claimsFacts("可能不在这个目录"))
         assertEquals(false, AgentLoop.claimsFacts("我可以帮你搜一下这个目录"))
     }
-
-    @Test
-    fun `证据详情截断到三百字`() {
-        assertEquals(300, AnswerReview.DETAIL_LIMIT)
-    }
 }

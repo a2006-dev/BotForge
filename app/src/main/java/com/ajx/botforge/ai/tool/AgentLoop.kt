@@ -96,8 +96,6 @@ object AgentLoop {
 
     private const val MAX_SAME_BAD_ARGS = 3
 
-    private const val REVIEW_LIMIT = 3
-
     internal const val PRE_REVIEW_SYSTEM = """
 
 ---
@@ -105,14 +103,6 @@ object AgentLoop {
 先调工具拿到真实结果，再照结果回话。还没查就别断言文件、目录、进程、系统状态这类事。
 没查就说没查，问一句要不要去查。
 （这是说给你听的，不要复述给用户，也别因此换成汇报腔。）
-"""
-
-    private const val POST_REVIEW_SYSTEM = """
-
----
-（刚才那段回话有问题：%s。这一轮你一次工具都没调）
-别再用嘴说「我去看看」。要查就直接调工具去查，这一轮就要动手，可用的有：%s。
-实在查不了，就照实说没查到。不管哪种，都按你平时的口气说，别切成客服腔。
 """
 
     private fun failureReason(call: ToolCallResult): String =
@@ -260,7 +250,6 @@ object AgentLoop {
                 )
             )
         }
-        var reviewCount = 0
 
         val toolMap = tools.associateBy { it.name }
         val toolSchemas = JSONArray()
@@ -324,31 +313,6 @@ object AgentLoop {
                     }
                     Logger.w("Agent", "重问后仍然编造，替换为如实说明")
                     return RunResult(text = HONEST_FALLBACK, usedTools = used, toolCalls = toolCalls)
-                }
-                if (toolCalls.isEmpty() && reviewCount < REVIEW_LIMIT) {
-                    reviewCount++
-                    val verdict = AnswerReview.postCheck(model, user, text, evidence)
-                    if (verdict != null && !verdict.ok) {
-                        Logger.w("Agent", "复审否决：" + verdict.reason)
-                        if (!guardUsed) {
-                            guardUsed = true
-                            msgs.put(JSONObject().put("role", "assistant").put("content", text))
-                            msgs.put(
-                                JSONObject().put("role", "system")
-                                    .put(
-                                        "content",
-                                        String.format(
-                                            POST_REVIEW_SYSTEM,
-                                            verdict.reason,
-                                            toolMap.keys.joinToString("、")
-                                        )
-                                    )
-                            )
-                            return@repeat
-                        }
-                        Logger.w("Agent", "重问后复审仍然不通过，替换为如实说明")
-                        return RunResult(text = HONEST_FALLBACK, usedTools = used, toolCalls = toolCalls)
-                    }
                 }
                 Logger.i("Agent", "第 ${round + 1} 轮收敛，工具调用 ${used.size} 次，失败 ${failedCalls.size} 次")
                 val stripped = com.ajx.botforge.ai.ProtocolLeak.strip(text)
@@ -482,14 +446,6 @@ object AgentLoop {
         if (lastFailed.isEmpty() && tailFake) {
             Logger.w("Agent", "收尾轮编造，替换为如实说明")
             text = HONEST_FALLBACK
-        } else if (reviewCount < REVIEW_LIMIT) {
-            reviewCount++
-            val verdict = AnswerReview.postCheck(model, user, text, evidence)
-            if (verdict != null && !verdict.ok) {
-                Logger.w("Agent", "复审否决：" + verdict.reason)
-                Logger.w("Agent", "收尾轮复审不通过，替换为如实说明")
-                text = HONEST_FALLBACK
-            }
         }
         val body = text.ifEmpty { "（处理步骤过多，已中止，任务可能未完成）" }
         val finalText = retellFailure(model, msgs, body, lastFailed, temperature, maxTokens)

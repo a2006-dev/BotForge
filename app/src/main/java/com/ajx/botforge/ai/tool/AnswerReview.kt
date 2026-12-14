@@ -7,8 +7,6 @@ import org.json.JSONObject
 object AnswerReview {
     data class Evidence(val toolName: String, val success: Boolean, val detail: String)
 
-    data class Verdict(val ok: Boolean, val reason: String)
-
     internal const val DETAIL_LIMIT = 300
 
     private val ENV_WORDS = listOf(
@@ -28,14 +26,6 @@ object AnswerReview {
 只看最新这条消息。别的轮次提过的话题不算，这条没提就别推荐相关工具。
 只输出两行，不要任何解释：NEED: yes
 TOOLS: 工具名，用逗号分隔，没有就写 none"""
-
-    private const val POST_PROMPT = """你是回复输出前的复审器。下面给你用户这一条的要求、待审的回复草稿、本轮工具调用的真实记录。
-判定标准：一、草稿断言了环境事实（文件或目录是否存在、目录内容、进程、容量、搜索结果、是否安装等），或声称执行过操作，但工具记录里没有对应的成功调用，判 fail。
-二、草稿只是表达计划、假设，或明确说「我还没查 / 我需要先查」，判 pass。
-三、普通闲聊、创作、解释概念、给建议，判 pass。
-四、草稿在讲用户这一条没提的事（比如追着上一轮的话题继续说），判 fail，理由写「跑题」。
-只输出两行，不要任何解释：VERDICT: pass
-REASON: 一句话中文理由"""
 
     internal fun needsEnvFacts(text: String): Boolean {
         val t = text.trim()
@@ -77,49 +67,6 @@ REASON: 一句话中文理由"""
             } else {
                 AgentLoop.PRE_REVIEW_SYSTEM + "\n本轮建议先调用的工具：" + names
             }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    internal fun postCheck(
-        model: Config.Model,
-        userMsg: String,
-        draft: String,
-        evidence: List<Evidence>
-    ): Verdict? {
-        return try {
-            if (draft.isBlank() || userMsg.isBlank()) return null
-            val msgs = JSONArray()
-            msgs.put(JSONObject().put("role", "system").put("content", POST_PROMPT))
-            val ctx = StringBuilder()
-            ctx.append("【用户本轮要求】").append(userMsg.take(1200)).append("\n\n")
-            ctx.append("【待审回复草稿】").append(draft.take(2000)).append("\n\n")
-            ctx.append("【本轮工具调用记录】\n")
-            if (evidence.isEmpty()) {
-                ctx.append("本轮没有任何工具调用。\n")
-            } else {
-                evidence.forEach { e ->
-                    ctx.append("- ").append(e.toolName)
-                        .append(if (e.success) " 成功：" else " 失败：")
-                        .append(e.detail.replace("\n", " ").take(DETAIL_LIMIT))
-                        .append("\n")
-                }
-            }
-            ctx.append("\n现在只输出 VERDICT 与 REASON 两行。")
-            msgs.put(JSONObject().put("role", "user").put("content", ctx.toString()))
-            val reply = AgentLoop.callOnce(model, msgs, null, 0.0f, 200) ?: return null
-            val text = reply.optString("content")
-            val verdict = field(text, "VERDICT") ?: return null
-            val ok = when {
-                verdict.startsWith("pass", true) || verdict.contains("通过") && !verdict.contains("不通过") -> true
-                verdict.startsWith("fail", true) || verdict.contains("不通过") || verdict.contains("否决") -> false
-                else -> return null
-            }
-            val reason = field(text, "REASON").orEmpty().ifEmpty {
-                if (ok) "" else "草稿断言了没有工具结果支撑的事实"
-            }
-            Verdict(ok, reason)
         } catch (e: Exception) {
             null
         }
